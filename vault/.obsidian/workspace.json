@@ -190,14 +190,15 @@
   },
   "active": "f313bd710e068298",
   "lastOpenFiles": [
-    "07 - Capstone Manuscript/01 - Introduction.md",
-    "07 - Capstone Manuscript/00 - Preliminaries.md",
+    "07 - Capstone Manuscript/04 - Discussion.md",
     "07 - Capstone Manuscript/03 - Results.md",
+    "07 - Capstone Manuscript/01 - Introduction.md",
+    "07 - Capstone Manuscript/02 - Methods.md",
+    "04 - Development Logs/2026-11-29 - Production Modernization, Deployment & ISO 25010 Evaluation.md",
+    "07 - Capstone Manuscript/00 - Preliminaries.md",
     "07 - Capstone Manuscript/Chapter 1 - Introduction.md",
     "07 - Capstone Manuscript/06 - Appendices.md",
     "07 - Capstone Manuscript/05 - References.md",
-    "07 - Capstone Manuscript/04 - Discussion.md",
-    "07 - Capstone Manuscript/02 - Methods.md",
     "07 - Capstone Manuscript/Chapter 2 - Review of Related Literature and Technical Background.md",
     "07 - Capstone Manuscript/Chapter 4 - Results and Discussion.md",
     "07 - Capstone Manuscript/Chapter 5 - Summary, Conclusions, and Recommendations.md",
@@ -221,7 +222,6 @@
     "07 - Capstone Manuscript",
     "fix_headers.js",
     "06 - Templates/Template - Component Reference.md",
-    "06 - Templates/Template - Feature Specification.md",
-    "06 - Templates/Template - Audit Vulnerability Issue.md"
+    "06 - Templates/Template - Feature Specification.md"
   ]
 }

@@ -18,30 +18,25 @@ class CondemnationSlipScreen extends StatefulWidget {
 class _CondemnationSlipScreenState extends State<CondemnationSlipScreen> {
   late Map<String, dynamic> _data;
   bool _isConcluding = false;
+  bool _isAcknowledged = false;
+  String? _acknowledgedAt;
+  bool _isPartialCondemnation = false;
 
   @override
   void initState() {
     super.initState();
     _data = Map<String, dynamic>.from(widget.data);
-    _markCondemnationReceivedAndFetchDetails();
+    _fetchCondemnationDetails();
   }
 
-  Future<void> _markCondemnationReceivedAndFetchDetails() async {
+  /// Read-only fetch of condemnation, acknowledgement, and disposal status.
+  /// Does NOT mutate database state until the customer explicitly taps Acknowledge.
+  Future<void> _fetchCondemnationDetails() async {
     final reqId = _data['request_id'];
     if (reqId == null) return;
 
     try {
       final supabase = Supabase.instance.client;
-      // When the customer opens the condemnation slip, record receipt and conclude operation
-      await supabase.from('requests').update({
-        'status': 'condemned',
-      }).eq('id', reqId);
-
-      await supabase.from('slaughter_inspection').update({
-        'process_stage': 'Operation Concluded',
-      }).eq('request_id', reqId);
-
-      // Fetch additional fields if missing
       final reqRow = await supabase
           .from('requests')
           .select('*, slaughter_inspection(*)')
@@ -62,9 +57,9 @@ class _CondemnationSlipScreenState extends State<CondemnationSlipScreen> {
           final inspList = reqRow['slaughter_inspection'];
           Map<String, dynamic>? insp;
           if (inspList is List && inspList.isNotEmpty) {
-            insp = inspList.first as Map<String, dynamic>;
+            insp = Map<String, dynamic>.from(inspList.first as Map);
           } else if (inspList is Map) {
-            insp = inspList as Map<String, dynamic>;
+            insp = Map<String, dynamic>.from(inspList);
           }
           if (insp != null) {
             if (_data['inspector_name'] == null || _data['inspector_name'].toString().isEmpty) {
@@ -76,40 +71,69 @@ class _CondemnationSlipScreenState extends State<CondemnationSlipScreen> {
             if (_data['carcass_weight'] == null) {
               _data['carcass_weight'] = insp['carcass_weight'];
             }
+            final passedCount = int.tryParse((insp['passed_count'] ?? 0).toString()) ?? 0;
+            _isPartialCondemnation = passedCount > 0;
+            _acknowledgedAt = insp['customer_acknowledged_at']?.toString();
+            _isAcknowledged = (_acknowledgedAt != null && _acknowledgedAt!.isNotEmpty) ||
+                (reqRow['status']?.toString().toLowerCase() == 'condemned');
           }
         });
       }
     } catch (e) {
-      debugPrint('Error marking condemnation slip as received: $e');
+      debugPrint('Error fetching condemnation slip details: $e');
     }
   }
 
   Future<void> _concludeOperation() async {
+    if (_isAcknowledged) {
+      Navigator.pop(context, true);
+      return;
+    }
     setState(() => _isConcluding = true);
     final reqId = _data['request_id'];
+    bool synced = false;
+    String? errorMsg;
     if (reqId != null) {
       try {
-        await Supabase.instance.client.from('requests').update({
-          'status': 'condemned',
-        }).eq('id', reqId);
-
-        await Supabase.instance.client.from('slaughter_inspection').update({
-          'process_stage': 'Operation Concluded',
-        }).eq('request_id', reqId);
+        final parsedId = reqId is int ? reqId : int.tryParse(reqId.toString());
+        if (parsedId != null) {
+          await Supabase.instance.client.rpc(
+            'acknowledge_condemnation_slip',
+            params: {'p_request_id': parsedId},
+          );
+          synced = true;
+        } else {
+          errorMsg = 'Invalid request reference.';
+        }
       } catch (e) {
-        debugPrint('Error updating request to concluded: $e');
+        debugPrint('RPC acknowledge_condemnation_slip error: $e');
+        errorMsg = e is PostgrestException ? e.message : e.toString();
       }
+    } else {
+      errorMsg = 'Missing request reference.';
     }
 
     if (mounted) {
-      setState(() => _isConcluding = false);
+      setState(() {
+        _isConcluding = false;
+        if (synced) {
+          _isAcknowledged = true;
+          _acknowledgedAt ??= DateTime.now().toIso8601String();
+        }
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Condemnation slip received. Slaughter operation concluded.'),
-          backgroundColor: Color(0xFFC0392B),
+        SnackBar(
+          content: Text(
+            synced
+                ? 'Condemnation slip acknowledged. Slaughter operation concluded.'
+                : 'Could not save acknowledgement: ${errorMsg ?? "Unknown error"}',
+          ),
+          backgroundColor: synced ? const Color(0xFF1E855A) : const Color(0xFFC0392B),
         ),
       );
-      Navigator.pop(context, true);
+      if (synced) {
+        Navigator.pop(context, true);
+      }
     }
   }
 
@@ -332,15 +356,75 @@ class _CondemnationSlipScreenState extends State<CondemnationSlipScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
-              
+              const SizedBox(height: 18),
+
+              // Status & Billing Notice
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _isAcknowledged
+                      ? const Color(0xFFF0FDF4)
+                      : const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _isAcknowledged
+                        ? const Color(0xFF86EFAC)
+                        : const Color(0xFFFCA5A5),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          _isAcknowledged
+                              ? Icons.verified_outlined
+                              : Icons.info_outline,
+                          size: 15,
+                          color: _isAcknowledged
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFFB91C1C),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _isAcknowledged
+                                ? 'Slip Received & Operation Concluded'
+                                : 'Action Required — Please Acknowledge Receipt',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: _isAcknowledged
+                                  ? const Color(0xFF15803D)
+                                  : const Color(0xFFB91C1C),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _isPartialCondemnation
+                          ? 'Only the condemned head(s)/part(s) are withheld. Passed head(s) continue to billing & releasing.'
+                          : 'No meat release fee (₱0.00) is charged for fully condemned carcasses.',
+                      style: const TextStyle(fontSize: 9.5, color: Colors.black87, height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
               // Action Button
               Align(
                 alignment: Alignment.centerRight,
                 child: ElevatedButton.icon(
                   onPressed: _isConcluding ? null : _concludeOperation,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFC0392B),
+                    backgroundColor: _isAcknowledged
+                        ? const Color(0xFF1E855A)
+                        : const Color(0xFFC0392B),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -348,10 +432,12 @@ class _CondemnationSlipScreenState extends State<CondemnationSlipScreen> {
                   ),
                   icon: _isConcluding
                       ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Icon(Icons.check_circle_outline, size: 16),
-                  label: const Text(
-                    "Acknowledge & Conclude Operation",
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                      : Icon(_isAcknowledged ? Icons.verified_outlined : Icons.check_circle_outline, size: 16),
+                  label: Text(
+                    _isAcknowledged
+                        ? "Slip Received & Concluded"
+                        : "Acknowledge & Conclude Operation",
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),

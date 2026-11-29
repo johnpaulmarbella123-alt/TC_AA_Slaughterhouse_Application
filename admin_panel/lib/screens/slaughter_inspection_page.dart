@@ -249,7 +249,23 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
       final data = await supabase
           .from('requests')
           .select('*, slaughter_inspection(*)')
-          .inFilter('status', ['doc_verified', 'slaughter_started', 'releasable', 'delay_error', 'completed', 'anti_mortem_failed', 'pickup_scheduled', 'taken_back', 'post_mortem_failed', 'condemned', 'mic_generated'])
+          .inFilter('status', [
+            'doc_verified',
+            'slaughter_started',
+            'releasable',
+            'delay_error',
+            'payment_pending',
+            'paid',
+            'out_for_delivery',
+            'released',
+            'completed',
+            'anti_mortem_failed',
+            'pickup_scheduled',
+            'taken_back',
+            'post_mortem_failed',
+            'condemned',
+            'mic_generated',
+          ])
           .order('created_at', ascending: false);
 
       // Seamlessly sync response from system_settings ante_mortem_alerts & pickup_penalty_tracking
@@ -306,6 +322,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           r['ante_mortem_passed_at'] = inspection['ante_mortem_passed_at'];
           r['passed_count'] = inspection['passed_count'] ?? r['passed_count'];
           r['condemned_count'] = inspection['condemned_count'] ?? r['condemned_count'];
+          r['customer_acknowledged_at'] = inspection['customer_acknowledged_at'];
         }
         // Enforce Ante-Mortem stage while ante-mortem inspection is still pending
         final rawAm = (r['anti_mortem'] ?? 'Pending').toString();
@@ -358,7 +375,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               concludedStatuses: const {
                 'releasable',
                 'mic_generated',
+                'payment_pending',
                 'paid',
+                'out_for_delivery',
                 'released',
                 'completed',
                 'condemned',
@@ -622,7 +641,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
 
     // 2. Completed
     if (stage == 'Complete' ||
-        ['releasable', 'mic_generated', 'paid', 'released', 'completed'].contains(status)) {
+        ['releasable', 'mic_generated', 'payment_pending', 'paid', 'out_for_delivery', 'released', 'completed'].contains(status)) {
       return 'completed';
     }
 
@@ -646,6 +665,19 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
 
     // 6. Active floor slaughter operations (Preparation, Stunning, Bleeding, Scalding/Dehairing, Delay)
     return 'slaughter_ops';
+  }
+
+  List<Map<String, dynamic>> _baseFilteredRequests() {
+    final q = _searchController.text.toLowerCase().trim();
+    return _allRequests.where((r) {
+      final name = (r['customer_name'] ?? '').toString().toLowerCase();
+      final ref = _refNo(r).toLowerCase();
+      final reqType = (r['request_type'] ?? 'barangay').toString().toLowerCase();
+
+      final matchesSearch = q.isEmpty || name.contains(q) || ref.contains(q);
+      final matchesType = _typeFilter == 'all' || reqType == _typeFilter;
+      return matchesSearch && matchesType;
+    }).toList();
   }
 
   List<Map<String, dynamic>> _filteredList(List<Map<String, dynamic>> list) {
@@ -817,19 +849,29 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
   }
 
   Widget _buildStatsCards() {
+    final scopedRequests = _baseFilteredRequests();
     int inProcess = 0, complete = 0, micGen = 0, total = 0;
-    for (final r in _allRequests) {
+    for (final r in scopedRequests) {
       total++;
-      final stage = r['process_stage']?.toString() ?? '';
-      if (stage == 'Complete') {
+      final stage = (r['process_stage'] ?? '').toString();
+      final status = (r['status'] ?? '').toString().toLowerCase();
+      final isPassedDone = stage == 'Complete' ||
+          ['releasable', 'mic_generated', 'payment_pending', 'paid', 'out_for_delivery', 'released', 'completed']
+              .contains(status);
+      final isConcludedFailed = status == 'condemned' ||
+          status == 'taken_back' ||
+          stage == 'Operation Concluded';
+      if (isPassedDone) {
         complete++;
-      } else {
+      } else if (!isConcludedFailed) {
         inProcess++;
       }
-      if ((r['status'] ?? '') == 'mic_generated' ||
+      if (status == 'mic_generated' ||
           (r['process_notes']?.toString().contains('MIC Generated') ?? false) ||
-          r['status'] == 'paid' ||
-          r['status'] == 'released') {
+          status == 'paid' ||
+          status == 'out_for_delivery' ||
+          status == 'released' ||
+          status == 'completed') {
         micGen++;
       }
     }
@@ -890,7 +932,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     int compCount = 0;
     int failCount = 0;
 
-    for (final r in _allRequests) {
+    final scopedRequests = _baseFilteredRequests();
+    for (final r in scopedRequests) {
       switch (_stageBucket(r)) {
         case 'ante_mortem':
           anteCount++;
@@ -914,7 +957,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     }
 
     final buttons = [
-      (key: 'all', label: 'All', count: _allRequests.length, accent: const Color(0xFF0F5132)),
+      (key: 'all', label: 'All', count: scopedRequests.length, accent: const Color(0xFF0F5132)),
       (key: 'ante_mortem', label: 'Ante-Mortem', count: anteCount, accent: const Color(0xFF2563EB)),
       (key: 'slaughter_ops', label: 'Slaughter Ops', count: opsCount, accent: const Color(0xFFD97706)),
       (key: 'post_mortem', label: 'Post-Mortem', count: postCount, accent: const Color(0xFF0D9488)),
@@ -1086,7 +1129,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                   final isPostMortemFailed = status == 'post_mortem_failed';
                   final isCondemnedStatus = status == 'condemned';
                   final isCondemned = req['condemnation_reason'] != null || isCondemnedStatus;
-                  final isCondemnationAcknowledged = req['condemnation_acknowledged'] == true || isCondemnedStatus;
+                  final customerAckAt = req['customer_acknowledged_at']?.toString();
+                  final isCondemnationAcknowledged =
+                      (customerAckAt != null && customerAckAt.isNotEmpty) ||
+                      req['condemnation_acknowledged'] == true ||
+                      isCondemnedStatus;
                   final customerResponse = req['anti_mortem_response']?.toString();
                   final isSeparateFacility = (antiMortem == 'Separate Facility') ||
                       stage.contains('Separate Facility') ||
@@ -1375,7 +1422,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             })
                           : ((req['user_id'] ?? '').toString().trim().isEmpty ||
                                   (req['special_instruction'] ?? '').toString().contains('[WALK_IN]') ||
-                                  (req['contact_number'] ?? '').toString().trim().isNotEmpty)
+                                  ((req['contact_number'] ?? '').toString().trim().isNotEmpty &&
+                                      !((isPostMortemFailed || isCondemnedStatus) &&
+                                          (req['user_id'] ?? '').toString().trim().isNotEmpty)))
                               ? _buildWalkInCustomerResponseCell(
                                   req,
                                   isAntiMortemFailed: isAntiMortemFailed,
@@ -1891,6 +1940,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
   }
 
   void _showSpecialInstructionDialog(BuildContext context, String text, {String? customerName, String? refNo}) {
+    final cleanedText = text
+        .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+        .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+        .trim();
+    if (cleanedText.isEmpty) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1935,7 +1989,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
               child: Text(
-                text,
+                cleanedText,
                 style: const TextStyle(fontSize: 13.5, color: Color(0xFF78350F), height: 1.4),
               ),
             ),
@@ -4394,7 +4448,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 builder: (_) {
                   final cleanedInstr = (widget.request['special_instruction'] ?? '')
                       .toString()
-                      .replaceAll('[WALK_IN]', '')
+                      .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+                      .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
                       .trim();
                   if (cleanedInstr.isEmpty) return const SizedBox.shrink();
                   return Container(

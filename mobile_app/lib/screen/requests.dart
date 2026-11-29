@@ -1130,7 +1130,9 @@ class _RequestsContentState extends State<RequestsContent>
         'market_name': !isBarangay ? _marketNameController.text.trim() : null,
         'preferred_date': preferredDateIso,
         'marking': finalMarking,
-        'special_instruction': _specialInstructionsController.text.trim(),
+        'special_instruction': _specialInstructionsController.text.trim().isEmpty
+            ? null
+            : _specialInstructionsController.text.trim(),
         'barangay_certificate': barangayCertificateUrl,
         'business_permit': businessPermitUrl,
         'proof_of_ownership': ownershipUrl,

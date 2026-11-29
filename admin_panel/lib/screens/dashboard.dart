@@ -32,8 +32,10 @@ class _DashboardPageState extends State<DashboardPage> {
   List<Map<String, dynamic>> _allRequests = [];
   int _clerkStageFilterVal = 0;
   int get _clerkStageFilter => _clerkStageFilterVal;
+  int _clerkQueueTab = 0; // 0 = Active Queue, 1 = Completed Today
   int? _inspectorFloorFilterVal;
   int get _inspectorFloorFilter => _inspectorFloorFilterVal ?? 0;
+  int _inspectorQueueTab = 0; // 0 = Active on Floor, 1 = Completed Today
   TextEditingController? _queueSearchCtrl;
   TextEditingController get _queueCtrl => _queueSearchCtrl ??= TextEditingController();
 
@@ -562,15 +564,10 @@ class _DashboardPageState extends State<DashboardPage> {
           final payCreatedAt = DateTime.tryParse(payment?['created_at']?.toString() ?? '');
           final inspUpdatedAt = DateTime.tryParse(insp?['updated_at']?.toString() ?? '');
           final inspCreatedAt = DateTime.tryParse(insp?['created_at']?.toString() ?? '');
-          final preferredDate = DateTime.tryParse(r['preferred_date']?.toString() ?? '');
           final createdAt = DateTime.tryParse(r['created_at']?.toString() ?? '');
 
-          final isToday = _isSameLocalDay(inspCreatedAt, today) ||
-              _isSameLocalDay(preferredDate, today) ||
-              _isSameLocalDay(releasedAt, today) ||
-              _isSameLocalDay(payCreatedAt, today) ||
-              _isSameLocalDay(inspUpdatedAt, today) ||
-              _isSameLocalDay(createdAt, today);
+          final inspTimestamp = inspUpdatedAt ?? inspCreatedAt;
+          final inspectedToday = inspTimestamp != null && _isSameLocalDay(inspTimestamp, today);
 
           final isCondemned = post == 'failed' ||
               status == 'post_mortem_failed' ||
@@ -592,7 +589,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   (vetFindings.isNotEmpty && vetFindings != 'null' && anti != 'passed'));
 
           if (isFullHealthIssue) {
-            if (isCondemned && isToday) {
+            if (isCondemned && inspectedToday) {
               condemnedToday += condemnedCount > 0
                   ? condemnedCount
                   : (int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1);
@@ -616,16 +613,16 @@ class _DashboardPageState extends State<DashboardPage> {
 
           countedRequestIds.add(r['id'].toString());
 
-          if (isPartialPassed && condemnedCount > 0 && isToday) {
+          if (isPartialPassed && condemnedCount > 0 && inspectedToday) {
             condemnedToday += condemnedCount;
           }
 
-          // 1. Livestock Processed (All-Time Cumulative) + Passed Today (for Inspection Outcomes)
+          // 1. Livestock Processed (All-Time Cumulative) + Passed Today (only when inspection passed today)
           final headCount = isPartialPassed
               ? passedCount
               : (int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1);
           animals += headCount;
-          if (isToday) {
+          if (inspectedToday && (post == 'passed' || anti == 'passed')) {
             passedToday += headCount;
           }
 
@@ -3257,33 +3254,41 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildClerkQueueTableCard() {
-    final List<Map<String, dynamic>> filteredRequests = _allRequests.where((req) {
-      if (_clerkStageFilter == 0) return true;
-      final activeStage = _clerkStageOf(req);
-      if (activeStage == _clerkStageFilter) return true;
-      // Also allow viewing processed/released items when stage 5 (Meat releasing) or stage 4 (Payment) is clicked
-      final st = (req['status'] ?? '').toString().toLowerCase();
-      if (_clerkStageFilter == 5 && (st == 'released' || req['released_at'] != null)) {
-        return true;
-      }
-      return false;
+    final today = DateTime.now();
+
+    // 1. Active Queue: ALL pending & in-progress requests (stages 1..5),
+    // including carryover requests initiated yesterday or earlier.
+    final activeRequests = _allRequests.where((req) {
+      final stage = _clerkStageOf(req);
+      if (stage == 0) return false;
+      if (_clerkStageFilter != 0 && stage != _clerkStageFilter) return false;
+      return true;
     }).toList();
 
-    // Sort active (unprocessed) items first, followed by processed/released items
-    filteredRequests.sort((a, b) {
-      final stageA = _clerkStageOf(a);
-      final stageB = _clerkStageOf(b);
-      final isActiveA = stageA != 0 ? 0 : 1;
-      final isActiveB = stageB != 0 ? 0 : 1;
-      if (isActiveA != isActiveB) return isActiveA.compareTo(isActiveB);
+    // 2. Completed Today: ONLY requests finished/released today.
+    // Completed processes from yesterday or earlier automatically disappear.
+    final completedTodayRequests = _allRequests.where((req) {
+      if (_clerkStageOf(req) != 0) return false;
+      final st = (req['status'] ?? '').toString().toLowerCase();
+      if (st == 'cancelled' || st == 'rejected' || st == 'condemned' || st == 'taken_back') {
+        return false;
+      }
+      final doneTs = req['released_at'] ?? req['updated_at'] ?? req['created_at'];
+      return _isSameDay(doneTs, today);
+    }).toList();
+
+    int sortByNewest(Map<String, dynamic> a, Map<String, dynamic> b) {
       final idA = int.tryParse(a['id']?.toString() ?? '0') ?? 0;
       final idB = int.tryParse(b['id']?.toString() ?? '0') ?? 0;
       return idB.compareTo(idA);
-    });
+    }
 
-    final displayList = filteredRequests.take(15).toList();
-    final activeCount = _allRequests.where((r) => _clerkStageOf(r) != 0).length;
-    final processedCount = _allRequests.where((r) => _clerkStageOf(r) == 0).length;
+    activeRequests.sort(sortByNewest);
+    completedTodayRequests.sort(sortByNewest);
+
+    final totalActiveCount = _allRequests.where((r) => _clerkStageOf(r) != 0).length;
+    final completedTodayCount = completedTodayRequests.length;
+    final displayList = _clerkQueueTab == 0 ? activeRequests : completedTodayRequests;
 
     return Container(
       width: double.infinity,
@@ -3308,51 +3313,131 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Clerk Requests Queue',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pending & in-progress requests (carryover included) • Completed records auto-clear daily',
+                    style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Clerk Requests Queue (Active & Processed)',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() => _clerkQueueTab = 0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _clerkQueueTab == 0 ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: _clerkQueueTab == 0
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 3,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Active Queue',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _clerkQueueTab == 0 ? FontWeight.w700 : FontWeight.w500,
+                                color: _clerkQueueTab == 0 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$totalActiveCount',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFB45309)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Showing live unprocessed requests alongside completed & released records',
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() {
+                        _clerkQueueTab = 1;
+                        _clerkStageFilterVal = 0;
+                      }),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _clerkQueueTab == 1 ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: _clerkQueueTab == 1
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 3,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Completed Today',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _clerkQueueTab == 1 ? FontWeight.w700 : FontWeight.w500,
+                                color: _clerkQueueTab == 1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$completedTodayCount',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '$activeCount Unprocessed',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFFB45309)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '$processedCount Processed',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -3362,7 +3447,11 @@ class _DashboardPageState extends State<DashboardPage> {
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
-                  'No requests found for the selected stage.',
+                  _clerkQueueTab == 0
+                      ? (_clerkStageFilter == 0
+                          ? 'All caught up — no pending or in-progress requests right now.'
+                          : 'No active requests found for the selected stage.')
+                      : 'No requests completed today yet. Earlier completed records are archived in Reports.',
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
                 ),
               ),
@@ -4018,7 +4107,10 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _clerkStageFilterVal = selected ? 0 : s.id),
+      onTap: () => setState(() {
+        _clerkStageFilterVal = selected ? 0 : s.id;
+        _clerkQueueTab = 0;
+      }),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.all(14),
@@ -4067,7 +4159,15 @@ class _DashboardPageState extends State<DashboardPage> {
 
   int _clerkStageOf(Map<String, dynamic> req) {
     final st = (req['status'] ?? '').toString().toLowerCase();
-    if (st == 'released' || req['released_at'] != null) return 0;
+    if (st == 'released' ||
+        st == 'completed' ||
+        st == 'cancelled' ||
+        st == 'rejected' ||
+        st == 'condemned' ||
+        st == 'taken_back' ||
+        req['released_at'] != null) {
+      return 0;
+    }
     bool isPaid = st == 'paid' || st == 'out_for_delivery';
     final payments = req['payments'];
     if (!isPaid && payments != null) {
@@ -4843,9 +4943,41 @@ class _DashboardPageState extends State<DashboardPage> {
         'pickup_scheduled',
       ].contains(st);
     }).toList();
-    final completedList = _allRequests.where((r) {
+    final today = DateTime.now();
+    bool isDoneToday(Map<String, dynamic> r) {
+      Map<String, dynamic>? insp;
+      final inspRaw = r['slaughter_inspection'];
+      if (inspRaw is List && inspRaw.isNotEmpty && inspRaw.first is Map) {
+        insp = Map<String, dynamic>.from(inspRaw.first as Map);
+      } else if (inspRaw is Map) {
+        insp = Map<String, dynamic>.from(inspRaw);
+      }
+      final doneTs = insp?['customer_acknowledged_at'] ??
+          insp?['updated_at'] ??
+          insp?['created_at'] ??
+          r['released_at'] ??
+          r['updated_at'] ??
+          r['created_at'];
+      return _isSameDay(doneTs, today);
+    }
+
+    final micIssuedTodayList = _allRequests.where((r) {
       final st = (r['status'] ?? '').toString().toLowerCase();
-      return [
+      final isMic = [
+        'mic_generated',
+        'releasable',
+        'payment_pending',
+        'paid',
+        'out_for_delivery',
+        'released',
+        'completed',
+      ].contains(st);
+      return isMic && isDoneToday(r);
+    }).toList();
+
+    final completedTodayList = _allRequests.where((r) {
+      final st = (r['status'] ?? '').toString().toLowerCase();
+      final isDone = [
         'mic_generated',
         'releasable',
         'payment_pending',
@@ -4855,6 +4987,7 @@ class _DashboardPageState extends State<DashboardPage> {
         'completed',
         'condemned',
       ].contains(st);
+      return isDone && isDoneToday(r);
     }).toList();
 
     final floorCounts = <int, int>{
@@ -4862,24 +4995,27 @@ class _DashboardPageState extends State<DashboardPage> {
       2: inProgressList.length,
       3: inProgressList.length,
       4: flaggedList.length,
-      5: completedList.length,
+      5: micIssuedTodayList.length,
     };
 
-    // Include both active floor tasks AND completed/processed inspections when viewing all (filter == 0)
+    // Default Active on Floor queue shows ONLY pending & in-progress livestock
+    // (including carryover from yesterday or earlier). Completed inspections from
+    // yesterday or earlier automatically disappear; today's completed items live in Completed Today.
     final List<Map<String, dynamic>> allActiveFloorTasks = [];
-    if (_inspectorFloorFilter == 0) {
+    if (_inspectorFloorFilter == 5) {
+      allActiveFloorTasks.addAll(micIssuedTodayList);
+    } else if (_inspectorQueueTab == 1) {
+      allActiveFloorTasks.addAll(completedTodayList);
+    } else if (_inspectorFloorFilter == 0) {
       allActiveFloorTasks.addAll(allDocVerified);
       allActiveFloorTasks.addAll(inProgressList);
       allActiveFloorTasks.addAll(flaggedList);
-      allActiveFloorTasks.addAll(completedList);
     } else if (_inspectorFloorFilter == 1) {
       allActiveFloorTasks.addAll(allDocVerified);
     } else if (_inspectorFloorFilter == 2 || _inspectorFloorFilter == 3) {
       allActiveFloorTasks.addAll(inProgressList);
     } else if (_inspectorFloorFilter == 4) {
       allActiveFloorTasks.addAll(flaggedList);
-    } else if (_inspectorFloorFilter == 5) {
-      allActiveFloorTasks.addAll(completedList);
     }
 
     final inspectorTasks = query.isEmpty
@@ -5126,8 +5262,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '1. Ante-mortem exam',
                             subtitle: 'Holding pen physical check',
                             count: floorCounts[1] ?? 0,
-                            isSelected: _inspectorFloorFilter == 1,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 1 ? 0 : 1),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 1,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 1 ? 0 : 1;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -5137,8 +5276,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '2. Stunning & dressing',
                             subtitle: 'Active slaughter floor',
                             count: floorCounts[2] ?? 0,
-                            isSelected: _inspectorFloorFilter == 2,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 2 ? 0 : 2),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 2,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 2 ? 0 : 2;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -5148,8 +5290,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '3. Post-mortem & weight',
                             subtitle: 'Visceral & carcass exam',
                             count: floorCounts[3] ?? 0,
-                            isSelected: _inspectorFloorFilter == 3,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 3 ? 0 : 3),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 3,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 3 ? 0 : 3;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -5159,8 +5304,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '4. Flagged / hold rail',
                             subtitle: 'Suspect carcass review',
                             count: floorCounts[4] ?? 0,
-                            isSelected: _inspectorFloorFilter == 4,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 4 ? 0 : 4),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 4,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 4 ? 0 : 4;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -5168,10 +5316,18 @@ class _DashboardPageState extends State<DashboardPage> {
                           child: _buildFloorWorkflowStep(
                             stepNumber: 5,
                             title: '5. MIC issued',
-                            subtitle: 'Cleared for billing & release',
+                            subtitle: 'Cleared today only',
                             count: floorCounts[5] ?? 0,
                             isSelected: _inspectorFloorFilter == 5,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 5 ? 0 : 5),
+                            onTap: () => setState(() {
+                              if (_inspectorFloorFilter == 5) {
+                                _inspectorFloorFilterVal = 0;
+                                _inspectorQueueTab = 0;
+                              } else {
+                                _inspectorFloorFilterVal = 5;
+                                _inspectorQueueTab = 1;
+                              }
+                            }),
                           ),
                         ),
                       ],
@@ -5206,9 +5362,11 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5223,24 +5381,115 @@ class _DashboardPageState extends State<DashboardPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Livestock currently requiring Ante-Mortem inspection, Post-Mortem carcass weighing, or Decision recording',
+                            'Pending & in-progress livestock (carryover included) • Completed inspections auto-clear daily',
                             style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
                           ),
                         ],
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDBEAFE),
-                          borderRadius: BorderRadius.circular(20),
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Text(
-                          '$totalActiveFloor Active on Floor',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1D4ED8),
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(() => _inspectorQueueTab = 0),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _inspectorQueueTab == 0 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: _inspectorQueueTab == 0
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.06),
+                                            blurRadius: 3,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Active on Floor',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: _inspectorQueueTab == 0 ? FontWeight.w700 : FontWeight.w500,
+                                        color: _inspectorQueueTab == 0 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFDBEAFE),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '$totalActiveFloor',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(() {
+                                _inspectorQueueTab = 1;
+                                _inspectorFloorFilterVal = 0;
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _inspectorQueueTab == 1 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: _inspectorQueueTab == 1
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.06),
+                                            blurRadius: 3,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Completed Today',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: _inspectorQueueTab == 1 ? FontWeight.w700 : FontWeight.w500,
+                                        color: _inspectorQueueTab == 1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFDCFCE7),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '${completedTodayList.length}',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -5261,7 +5510,9 @@ class _DashboardPageState extends State<DashboardPage> {
                             Text(
                               query.isNotEmpty
                                   ? 'No floor livestock matching "$query"'
-                                  : 'No livestock currently waiting for inspection!',
+                                  : (_inspectorQueueTab == 0
+                                      ? 'No livestock currently waiting for inspection!'
+                                      : 'No inspections completed today yet. Earlier records are archived in Reports.'),
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
@@ -5366,11 +5617,34 @@ class _DashboardPageState extends State<DashboardPage> {
                                     stageLabel = 'Delayed — Record Decision';
                                     badgeBg = const Color(0xFFFEE2E2);
                                     badgeFg = const Color(0xFFB91C1C);
-                                  } else if (['mic_generated', 'releasable', 'payment_pending', 'paid', 'released'].contains(st)) {
+                                  } else if (st == 'condemned') {
+                                    stageLabel = 'Condemned — Operation Concluded';
+                                    badgeBg = const Color(0xFFFEE2E2);
+                                    badgeFg = const Color(0xFFB91C1C);
+                                  } else if (st == 'post_mortem_failed') {
+                                    stageLabel = 'Post-Mortem Failed — Condemned';
+                                    badgeBg = const Color(0xFFFEE2E2);
+                                    badgeFg = const Color(0xFFB91C1C);
+                                  } else if (st == 'released' || st == 'completed') {
+                                    stageLabel = 'MIC Issued — Released';
+                                    badgeBg = const Color(0xFFDCFCE7);
+                                    badgeFg = const Color(0xFF15803D);
+                                  } else if (['mic_generated', 'releasable', 'payment_pending', 'paid', 'out_for_delivery'].contains(st)) {
                                     stageLabel = 'MIC Issued — Ready for Cashier';
                                     badgeBg = const Color(0xFFDCFCE7);
                                     badgeFg = const Color(0xFF15803D);
                                   }
+
+                                  final bool isConcludedRow = [
+                                    'condemned',
+                                    'mic_generated',
+                                    'releasable',
+                                    'payment_pending',
+                                    'paid',
+                                    'out_for_delivery',
+                                    'released',
+                                    'completed',
+                                  ].contains(st);
 
                                   return DataRow(cells: [
                                     DataCell(
@@ -5420,10 +5694,15 @@ class _DashboardPageState extends State<DashboardPage> {
                                             )
                                           : ElevatedButton.icon(
                                               onPressed: () => widget.onNavigate?.call(3),
-                                              icon: const Icon(Icons.search, size: 14),
-                                              label: const Text('Inspect Now', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                              icon: Icon(isConcludedRow ? Icons.visibility_outlined : Icons.search, size: 14),
+                                              label: Text(
+                                                isConcludedRow ? 'View Record' : 'Inspect Now',
+                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                              ),
                                               style: ElevatedButton.styleFrom(
-                                                backgroundColor: const Color(0xFF0F5132),
+                                                backgroundColor: isConcludedRow
+                                                    ? const Color(0xFF475569)
+                                                    : const Color(0xFF0F5132),
                                                 foregroundColor: Colors.white,
                                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

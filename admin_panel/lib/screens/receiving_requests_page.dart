@@ -232,7 +232,11 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         customerName = matchedDealer.name; // Keep as official abattoir record name (e.g. D. CERILLO)
       }
 
-      final specialInstruction = (request['special_instruction'] ?? '').toString().trim();
+      final specialInstruction = (request['special_instruction'] ?? '')
+          .toString()
+          .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+          .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+          .trim();
       if (permanentMarking != null && permanentMarking.isNotEmpty) {
         existingMarking = permanentMarking;
         if (specialInstruction.isNotEmpty) {
@@ -1241,7 +1245,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                     if (isMarketReq) 'market_name': marketNameCtrl.text.trim(),
                     if (isMarketReq) 'market_stall_number': marketStallCtrl.text.trim(),
                     'preferred_date': dateCtrl.text.trim(),
-                    'special_instruction': noteCtrl.text.trim(),
+                    'special_instruction': noteCtrl.text.trim().isEmpty
+                        ? null
+                        : noteCtrl.text.trim(),
                   };
                   try {
                     await supabase.from('requests').update(payload).eq('id', req['id']);
@@ -1661,7 +1667,10 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
               child: Text(
-                text,
+                text
+                    .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+                    .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+                    .trim(),
                 style: const TextStyle(fontSize: 13.5, color: Color(0xFF78350F), height: 1.4),
               ),
             ),
@@ -2796,6 +2805,25 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         }
       }
 
+      // Verify matchedUserId actually exists in public.profiles (prevents 23503 FK error
+      // when selecting a deleted customer or stale regular_dealers entry)
+      if (matchedUserId != null && matchedUserId.trim().isNotEmpty) {
+        try {
+          final existingProfile = await widget.supabase
+              .from('profiles')
+              .select('id')
+              .eq('id', matchedUserId.trim())
+              .maybeSingle();
+          if (existingProfile == null) {
+            matchedUserId = null;
+          }
+        } catch (_) {
+          matchedUserId = null;
+        }
+      } else {
+        matchedUserId = null;
+      }
+
       final contactStr = _contactNumberCtrl.text.trim();
       final walkInLotJson = List.generate(
         _walkInLot.length,
@@ -2815,9 +2843,53 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         'market_name': !_isBarangay ? _marketNameCtrl.text.trim() : null,
         'marking': _markingCtrl.text.trim(),
         'preferred_date': DateTime.now().toIso8601String().split('T')[0], // today's date
-        'special_instruction': contactStr.isNotEmpty ? '[WALK_IN] [PHONE:$contactStr]' : '[WALK_IN]',
+        'special_instruction': null,
         'status': _isSeparateFacility ? 'slaughter_started' : 'approved', // Separate Facility bypasses Doc Verification directly into Slaughter & Inspection
       };
+
+      // Helper: resolve a guaranteed valid profile UUID if requests.user_id requires a non-null FK
+      Future<String?> resolveValidFallbackUserId() async {
+        await AppSettingsService.instance.ensureAdminAuthSession();
+        final currentAdminUser = widget.supabase.auth.currentUser;
+        final currentAdminUid = currentAdminUser?.id;
+        if (currentAdminUid != null && currentAdminUid.isNotEmpty) {
+          try {
+            final adminProf = await widget.supabase
+                .from('profiles')
+                .select('id')
+                .eq('id', currentAdminUid)
+                .maybeSingle();
+            if (adminProf != null) return currentAdminUid;
+            // Auto-create missing profile row for the signed-in admin/staff user
+            await widget.supabase.from('profiles').upsert({
+              'id': currentAdminUid,
+              'email': currentAdminUser?.email ?? '',
+              'display_name': AppSettingsService.instance.profileName.isNotEmpty
+                  ? AppSettingsService.instance.profileName
+                  : 'Slaughterhouse Admin',
+              'role': AppSettingsService.instance.isSuperAdmin
+                  ? 'super_admin'
+                  : AppSettingsService.instance.currentRole.toLowerCase(),
+            });
+            return currentAdminUid;
+          } catch (profErr) {
+            debugPrint('Fallback admin profile check/upsert note: $profErr');
+          }
+        }
+        // Last resort: pick any existing admin/staff profile row so FK never fails
+        try {
+          final anyAdmin = await widget.supabase
+              .from('profiles')
+              .select('id')
+              .inFilter('role', ['super_admin', 'admin', 'clerk', 'inspector'])
+              .limit(1)
+              .maybeSingle();
+          if (anyAdmin != null && anyAdmin['id'] != null) {
+            return anyAdmin['id'].toString();
+          }
+        } catch (_) {}
+        return null;
+      }
 
       Map<String, dynamic> insertedRow;
       try {
@@ -2830,26 +2902,34 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
             .select()
             .single();
       } catch (err) {
-        debugPrint('Direct insert error: $err. Trying with admin session and auth fallback...');
-        await AppSettingsService.instance.ensureAdminAuthSession();
-        final currentAdminUid = widget.supabase.auth.currentUser?.id;
+        debugPrint('Direct insert error: $err. Trying with validated fallback user_id...');
+        final fallbackUid = await resolveValidFallbackUserId();
+        final safePayload = Map<String, dynamic>.from(basePayload);
+        if (fallbackUid != null) {
+          safePayload['user_id'] = safePayload['user_id'] ?? fallbackUid;
+        } else {
+          safePayload.remove('user_id');
+        }
         try {
           insertedRow = await widget.supabase
               .from('requests')
               .insert({
-                ...basePayload,
+                ...safePayload,
                 if (contactStr.isNotEmpty) 'contact_number': contactStr,
-                'user_id': basePayload['user_id'] ?? currentAdminUid,
               })
               .select()
               .single();
         } catch (_) {
+          // Retry without contact_number (in case column is absent) and with validated fallbackUid
+          final minimalPayload = Map<String, dynamic>.from(basePayload);
+          if (fallbackUid != null) {
+            minimalPayload['user_id'] = fallbackUid;
+          } else {
+            minimalPayload.remove('user_id');
+          }
           insertedRow = await widget.supabase
               .from('requests')
-              .insert({
-                ...basePayload,
-                'user_id': currentAdminUid,
-              })
+              .insert(minimalPayload)
               .select()
               .single();
         }
