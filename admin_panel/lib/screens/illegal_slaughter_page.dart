@@ -16,7 +16,7 @@ class IllegalSlaughterPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: AdminResponsive.pagePadding(context),
         child: IllegalSlaughterReportsView(

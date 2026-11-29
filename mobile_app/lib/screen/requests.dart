@@ -1009,12 +1009,24 @@ class _RequestsContentState extends State<RequestsContent>
       final parsedPreferred = DateTime.tryParse(preferredDateIso);
       final nowLocal = DateTime.now();
       final todayStart = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+      final maxBookingDate = todayStart.add(const Duration(days: 7));
       if (parsedPreferred == null || parsedPreferred.isBefore(todayStart)) {
         setState(() => isLoading = false);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("Preferred date cannot be in the past. Please select today or a future date."),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+      if (parsedPreferred.isAfter(maxBookingDate)) {
+        setState(() => isLoading = false);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Preferred date cannot be more than 7 days from today."),
             backgroundColor: Colors.red,
           ),
         );
@@ -3373,11 +3385,26 @@ class _RequestsContentState extends State<RequestsContent>
           onTap: () async {
             final now = DateTime.now();
             final today = DateTime(now.year, now.month, now.day);
+            final maxDate = today.add(const Duration(days: 7));
+            DateTime initial = today;
+            final existingParts = _dateController.text.trim().split('/');
+            if (existingParts.length == 3) {
+              final d = int.tryParse(existingParts[0]);
+              final m = int.tryParse(existingParts[1]);
+              final y = int.tryParse(existingParts[2]);
+              if (d != null && m != null && y != null) {
+                final parsed = DateTime(y, m, d);
+                if (!parsed.isBefore(today) && !parsed.isAfter(maxDate)) {
+                  initial = parsed;
+                }
+              }
+            }
             DateTime? pickedDate = await showDatePicker(
               context: context,
-              initialDate: today,
+              initialDate: initial,
               firstDate: today,
-              lastDate: DateTime(today.year + 2, 12, 31),
+              lastDate: maxDate,
+              helpText: 'SELECT PREFERRED DATE (MAX 7 DAYS)',
               builder: (context, child) {
                 return Theme(
                   data: Theme.of(context).copyWith(
@@ -3410,6 +3437,11 @@ class _RequestsContentState extends State<RequestsContent>
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          "You can book up to 7 days in advance.",
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
         ),
       ],
     );

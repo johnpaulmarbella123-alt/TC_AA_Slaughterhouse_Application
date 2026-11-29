@@ -13,6 +13,7 @@ import '../widgets/animated_select_dropdown.dart';
 import '../utils/admin_responsive.dart';
 import '../widgets/walk_in_sms_helper.dart';
 import '../services/walk_in_sms_service.dart';
+import '../theme.dart';
 
 class MeatReleasingPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -600,15 +601,15 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: AdminResponsive.pagePadding(context),
@@ -752,9 +753,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.surfaceBorder),
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -825,7 +826,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
               prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               filled: true,
-              fillColor: const Color(0xFFEDF2F7),
+              fillColor: AppColors.surfaceBorder,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -837,9 +838,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           items: const ['All', 'Ready', 'Awaiting Payment', 'Out for Delivery', 'Released'],
           labelBuilder: (e) => e,
           minMenuWidth: 180,
-          backgroundColor: const Color(0xFFEDF2F7),
-          borderColor: const Color(0xFFE2E8F0),
-          textColor: const Color(0xFF1E293B),
+          backgroundColor: AppColors.surfaceBorder,
+          borderColor: AppColors.surfaceBorder,
+          textColor: AppColors.inkPrimary,
           iconColor: const Color(0xFF2D6A4F),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           onChanged: (val) => setState(() => _filterStatus = val),
@@ -862,7 +863,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           child: Text(
             label,
             textAlign: align,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: Color(0xFF334155)),
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: AppColors.inkSecondary),
             overflow: TextOverflow.ellipsis,
           ),
         );
@@ -870,9 +871,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -894,7 +895,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
@@ -948,9 +949,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           margin: EdgeInsets.only(bottom: isLast ? 0 : 12),
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: AppColors.surfaceAlt,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppColors.surfaceBorder),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -960,7 +961,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                   Expanded(
                                     child: Text(
                                       '$ref • ${req['customer_name'] ?? '\u2014'}',
-                                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
@@ -973,10 +974,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 spacing: 10,
                                 runSpacing: 4,
                                 children: [
-                                  Text('MIC: $mic', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+                                  Text('MIC: $mic', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary)),
                                   Text('Wt: ${weight > 0 ? '${weight.toStringAsFixed(0)} kg' : '\u2014'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
-                                  Text('Contact: $displayContact', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
-                                  Text(releaseDateStr, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
+                                  Text('Contact: $displayContact', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary)),
+                                  Text(releaseDateStr, style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted)),
                                 ],
                               ),
                               const SizedBox(height: 10),
@@ -1001,8 +1002,8 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
 
                 return Table(
                   border: TableBorder(
-                    top: BorderSide(color: Colors.grey.shade200),
-                    horizontalInside: BorderSide(color: Colors.grey.shade200),
+                    top: BorderSide(color: AppColors.surfaceBorder),
+                    horizontalInside: BorderSide(color: AppColors.surfaceBorder),
                   ),
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   columnWidths: isMedium
@@ -1025,7 +1026,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                         },
                   children: [
                     TableRow(
-                      decoration: const BoxDecoration(color: Color(0xFFF7FAFC)),
+                      decoration: BoxDecoration(color: AppColors.tableHeaderBg),
                       children: isMedium
                           ? [
                               headerCell('Ref # / MIC'),
@@ -1092,7 +1093,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 children: [
                                   Text(ref, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12), overflow: TextOverflow.ellipsis),
                                   const SizedBox(height: 2),
-                                  Text(mic, style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600), overflow: TextOverflow.ellipsis),
+                                  Text(mic, style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted), overflow: TextOverflow.ellipsis),
                                 ],
                               ),
                             ),
@@ -1103,7 +1104,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 children: [
                                   Text(req['customer_name']?.toString() ?? '\u2014', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
                                   const SizedBox(height: 2),
-                                  Text(displayContact, style: TextStyle(fontSize: 11, color: Colors.grey.shade600), overflow: TextOverflow.ellipsis),
+                                  Text(displayContact, style: TextStyle(fontSize: 11, color: AppColors.inkMuted), overflow: TextOverflow.ellipsis),
                                 ],
                               ),
                             ),
@@ -1116,7 +1117,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                   const SizedBox(height: 2),
                                   Text(
                                     releaseDateStr.replaceAll('\n', ' '),
-                                    style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+                                    style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
@@ -1191,7 +1192,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                            child: Text(mic, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.grey.shade700), overflow: TextOverflow.ellipsis),
+                            child: Text(mic, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkSecondary), overflow: TextOverflow.ellipsis),
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -1308,18 +1309,18 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
+                  color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: const Color(0xFFFCD34D)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(Icons.lock_clock, size: 14, color: Color(0xFFB45309)),
+                  children: [
+                    Icon(Icons.lock_clock, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                     SizedBox(width: 4),
                     Text(
                       'Unpaid: Awaiting Clerk Verification',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFB45309)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                     ),
                   ],
                 ),
@@ -1352,7 +1353,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       return Tooltip(
         message: 'Payment not yet verified by clerk. Dispatching is locked.',
         child: OutlinedButton.icon(
-          icon: const Icon(Icons.lock_clock, size: 14, color: Color(0xFFB45309)),
+          icon: Icon(Icons.lock_clock, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
           onPressed: () {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -1413,7 +1414,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       return OutlinedButton(
         onPressed: () => _showReleaseDialog(req, isDelivery: false),
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF0F5132),
+          foregroundColor: AppColors.accentEmerald,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           minimumSize: const Size(0, 34),
           side: const BorderSide(color: Color(0xFF0F5132)),
@@ -1477,7 +1478,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
         OutlinedButton(
           onPressed: () => _showReleaseDialog(req, isDelivery: false),
           style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF0F5132),
+            foregroundColor: AppColors.accentEmerald,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             minimumSize: const Size(0, 34),
             side: const BorderSide(color: Color(0xFF0F5132)),
@@ -1493,7 +1494,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     final waitingBtn = Tooltip(
       message: 'Claimant must settle payment at the Cashier window first before carcass handover',
       child: OutlinedButton.icon(
-        icon: const Icon(Icons.lock_clock, size: 14, color: Color(0xFFB45309)),
+        icon: Icon(Icons.lock_clock, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -1734,9 +1735,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.check_circle, size: 14, color: Color(0xFF2D6A4F)),
+              Icon(Icons.check_circle, size: 14, color: AppColors.accentEmeraldSoft),
               const SizedBox(width: 4),
-              const Text('Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF2D6A4F))),
+              Text('Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.accentEmeraldSoft)),
             ],
           ),
         ),
@@ -1783,13 +1784,13 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Assign delivery van to deliver meat order to $customer.',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
               const SizedBox(height: 16),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
+                  color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFF86EFAC)),
                 ),
@@ -1812,7 +1813,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'e.g. Juan Perez',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -1827,7 +1828,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'e.g. ABC-1234',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -1843,7 +1844,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'Any special instructions...',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -2013,13 +2014,13 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
+                  color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFFFCD34D)),
                 ),
-                child: const Text(
+                child: Text(
                   'Recalling this dispatch will revert its status back to "Payment Pending". Once the cashier verifies payment in Payment & Cashiering, the "Dispatch" button will be unlocked.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+                  style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                 ),
               ),
             ],
@@ -2157,7 +2158,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'Enter verifying staff name...',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -2316,13 +2317,13 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                         children: [
                           Icon(
                             isDelivery ? Icons.local_shipping : Icons.verified_user,
-                            color: const Color(0xFF2D6A4F),
+                            color: AppColors.accentEmeraldSoft,
                             size: 24,
                           ),
                           const SizedBox(width: 8),
                           Text(
                             isDelivery ? 'Verify Dispatch & Delivery' : 'Verify Handover & Release',
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1A202C)),
+                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                           ),
                         ],
                       ),
@@ -2331,7 +2332,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                         isDelivery
                             ? 'Record driver dispatch details and notify customer of scheduled delivery.'
                             : 'Verify dual-party identity (claimant and releasing staff) to eliminate non-receipt claims.',
-                        style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
                       ),
                       const SizedBox(height: 20),
 
@@ -2341,7 +2342,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: alreadyBilledOnReceipt ? const Color(0xFFF0FDF4) : const Color(0xFFFFF5F5),
+                            color: alreadyBilledOnReceipt ? AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)) : const Color(0xFFFFF5F5),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: alreadyBilledOnReceipt ? const Color(0xFF86EFAC) : const Color(0xFFFEB2B2),
@@ -2471,10 +2472,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.location_on, color: Color(0xFF2D6A4F), size: 18),
+                              Icon(Icons.location_on, color: AppColors.accentEmeraldSoft, size: 18),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(_deliveryAddress(req), style: const TextStyle(fontSize: 12, color: Color(0xFF2D6A4F))),
+                                child: Text(_deliveryAddress(req), style: TextStyle(fontSize: 12, color: AppColors.accentEmeraldSoft)),
                               ),
                             ],
                           ),
@@ -2488,7 +2489,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
+                            color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFF86EFAC)),
                           ),
@@ -2508,7 +2509,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFDCFCE7),
+                                        color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                                         borderRadius: BorderRadius.circular(12),
                                         border: Border.all(color: const Color(0xFF22C55E)),
                                       ),
@@ -2520,7 +2521,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              const Text('Who is physically claiming the carcass?', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                              Text('Who is physically claiming the carcass?', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                               const SizedBox(height: 6),
                               Row(
                                 children: [
@@ -2539,7 +2540,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                           color: claimantType == 'Customer' ? Colors.white : Colors.transparent,
                                           borderRadius: BorderRadius.circular(6),
                                           border: Border.all(
-                                            color: claimantType == 'Customer' ? const Color(0xFF166534) : Colors.grey.shade300,
+                                            color: claimantType == 'Customer' ? const Color(0xFF166534) : AppColors.surfaceBorderInput,
                                             width: claimantType == 'Customer' ? 1.5 : 1,
                                           ),
                                         ),
@@ -2580,7 +2581,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                           color: claimantType == 'Authorized Representative' ? Colors.white : Colors.transparent,
                                           borderRadius: BorderRadius.circular(6),
                                           border: Border.all(
-                                            color: claimantType == 'Authorized Representative' ? const Color(0xFF166534) : Colors.grey.shade300,
+                                            color: claimantType == 'Authorized Representative' ? const Color(0xFF166534) : AppColors.surfaceBorderInput,
                                             width: claimantType == 'Authorized Representative' ? 1.5 : 1,
                                           ),
                                         ),
@@ -2608,7 +2609,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: AppColors.surfaceCard,
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(color: const Color(0xFF86EFAC)),
                                   ),
@@ -2629,19 +2630,19 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFFFFBEB),
+                                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(color: const Color(0xFFFCD34D)),
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Icon(Icons.info_outline, size: 15, color: Color(0xFFB45309)),
+                                      Icon(Icons.info_outline, size: 15, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                                       SizedBox(width: 6),
                                       Expanded(
                                         child: Text(
                                           'No pre-authorized representative on file from the mobile app. Enter the claiming representative\'s full name and valid ID below.',
-                                          style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E)),
+                                          style: TextStyle(fontSize: 11.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                                         ),
                                       ),
                                     ],
@@ -2668,9 +2669,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 : 'Enter authorized representative full name...',
                             hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                             filled: true,
-                            fillColor: const Color(0xFFF7FAFC),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                            fillColor: AppColors.tableHeaderBg,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -2690,9 +2691,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                               hintText: 'e.g. National ID: 1234-5678-9012 (Must inspect physical ID)',
                               hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                               filled: true,
-                              fillColor: const Color(0xFFF7FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                              fillColor: AppColors.tableHeaderBg,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             ),
                           ),
@@ -2712,9 +2713,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                             hintText: 'Driver name and delivery van plate...',
                             hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                             filled: true,
-                            fillColor: const Color(0xFFF7FAFC),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                            fillColor: AppColors.tableHeaderBg,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -2739,9 +2740,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     hintText: 'Enter verifying staff name...',
                                     hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                                     filled: true,
-                                    fillColor: const Color(0xFFF7FAFC),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                                    fillColor: AppColors.tableHeaderBg,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   ),
                                 ),
@@ -2764,9 +2765,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     hintText: 'e.g. EMP-01',
                                     hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                                     filled: true,
-                                    fillColor: const Color(0xFFF7FAFC),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                                    fillColor: AppColors.tableHeaderBg,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   ),
                                 ),
@@ -2789,9 +2790,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           hintText: 'Any carcass condition notes, receipt references, etc...',
                           hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                           filled: true,
-                          fillColor: const Color(0xFFF7FAFC),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                          fillColor: AppColors.tableHeaderBg,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         ),
                       ),
@@ -2805,7 +2806,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                             onPressed: () => Navigator.of(ctx).pop(),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF4A5568),
-                              side: BorderSide(color: Colors.grey.shade300),
+                              side: BorderSide(color: AppColors.surfaceBorderInput),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                             ),

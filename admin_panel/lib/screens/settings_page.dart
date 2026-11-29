@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../services/app_settings_service.dart';
 import '../services/audit_log_service.dart';
 import '../services/notification_service.dart';
@@ -333,7 +332,7 @@ class _SettingsPageState extends State<SettingsPage>
 
     if (!isAdmin) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        backgroundColor: isDark ? const Color(0xFF111615) : const Color(0xFFF8FAFC),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -344,17 +343,17 @@ class _SettingsPageState extends State<SettingsPage>
     }
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+      backgroundColor: isDark ? const Color(0xFF111615) : const Color(0xFFF8FAFC),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ─── TAB NAVIGATION BAR ───
           Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              color: isDark ? const Color(0xFF19211F) : Colors.white,
               border: Border(
                 bottom: BorderSide(
-                  color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+                  color: isDark ? const Color(0xFF273430) : Colors.grey.shade200,
                   width: 1,
                 ),
               ),
@@ -370,7 +369,7 @@ class _SettingsPageState extends State<SettingsPage>
               },
               labelColor: const Color(0xFF2D6A4F),
               unselectedLabelColor:
-                  isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                  isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
               indicatorColor: const Color(0xFF2D6A4F),
               indicatorWeight: 3,
               labelStyle:
@@ -461,7 +460,7 @@ class _SettingsPageState extends State<SettingsPage>
                     'Fee Schedule Integration: All fees configured here are dynamically queried by the Payment & Cashiering module and the customer mobile app. Livestock intakes are calculated based on their registered species and include any administration charges.',
                     style: TextStyle(
                       fontSize: 13,
-                      color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF2D3748),
+                      color: isDark ? const Color(0xFFD5E0DA) : const Color(0xFF2D3748),
                     ),
                   ),
                 ),
@@ -494,18 +493,18 @@ class _SettingsPageState extends State<SettingsPage>
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                     color: isSelected
                         ? Colors.white
-                        : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                        : (isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155)),
                   ),
                 ),
                 selected: isSelected,
                 selectedColor: const Color(0xFF2D6A4F),
-                backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                backgroundColor: isDark ? const Color(0xFF19211F) : Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                   side: BorderSide(
                     color: isSelected
                         ? const Color(0xFF2D6A4F)
-                        : (isDark ? const Color(0xFF334155) : Colors.grey.shade300),
+                        : (isDark ? const Color(0xFF273430) : Colors.grey.shade300),
                   ),
                 ),
                 onSelected: (selected) {
@@ -522,7 +521,7 @@ class _SettingsPageState extends State<SettingsPage>
           LayoutBuilder(
             builder: (context, constraints) {
               final feeInputsCard = Card(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                color: isDark ? const Color(0xFF19211F) : Colors.white,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -556,8 +555,8 @@ class _SettingsPageState extends State<SettingsPage>
                             icon: const Icon(Icons.refresh, size: 16),
                             label: const Text('Reset Defaults'),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
-                              side: BorderSide(color: isDark ? const Color(0xFF334155) : Colors.grey.shade300),
+                              foregroundColor: isDark ? const Color(0xFF94A89E) : Colors.grey.shade700,
+                              side: BorderSide(color: isDark ? const Color(0xFF273430) : Colors.grey.shade300),
                             ),
                           ),
                         ],
@@ -591,10 +590,10 @@ class _SettingsPageState extends State<SettingsPage>
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                          color: isDark ? const Color(0xFF111615) : const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: isDark ? const Color(0xFF334155) : Colors.grey.shade300,
+                            color: isDark ? const Color(0xFF273430) : Colors.grey.shade300,
                           ),
                         ),
                         child: Column(
@@ -621,7 +620,7 @@ class _SettingsPageState extends State<SettingsPage>
                               'If administration adds any specific charge or surcharge for this livestock, specify the description and amount below.',
                               style: TextStyle(
                                 fontSize: 11.5,
-                                color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                                color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -664,7 +663,7 @@ class _SettingsPageState extends State<SettingsPage>
               );
 
               final previewCard = Card(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                color: isDark ? const Color(0xFF19211F) : Colors.white,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -690,7 +689,7 @@ class _SettingsPageState extends State<SettingsPage>
                         'Test fee calculations in real-time as cashier will see them:',
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                          color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -793,7 +792,7 @@ class _SettingsPageState extends State<SettingsPage>
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+            color: isDark ? const Color(0xFFECF3EE) : const Color(0xFF334155),
           ),
         ),
         const SizedBox(height: 6),
@@ -841,7 +840,7 @@ class _SettingsPageState extends State<SettingsPage>
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                color: isDark ? const Color(0xFFD5E0DA) : const Color(0xFF475569),
               ),
             ),
           ),
@@ -905,7 +904,7 @@ class _SettingsPageState extends State<SettingsPage>
                         'Preview how the Dashboard and Sidebar look for Clerk or Inspector. When a Clerk or Inspector logs in with their own credentials, they are locked exclusively to their assigned role.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                          color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                         ),
                       ),
                     ],
@@ -916,7 +915,7 @@ class _SettingsPageState extends State<SettingsPage>
                   value: rolesList.contains(_settingsService.currentRole)
                       ? _settingsService.currentRole
                       : 'Admin',
-                  dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  dropdownColor: isDark ? const Color(0xFF19211F) : Colors.white,
                   items: rolesList.map((r) {
                     return DropdownMenuItem(
                       value: r,
@@ -969,7 +968,7 @@ class _SettingsPageState extends State<SettingsPage>
                     'Provision Admin, Clerk, and Inspector accounts, assign their roles, and set or reset their login passwords.',
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                      color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                     ),
                   ),
                 ],
@@ -1008,7 +1007,7 @@ class _SettingsPageState extends State<SettingsPage>
 
           // Staff Accounts Table
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Column(
               children: [
                 for (int index = 0;
@@ -1034,7 +1033,7 @@ class _SettingsPageState extends State<SettingsPage>
 
           // Role Permission Matrix Card
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -1053,7 +1052,7 @@ class _SettingsPageState extends State<SettingsPage>
                     'Specifies the dedicated dashboard and operational modules visible in the left sidebar for each role:',
                     style: TextStyle(
                       fontSize: 12,
-                      color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                      color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -1112,7 +1111,7 @@ class _SettingsPageState extends State<SettingsPage>
               access,
               style: TextStyle(
                 fontSize: 12.5,
-                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
+                color: isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155),
               ),
             ),
           ),
@@ -1132,7 +1131,7 @@ class _SettingsPageState extends State<SettingsPage>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          backgroundColor: isDark ? const Color(0xFF19211F) : Colors.white,
           title: const Text('Add Staff Member'),
           content: SizedBox(
             width: AdminResponsive.dialogWidth(context, 420),
@@ -1214,37 +1213,25 @@ class _SettingsPageState extends State<SettingsPage>
 
                 Navigator.pop(ctx);
 
-                // 1. Provision live Supabase Auth account using a standalone client instance
+                // 1. Provision live Supabase Auth + public.profiles row via Super Admin RPC
                 String? generatedUid;
+                bool provisionedInDb = false;
                 try {
-                  const defaultUrl = 'https://jacgcceaxblwgdxaeaqk.supabase.co';
-                  const defaultAnonKey =
-                      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImphY2djY2VheGJsd2dkeGFlYXFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4MzE4MDMsImV4cCI6MjA5NDQwNzgwM30.UQZJMdhEKQ2KqOmcvqFg8-JWBuR5b9XtjphzAnKeW6c';
-                  final supabaseUrl = dotenv.env['SUPABASE_URL'] ?? defaultUrl;
-                  final supabaseKey = dotenv.env['SUPABASE_ANON_KEY'] ?? defaultAnonKey;
-
-                  final standaloneClient = SupabaseClient(supabaseUrl, supabaseKey);
-                  final authRes = await standaloneClient.auth.signUp(
-                    email: email,
-                    password: password,
-                    data: {
-                      'role': selectedRole.toLowerCase(),
-                      'full_name': name,
+                  final rpcRes = await Supabase.instance.client.rpc(
+                    'super_admin_create_staff_account',
+                    params: {
+                      'p_email': email,
+                      'p_password': password,
+                      'p_full_name': name,
+                      'p_role': selectedRole.toLowerCase(),
                     },
                   );
-                  if (authRes.user != null) {
-                    generatedUid = authRes.user!.id;
-                    try {
-                      await Supabase.instance.client.from('profiles').upsert({
-                        'id': authRes.user!.id,
-                        'full_name': name,
-                        'role': selectedRole.toLowerCase(),
-                        'updated_at': DateTime.now().toIso8601String(),
-                      });
-                    } catch (_) {}
+                  if (rpcRes is Map && rpcRes['id'] != null) {
+                    generatedUid = rpcRes['id'].toString();
+                    provisionedInDb = true;
                   }
-                } catch (authErr) {
-                  debugPrint('Staff Supabase Auth provisioning notice: $authErr');
+                } catch (rpcErr) {
+                  debugPrint('super_admin_create_staff_account RPC note: $rpcErr');
                 }
 
                 final newStaff = StaffAccount(
@@ -1261,8 +1248,12 @@ class _SettingsPageState extends State<SettingsPage>
                   setState(() {});
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Successfully provisioned $name ($selectedRole)! Account ready for login.'),
-                      backgroundColor: const Color(0xFF2D6A4F),
+                      content: Text(
+                        provisionedInDb
+                            ? 'Successfully provisioned $name ($selectedRole) in database & auth!'
+                            : 'Added $name ($selectedRole) to staff roster (run the latest SQL migration to sync to auth & profiles).',
+                      ),
+                      backgroundColor: provisionedInDb ? const Color(0xFF2D6A4F) : const Color(0xFFD97706),
                     ),
                   );
                 }
@@ -1290,7 +1281,7 @@ class _SettingsPageState extends State<SettingsPage>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          backgroundColor: isDark ? const Color(0xFF19211F) : Colors.white,
           title: Text('Set / Reset Password — ${staff.fullName}'),
           content: SizedBox(
             width: AdminResponsive.dialogWidth(context, 400),
@@ -1302,7 +1293,7 @@ class _SettingsPageState extends State<SettingsPage>
                   'Role Portal: ${StaffAccount.normalizeRole(staff.role)}\nEmail: ${staff.email}',
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
+                    color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade700,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -1443,7 +1434,7 @@ class _SettingsPageState extends State<SettingsPage>
           staff.email,
           style: TextStyle(
             fontSize: 12,
-            color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+            color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
           ),
         ),
       ],
@@ -1480,7 +1471,7 @@ class _SettingsPageState extends State<SettingsPage>
             value: assignableRoles.contains(normalizedStaffRole)
                 ? normalizedStaffRole
                 : 'Clerk',
-            dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            dropdownColor: isDark ? const Color(0xFF19211F) : Colors.white,
             underline: const SizedBox(),
             items: assignableRoles.map((r) {
               return DropdownMenuItem(
@@ -1550,16 +1541,53 @@ class _SettingsPageState extends State<SettingsPage>
           )
         : IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-            tooltip: 'Remove Staff',
+            tooltip: 'Permanently Delete Staff Account',
             onPressed: () async {
               final staffName = staff.fullName;
-              await _settingsService.deleteStaffAccount(staff.id);
+              final staffEmail = staff.email;
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  title: const Row(
+                    children: [
+                      Icon(Icons.delete_forever_outlined, color: Colors.redAccent),
+                      SizedBox(width: 8),
+                      Text('Delete Staff Account?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  content: Text(
+                    'This will permanently remove $staffName ($staffEmail) from the staff roster and delete their account from the Supabase database (profiles & auth). Historical slaughterhouse records will be preserved.',
+                    style: const TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.redAccent,
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Delete Permanently'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
+              final deletedDb = await _settingsService.deleteStaffAccount(staff.id);
               if (!mounted) return;
               setState(() {});
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('Removed $staffName from staff accounts.'),
-                  backgroundColor: const Color(0xFF2D6A4F),
+                  content: Text(
+                    deletedDb
+                        ? 'Permanently deleted $staffName from staff roster and database.'
+                        : 'Removed $staffName from staff roster (database auth cleanup skipped or RPC not yet installed).',
+                  ),
+                  backgroundColor: deletedDb ? const Color(0xFF2D6A4F) : const Color(0xFFD97706),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -1637,7 +1665,7 @@ class _SettingsPageState extends State<SettingsPage>
         children: [
           // Operational Status Card
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Row(
@@ -1673,7 +1701,7 @@ class _SettingsPageState extends State<SettingsPage>
                           'Controls whether customer intakes and mobile submissions are actively accepted.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                            color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                           ),
                         ),
                       ],
@@ -1692,7 +1720,7 @@ class _SettingsPageState extends State<SettingsPage>
 
           // Operating Days Selector
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -1711,7 +1739,7 @@ class _SettingsPageState extends State<SettingsPage>
                     'Select days of the week when slaughter intake and processing occur:',
                     style: TextStyle(
                       fontSize: 12,
-                      color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                      color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1727,7 +1755,7 @@ class _SettingsPageState extends State<SettingsPage>
                         labelStyle: TextStyle(
                           color: isSelected
                               ? Colors.white
-                              : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
+                              : (isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155)),
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                         ),
                         onSelected: (selected) {
@@ -1750,7 +1778,7 @@ class _SettingsPageState extends State<SettingsPage>
 
           // Operating Hours & Cutoff Times
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -1810,7 +1838,7 @@ class _SettingsPageState extends State<SettingsPage>
 
           // Daily Capacity Limits (Total + Per Animal)
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -1971,7 +1999,7 @@ class _SettingsPageState extends State<SettingsPage>
         children: [
           // Profile Details Card
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -2038,7 +2066,7 @@ class _SettingsPageState extends State<SettingsPage>
                               _settingsService.profileEmail,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                                color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -2103,127 +2131,156 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           const SizedBox(height: 24),
 
-          // Change Password Card
-          Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.lock_outline, color: Color(0xFF2D6A4F), size: 22),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Change Password',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2D6A4F).withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF2D6A4F).withValues(alpha: 0.25)),
-                    ),
-                    child: Row(
+          // Change Password Card — Super Admin ONLY (other staff passwords are managed exclusively by Super Admin)
+          if (_settingsService.isSuperAdmin)
+            Card(
+              color: isDark ? const Color(0xFF19211F) : Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        const Icon(Icons.account_circle, size: 20, color: Color(0xFF2D6A4F)),
+                        const Icon(Icons.lock_outline, color: Color(0xFF2D6A4F), size: 22),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Authenticated User: ${_settingsService.profileEmail}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
-                            ),
+                        Text(
+                          'Change Password',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : const Color(0xFF1E293B),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _currentPasswordCtrl,
-                    obscureText: _obscureCurrentPass,
-                    decoration: InputDecoration(
-                      labelText: 'Current / Existing Password',
-                      helperText: 'Required: Enter your existing password to verify ownership',
-                      prefixIcon: const Icon(Icons.key_outlined),
-                      suffixIcon: IconButton(
-                        icon: Icon(_obscureCurrentPass
-                            ? Icons.visibility_off
-                            : Icons.visibility),
-                        onPressed: () =>
-                            setState(() => _obscureCurrentPass = !_obscureCurrentPass),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2D6A4F).withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF2D6A4F).withValues(alpha: 0.25)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.account_circle, size: 20, color: Color(0xFF2D6A4F)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Authenticated User: ${_settingsService.profileEmail}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? const Color(0xFFD5E0DA) : const Color(0xFF334155),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _newPasswordCtrl,
-                    obscureText: _obscureNewPass,
-                    decoration: InputDecoration(
-                      labelText: 'New Password',
-                      helperText: 'Must be at least 6 characters',
-                      prefixIcon: const Icon(Icons.lock_reset),
-                      suffixIcon: IconButton(
-                        icon: Icon(_obscureNewPass
-                            ? Icons.visibility_off
-                            : Icons.visibility),
-                        onPressed: () =>
-                            setState(() => _obscureNewPass = !_obscureNewPass),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _currentPasswordCtrl,
+                      obscureText: _obscureCurrentPass,
+                      decoration: InputDecoration(
+                        labelText: 'Current / Existing Password',
+                        helperText: 'Required: Enter your existing password to verify ownership',
+                        prefixIcon: const Icon(Icons.key_outlined),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscureCurrentPass
+                              ? Icons.visibility_off
+                              : Icons.visibility),
+                          onPressed: () =>
+                              setState(() => _obscureCurrentPass = !_obscureCurrentPass),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _confirmPasswordCtrl,
-                    obscureText: _obscureConfirmPass,
-                    decoration: InputDecoration(
-                      labelText: 'Confirm New Password',
-                      helperText: 'Re-enter your new password to confirm',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(_obscureConfirmPass
-                            ? Icons.visibility_off
-                            : Icons.visibility),
-                        onPressed: () => setState(
-                            () => _obscureConfirmPass = !_obscureConfirmPass),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _newPasswordCtrl,
+                      obscureText: _obscureNewPass,
+                      decoration: InputDecoration(
+                        labelText: 'New Password',
+                        helperText: 'Must be at least 6 characters',
+                        prefixIcon: const Icon(Icons.lock_reset),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscureNewPass
+                              ? Icons.visibility_off
+                              : Icons.visibility),
+                          onPressed: () =>
+                              setState(() => _obscureNewPass = !_obscureNewPass),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    onPressed: _isUpdatingPassword ? null : _handleChangePassword,
-                    icon: _isUpdatingPassword
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.key, size: 18),
-                    label: Text(_isUpdatingPassword
-                        ? 'Updating...'
-                        : 'Update Account Password'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2D6A4F),
-                      foregroundColor: Colors.white,
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _confirmPasswordCtrl,
+                      obscureText: _obscureConfirmPass,
+                      decoration: InputDecoration(
+                        labelText: 'Confirm New Password',
+                        helperText: 'Re-enter your new password to confirm',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscureConfirmPass
+                              ? Icons.visibility_off
+                              : Icons.visibility),
+                          onPressed: () => setState(
+                              () => _obscureConfirmPass = !_obscureConfirmPass),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: _isUpdatingPassword ? null : _handleChangePassword,
+                      icon: _isUpdatingPassword
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.key, size: 18),
+                      label: Text(_isUpdatingPassword
+                          ? 'Updating...'
+                          : 'Update Account Password'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2D6A4F),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF19211F) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF273430) : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.admin_panel_settings_outlined, color: Color(0xFF2D6A4F), size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Staff password changes are managed exclusively by the Super Admin. Please contact your Super Admin if you need your password updated.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: isDark ? const Color(0xFFD5E0DA) : const Color(0xFF475569),
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
         ],
       ),
     );
@@ -2235,7 +2292,7 @@ class _SettingsPageState extends State<SettingsPage>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        backgroundColor: isDark ? const Color(0xFF19211F) : Colors.white,
         title: const Text('Update Profile Photo'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2391,7 +2448,7 @@ class _SettingsPageState extends State<SettingsPage>
         children: [
           // Theme Mode Switcher Card
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(22),
               child: Column(
@@ -2410,7 +2467,7 @@ class _SettingsPageState extends State<SettingsPage>
                     'Select light or dark interface theme for the administration console:',
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                      color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -2485,12 +2542,12 @@ class _SettingsPageState extends State<SettingsPage>
                           child: Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0F172A),
+                              color: const Color(0xFF111615),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: isDark
-                                    ? const Color(0xFF2D6A4F)
-                                    : Colors.grey.shade700,
+                                    ? const Color(0xFF34D399)
+                                    : const Color(0xFF273430),
                                 width: isDark ? 2 : 1,
                               ),
                             ),
@@ -2499,8 +2556,8 @@ class _SettingsPageState extends State<SettingsPage>
                                 Icon(
                                   Icons.dark_mode,
                                   color: isDark
-                                      ? const Color(0xFF2D6A4F)
-                                      : Colors.grey.shade400,
+                                      ? const Color(0xFF34D399)
+                                      : const Color(0xFF94A89E),
                                   size: 26,
                                 ),
                                 const SizedBox(width: 14),
@@ -2508,20 +2565,20 @@ class _SettingsPageState extends State<SettingsPage>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Dark Theme',
+                                      'Soft Forest Dark',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
                                         color: isDark
-                                            ? const Color(0xFF40916C)
-                                            : Colors.white,
+                                            ? const Color(0xFF34D399)
+                                            : const Color(0xFFECF3EE),
                                       ),
                                     ),
                                     const Text(
-                                      'Sleek deep slate color scheme',
+                                      'Warm charcoal paired with emerald accents',
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: Colors.white54,
+                                        color: Color(0xFF94A89E),
                                       ),
                                     ),
                                   ],
@@ -2541,7 +2598,7 @@ class _SettingsPageState extends State<SettingsPage>
 
           // City Logo & Header Customization Card
           Card(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? const Color(0xFF19211F) : Colors.white,
             child: Padding(
               padding: const EdgeInsets.all(22),
               child: Column(
@@ -2560,7 +2617,7 @@ class _SettingsPageState extends State<SettingsPage>
                     'Customize the logo and title text displayed on the top sidebar of the application:',
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                      color: isDark ? const Color(0xFF94A89E) : Colors.grey.shade600,
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -3356,10 +3413,10 @@ class _SettingsPageState extends State<SettingsPage>
       return true;
     }).toList();
 
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final cardBg = isDark ? const Color(0xFF19211F) : Colors.white;
+    final borderCol = isDark ? const Color(0xFF273430) : const Color(0xFFE2E8F0);
     final textCol = isDark ? Colors.white : const Color(0xFF0F172A);
-    final subCol = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final subCol = isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),

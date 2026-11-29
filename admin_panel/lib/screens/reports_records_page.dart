@@ -23,6 +23,7 @@ import '../widgets/animated_date_dropdown.dart';
 import '../widgets/animated_date_range_dropdown.dart';
 import '../widgets/animated_export_dropdown.dart';
 import '../widgets/animated_select_dropdown.dart';
+import '../theme.dart';
 
 class ReportsRecordsPage extends StatefulWidget {
   final String? initialTab;
@@ -809,15 +810,15 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadData,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: AdminResponsive.pagePadding(context),
@@ -974,9 +975,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 3)),
         ],
@@ -1013,9 +1014,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF7FAFC),
+                    color: AppColors.surfaceElevated,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: AppColors.surfaceBorder),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1078,7 +1079,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 TextButton(
                   onPressed: _resetToCurrentPeriod,
                   style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF2D6A4F),
+                    foregroundColor: AppColors.accentEmeraldSoft,
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   ),
                   child: Text(quickResetText, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
@@ -1398,10 +1399,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       items: items,
       labelBuilder: (e) => e,
       minMenuWidth: 180,
-      backgroundColor: const Color(0xFFEDF2F7),
-      borderColor: const Color(0xFFE2E8F0),
-      textColor: const Color(0xFF1E293B),
-      iconColor: const Color(0xFF64748B),
+      backgroundColor: AppColors.surfaceBorder,
+      borderColor: AppColors.surfaceBorder,
+      textColor: AppColors.inkPrimary,
+      iconColor: AppColors.inkMuted,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onChanged: onChanged,
     );
@@ -1478,9 +1479,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1607,7 +1608,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))],
       ),
@@ -1622,7 +1623,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                   children: [
                     Text(
                       _trendShowRevenue ? 'Revenue Trend' : 'Slaughter Volume Trend',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -1637,7 +1638,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -1685,7 +1686,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: b.isActive ? FontWeight.w700 : FontWeight.w600,
-                              color: b.isActive ? const Color(0xFF1B4332) : const Color(0xFF64748B),
+                              color: b.isActive ? const Color(0xFF1B4332) : AppColors.inkMuted,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1704,7 +1705,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                     widthFactor: 0.72,
                                     child: Container(
                                       decoration: BoxDecoration(
-                                        color: val > 0 ? barColor : const Color(0xFFE2E8F0),
+                                        color: val > 0 ? barColor : AppColors.surfaceBorder,
                                         borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
                                       ),
                                     ),
@@ -1721,7 +1722,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                               fontSize: 11,
                               height: 1.2,
                               fontWeight: b.isActive ? FontWeight.w700 : FontWeight.w500,
-                              color: b.isActive ? const Color(0xFF2D6A4F) : const Color(0xFF64748B),
+                              color: b.isActive ? const Color(0xFF2D6A4F) : AppColors.inkMuted,
                             ),
                           ),
                         ],
@@ -1756,7 +1757,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? const Color(0xFF1B4332) : const Color(0xFF64748B),
+            color: isSelected ? const Color(0xFF1B4332) : AppColors.inkMuted,
           ),
         ),
       ),
@@ -1783,14 +1784,14 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Processed Commodities Distribution', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+          Text('Processed Commodities Distribution', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
           const SizedBox(height: 4),
           Text('Breakdown of inspected animals slaughtered in ${_getActivePeriodLabel()}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
           const SizedBox(height: 24),
@@ -1824,9 +1825,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 8, offset: const Offset(0, 2)),
         ],
@@ -1839,11 +1840,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.filter_list_rounded, size: 17, color: Color(0xFF475569)),
+              Icon(Icons.filter_list_rounded, size: 17, color: AppColors.inkSecondary),
               const SizedBox(width: 6),
               Text(
                 'Show Section:',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.grey.shade700),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkSecondary),
               ),
             ],
           ),
@@ -1894,10 +1895,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? activeColor : const Color(0xFFF8FAFC),
+          color: isSelected ? activeColor : AppColors.surfaceAlt,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? activeColor : const Color(0xFFE2E8F0),
+            color: isSelected ? activeColor : AppColors.surfaceBorder,
           ),
         ),
         child: Row(
@@ -1908,7 +1909,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? Colors.white : const Color(0xFF334155),
+                color: isSelected ? Colors.white : AppColors.inkSecondary,
               ),
             ),
             const SizedBox(width: 6),
@@ -1946,7 +1947,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))],
       ),
@@ -1970,11 +1971,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                               color: const Color(0xFF2D6A4F).withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Text('SECTION 1', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2D6A4F))),
+                            child: Text('SECTION 1', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.accentEmeraldSoft)),
                           ),
                           const SizedBox(width: 8),
                           Text('Processed Livestock Records — $periodLabel',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -2005,9 +2006,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 final isCompact = constraints.maxWidth < 820;
                 return Table(
                   border: TableBorder(
-                    horizontalInside: BorderSide(color: Colors.grey.shade200),
-                    top: BorderSide(color: Colors.grey.shade200),
-                    bottom: BorderSide(color: Colors.grey.shade200),
+                    horizontalInside: BorderSide(color: AppColors.surfaceBorder),
+                    top: BorderSide(color: AppColors.surfaceBorder),
+                    bottom: BorderSide(color: AppColors.surfaceBorder),
                   ),
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   columnWidths: isCompact
@@ -2031,7 +2032,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         },
                   children: [
                     TableRow(
-                      decoration: const BoxDecoration(color: Color(0xFFF7FAFC)),
+                      decoration: BoxDecoration(color: AppColors.tableHeaderBg),
                       children: [
                         const Padding(padding: EdgeInsets.all(10), child: Text('Reference', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
                         const Padding(padding: EdgeInsets.all(10), child: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
@@ -2082,23 +2083,23 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                         if (condemnedWt > 0)
                                           Text(
                                             'net of ${grossWeight.toStringAsFixed(0)} kg (-${condemnedWt.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg)',
-                                            style: const TextStyle(fontSize: 9.5, color: Color(0xFFB45309), fontWeight: FontWeight.w600),
+                                            style: TextStyle(fontSize: 9.5, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), fontWeight: FontWeight.w600),
                                           ),
                                       ],
                                     )
                                   : const Text('\u2014', style: TextStyle(fontSize: 12)),
                             ),
                           Padding(padding: const EdgeInsets.all(10), child: Text(fee > 0 ? '\u20b1 ${NumberFormat('#,##0.00').format(fee)}' : '\u2014',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1B4332)), overflow: TextOverflow.ellipsis)),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.accentEmerald), overflow: TextOverflow.ellipsis)),
                           if (!isCompact) ...[
-                            Padding(padding: const EdgeInsets.all(10), child: Text(inspector, style: const TextStyle(fontSize: 11.5, color: Color(0xFF4A5568)), overflow: TextOverflow.ellipsis)),
+                            Padding(padding: const EdgeInsets.all(10), child: Text(inspector, style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary), overflow: TextOverflow.ellipsis)),
                             Padding(
                               padding: const EdgeInsets.all(10),
                               child: Text(
                                 remark,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isPartial ? const Color(0xFFB45309) : const Color(0xFF2D6A4F),
+                                  color: isPartial ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)) : const Color(0xFF2D6A4F),
                                   fontWeight: isPartial ? FontWeight.w600 : FontWeight.w500,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -2127,10 +2128,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: healthIssues.isNotEmpty ? const Color(0xFFFEB2B2) : Colors.grey.shade200,
+          color: healthIssues.isNotEmpty ? const Color(0xFFFEB2B2) : AppColors.surfaceBorder,
           width: healthIssues.isNotEmpty ? 1.5 : 1.0,
         ),
         boxShadow: [
@@ -2149,7 +2150,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
-              color: healthIssues.isNotEmpty ? const Color(0xFFFFF5F5) : const Color(0xFFF7FAFC),
+              color: healthIssues.isNotEmpty ? const Color(0xFFFFF5F5) : AppColors.tableHeaderBg,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
             ),
             child: Row(
@@ -2172,13 +2173,13 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: healthIssues.isNotEmpty ? const Color(0xFF9B2C2C) : const Color(0xFF2D3748),
+                          color: healthIssues.isNotEmpty ? const Color(0xFF9B2C2C) : AppColors.inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'Post-mortem carcass condemnation or livestock condemned after 2-day confinement',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                       ),
                     ],
                   ),
@@ -2193,11 +2194,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.check_circle_outline, color: Color(0xFF2D6A4F), size: 22),
+                    Icon(Icons.check_circle_outline, color: AppColors.accentEmeraldSoft, size: 22),
                     const SizedBox(width: 8),
                     Text(
                       'No livestock health issues or condemnations recorded during this period.',
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13, fontStyle: FontStyle.italic),
+                      style: TextStyle(color: AppColors.inkMuted, fontSize: 13, fontStyle: FontStyle.italic),
                     ),
                   ],
                 ),
@@ -2209,9 +2210,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 final isCompact = constraints.maxWidth < 760;
                 return Table(
                   border: TableBorder(
-                    horizontalInside: BorderSide(color: Colors.grey.shade200),
-                    top: BorderSide(color: Colors.grey.shade200),
-                    bottom: BorderSide(color: Colors.grey.shade200),
+                    horizontalInside: BorderSide(color: AppColors.surfaceBorder),
+                    top: BorderSide(color: AppColors.surfaceBorder),
+                    bottom: BorderSide(color: AppColors.surfaceBorder),
                   ),
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   columnWidths: isCompact
@@ -2318,9 +2319,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
         ],
@@ -2330,8 +2331,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: const BoxDecoration(
-              color: Color(0xFFFFFBEB),
+            decoration: BoxDecoration(
+              color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
               borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
             ),
             child: Row(
@@ -2351,12 +2352,12 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                     children: [
                       Text(
                         'Held / Confined Livestock — Failed Ante-Mortem (${heldConfined.length})',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'Livestock that failed ante-mortem inspection and are under mandatory 2-day confinement awaiting re-evaluation (slaughter or condemnation)',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkSecondary),
                       ),
                     ],
                   ),
@@ -2371,11 +2372,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.check_circle_outline, color: Color(0xFF2D6A4F), size: 22),
+                    Icon(Icons.check_circle_outline, color: AppColors.accentEmeraldSoft, size: 22),
                     const SizedBox(width: 8),
                     Text(
                       'No livestock currently held or confined from ante-mortem inspection during this period.',
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13, fontStyle: FontStyle.italic),
+                      style: TextStyle(color: AppColors.inkMuted, fontSize: 13, fontStyle: FontStyle.italic),
                     ),
                   ],
                 ),
@@ -2387,9 +2388,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 final isCompact = constraints.maxWidth < 760;
                 return Table(
                   border: TableBorder(
-                    horizontalInside: BorderSide(color: Colors.grey.shade200),
-                    top: BorderSide(color: Colors.grey.shade200),
-                    bottom: BorderSide(color: Colors.grey.shade200),
+                    horizontalInside: BorderSide(color: AppColors.surfaceBorder),
+                    top: BorderSide(color: AppColors.surfaceBorder),
+                    bottom: BorderSide(color: AppColors.surfaceBorder),
                   ),
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   columnWidths: isCompact
@@ -2409,7 +2410,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         },
                   children: [
                     TableRow(
-                      decoration: const BoxDecoration(color: Color(0xFFEDF2F7)),
+                      decoration: BoxDecoration(color: AppColors.surfaceBorder),
                       children: [
                         const Padding(padding: EdgeInsets.all(10), child: Text('Reference', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
                         const Padding(padding: EdgeInsets.all(10), child: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
@@ -2443,11 +2444,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                             padding: const EdgeInsets.all(8),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(12)),
-                              child: const Text('CONFINED (2-DAY HOLD)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFB45309)), overflow: TextOverflow.ellipsis),
+                              decoration: BoxDecoration(color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)), borderRadius: BorderRadius.circular(12)),
+                              child: Text('CONFINED (2-DAY HOLD)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))), overflow: TextOverflow.ellipsis),
                             ),
                           ),
-                          Padding(padding: const EdgeInsets.all(10), child: Text(findings, style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)))),
+                          Padding(padding: const EdgeInsets.all(10), child: Text(findings, style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary))),
                         ],
                       );
                     }),
@@ -2465,7 +2466,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: isBarangay ? const Color(0xFF2D6A4F).withValues(alpha: 0.1) : Colors.blue.shade50,
+        color: isBarangay ? const Color(0xFF2D6A4F).withValues(alpha: 0.1) : AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -2489,7 +2490,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))],
       ),
@@ -2497,7 +2498,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Recent Daily Reports', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+          Text('Recent Daily Reports', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
           const SizedBox(height: 4),
           Text('Quick access to export past daily operations reports', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
           const SizedBox(height: 16),
@@ -2521,7 +2522,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppColors.surfaceBorder),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
@@ -2530,24 +2531,24 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(dateFmt, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                          Text(dateFmt, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                           const SizedBox(height: 4),
                           Text(
                             '$heads Heads Processed  •  ${totalWeight.toStringAsFixed(1)} kg  •  \u20b1 ${NumberFormat('#,##0.00').format(totalRev)}${healthCount > 0 ? "  •  $healthCount Health Issue(s)" : ""}',
-                            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                            style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
                       onPressed: () => _downloadReport(dt, dayReqs),
-                      icon: Icon(Icons.download, size: 20, color: Colors.grey.shade600),
+                      icon: Icon(Icons.download, size: 20, color: AppColors.inkMuted),
                       splashRadius: 20,
                       tooltip: 'Download PDF',
                     ),
                     IconButton(
                       onPressed: () => _printReport(dt, dayReqs),
-                      icon: Icon(Icons.print_outlined, size: 20, color: Colors.grey.shade600),
+                      icon: Icon(Icons.print_outlined, size: 20, color: AppColors.inkMuted),
                       splashRadius: 20,
                       tooltip: 'Print Report',
                     ),
@@ -2605,9 +2606,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2624,14 +2625,14 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Daily Slaughterhouse Production Report',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
               ),
               const SizedBox(height: 4),
               Text(
                 'Official Abattoir Record (Incoming Livestock & Carcass Production) • $dateStr',
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
               ),
             ],
           ),
@@ -2656,9 +2657,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2678,8 +2679,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('MARKET SECTION (40 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
-                  Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  Text('MARKET SECTION (40 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -2693,9 +2694,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2715,8 +2716,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('BARANGAY SECTION (63 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
-                  Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  Text('BARANGAY SECTION (63 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -2750,7 +2751,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Table(
-        border: TableBorder.all(color: Colors.grey.shade200, width: 1),
+        border: TableBorder.all(color: AppColors.surfaceBorder, width: 1),
         columnWidths: const {
           0: FixedColumnWidth(48),
           1: FlexColumnWidth(3),
@@ -2761,7 +2762,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         },
         children: [
           TableRow(
-            decoration: BoxDecoration(color: Colors.grey.shade100),
+            decoration: BoxDecoration(color: AppColors.tableHeaderBg),
             children: const [
               Padding(padding: EdgeInsets.all(8), child: Text('No.', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12), textAlign: TextAlign.center)),
               Padding(padding: EdgeInsets.all(8), child: Text('Name of Owner', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
@@ -2776,7 +2777,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
             final w = wtByMarking[d.markings.toUpperCase()] ?? wtByMarking[d.name.toUpperCase()] ?? 0;
             final hasSlaughter = h > 0;
             return TableRow(
-              decoration: BoxDecoration(color: hasSlaughter ? const Color(0xFFF0FFF4) : Colors.white),
+              decoration: BoxDecoration(color: hasSlaughter ? AppColors.tableRowHighlight : AppColors.surfaceCard),
               children: [
                 Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4), child: Text('${d.dealerNumber}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
                 Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8), child: Text(d.name, style: TextStyle(fontSize: 12, fontWeight: hasSlaughter ? FontWeight.bold : FontWeight.normal))),
@@ -2784,8 +2785,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                   padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(4)),
-                    child: Text(d.markings, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blue.shade900)),
+                    decoration: BoxDecoration(color: AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)), borderRadius: BorderRadius.circular(4)),
+                    child: Text(d.markings, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF1E3A8A), const Color(0xFF93C5FD)))),
                   ),
                 ),
                 Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4), child: Text(hasSlaughter ? '$h' : '—', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: hasSlaughter ? FontWeight.bold : FontWeight.normal, color: hasSlaughter ? const Color(0xFF2D6A4F) : Colors.grey))),
@@ -2833,9 +2834,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2852,9 +2853,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Meat Dealer Licensing – Monthly Log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+              Text('Meat Dealer Licensing – Monthly Log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 4),
-              Text('Tabaco City Abattoir Office 31-Day Production Matrix • $monthStr', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+              Text('Tabaco City Abattoir Office 31-Day Production Matrix • $monthStr', style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
             ],
           ),
         ),
@@ -2871,9 +2872,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2914,14 +2915,14 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Monthly Dealer 31-Day Tally Overview',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             'Showing ${allDealers.length} registered dealers • Name, Mark & Section stay pinned',
-                            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                            style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                           ),
                         ],
                       ),
@@ -2929,9 +2930,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppColors.surfaceBorder),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -2951,10 +2952,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                               padding: const EdgeInsets.symmetric(horizontal: 8),
                               child: Text(
                                 'Days $clampedStart–$endDay of $daysInMonth',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1E293B),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                             ),
@@ -2977,9 +2978,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                   const SizedBox(height: 14),
                   Table(
                     border: TableBorder(
-                      horizontalInside: BorderSide(color: Colors.grey.shade200),
-                      top: BorderSide(color: Colors.grey.shade200),
-                      bottom: BorderSide(color: Colors.grey.shade200),
+                      horizontalInside: BorderSide(color: AppColors.surfaceBorder),
+                      top: BorderSide(color: AppColors.surfaceBorder),
+                      bottom: BorderSide(color: AppColors.surfaceBorder),
                     ),
                     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                     columnWidths: {
@@ -2993,7 +2994,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                     },
                     children: [
                       TableRow(
-                        decoration: BoxDecoration(color: Colors.grey.shade100),
+                        decoration: BoxDecoration(color: AppColors.tableHeaderBg),
                         children: [
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 10, horizontal: 6),
@@ -3017,7 +3018,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                               child: Text(
                                 '$d',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1B4332)),
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.accentEmerald),
                               ),
                             ),
                           ),
@@ -3057,7 +3058,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
                               child: Text(
                                 d.category.toUpperCase(),
-                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -3084,7 +3085,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: monthTotal > 0 ? const Color(0xFF0F172A) : Colors.grey.shade400,
+                                  color: monthTotal > 0 ? AppColors.inkPrimary : Colors.grey.shade400,
                                 ),
                               ),
                             ),
@@ -3117,9 +3118,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3136,11 +3137,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('National Meat Inspection Service (NMIS) Regulatory Reports',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+              Text('National Meat Inspection Service (NMIS) Regulatory Reports',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 4),
               Text('Form No. NMIS-POSM-F-034 • Official Transmittal & Compliance Suite • $monthStr',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
               const Divider(height: 24),
               // Filter selectors (responsive Wrap)
               Wrap(
@@ -3179,7 +3180,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                             selected: isSel,
                             onSelected: (_) => setState(() => _selectedNmicSpecies = sp),
                             selectedColor: const Color(0xFF2D6A4F),
-                            labelStyle: TextStyle(color: isSel ? Colors.white : Colors.black87, fontWeight: FontWeight.bold, fontSize: 12),
+                            labelStyle: TextStyle(color: isSel ? Colors.white : AppColors.inkPrimary, fontWeight: FontWeight.bold, fontSize: 12),
                           );
                         }),
                       ],
@@ -3195,9 +3196,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3217,8 +3218,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('NMIS Official Establishment Details & Transmittal Config',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                  Text('NMIS Official Establishment Details & Transmittal Config',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.email_outlined, size: 16, color: Color(0xFF1E3A8A)),
                     label: const Text(
@@ -3270,9 +3271,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3292,8 +3293,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('NMIS Transmissions & Audit Dispatch Log', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
-                  Text('Soft copies logged for weekly physical inspection compliance', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  Text('NMIS Transmissions & Audit Dispatch Log', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text('Soft copies logged for weekly physical inspection compliance', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -3307,10 +3308,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 )
               else
                 Table(
-                  border: TableBorder.all(color: Colors.grey.shade200),
+                  border: TableBorder.all(color: AppColors.surfaceBorder),
                   children: [
                     TableRow(
-                      decoration: BoxDecoration(color: Colors.grey.shade100),
+                      decoration: BoxDecoration(color: AppColors.tableHeaderBg),
                       children: const [
                         Padding(padding: EdgeInsets.all(8), child: Text('Date & Time', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                         Padding(padding: EdgeInsets.all(8), child: Text('Report Type', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
@@ -3332,7 +3333,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                             padding: const EdgeInsets.all(8),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(4)),
+                              decoration: BoxDecoration(color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)), borderRadius: BorderRadius.circular(4)),
                               child: Text('Transmitted', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green.shade800), textAlign: TextAlign.center),
                             ),
                           ),
@@ -3374,9 +3375,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3393,11 +3394,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Customer Slaughter Historical Audit Records',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+              Text('Customer Slaughter Historical Audit Records',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 4),
               Text('Individual dealer slaughter totals required for NMIC inspection audit • ${_getActivePeriodLabel()}',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
               const Divider(height: 24),
               DropdownButtonFormField<String>(
                 initialValue: _selectedCustomerFilter,
@@ -3420,13 +3421,13 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0FFF4),
+                    color: AppColors.badgeBg(const Color(0xFFF0FFF4), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFF9AE6B4)),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.verified, color: Color(0xFF2D6A4F), size: 20),
+                      Icon(Icons.verified, color: AppColors.accentEmeraldSoft, size: 20),
                       const SizedBox(width: 8),
                       Text('Dealer: ${activeDealer.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
                       const SizedBox(width: 16),
@@ -3436,9 +3437,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         child: Text('Official Mark: ${activeDealer.markings}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
                       ),
                       const SizedBox(width: 12),
-                      Text('Classification: ${activeDealer.category.toUpperCase()} SECTION', style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+                      Text('Classification: ${activeDealer.category.toUpperCase()} SECTION', style: TextStyle(color: AppColors.inkSecondary, fontSize: 12)),
                       const Spacer(),
-                      const Text('Marking Permanently Locked', style: TextStyle(color: Color(0xFF2D6A4F), fontWeight: FontWeight.bold, fontSize: 11)),
+                      Text('Marking Permanently Locked', style: TextStyle(color: AppColors.accentEmeraldSoft, fontWeight: FontWeight.bold, fontSize: 11)),
                     ],
                   ),
                 ),
@@ -3463,9 +3464,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3483,7 +3484,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Detailed Slaughter Transactions (${filtered.length} records)',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 12),
               if (filtered.isEmpty)
                 Padding(
@@ -3492,10 +3493,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 )
               else
                 Table(
-                  border: TableBorder.all(color: Colors.grey.shade200),
+                  border: TableBorder.all(color: AppColors.surfaceBorder),
                   children: [
                     TableRow(
-                      decoration: BoxDecoration(color: Colors.grey.shade100),
+                      decoration: BoxDecoration(color: AppColors.tableHeaderBg),
                       children: const [
                         Padding(padding: EdgeInsets.all(8), child: Text('Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                         Padding(padding: EdgeInsets.all(8), child: Text('Reference #', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
@@ -3521,7 +3522,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                           Padding(padding: const EdgeInsets.all(8), child: Text(sp.toString(), style: const TextStyle(fontSize: 12))),
                           Padding(padding: const EdgeInsets.all(8), child: Text('$count', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
                           Padding(padding: const EdgeInsets.all(8), child: Text(NumberFormat('#,##0.0').format(double.tryParse('$weight') ?? 0), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-                          Padding(padding: const EdgeInsets.all(8), child: Text(st.toString(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Color(0xFF2D6A4F)))),
+                          Padding(padding: const EdgeInsets.all(8), child: Text(st.toString(), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.accentEmeraldSoft))),
                           Padding(padding: const EdgeInsets.all(8), child: Text(NumberFormat('₱#,##0.00').format(fee), textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
                         ],
                       );
@@ -3587,7 +3588,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
+                    decoration: BoxDecoration(color: AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)), borderRadius: BorderRadius.circular(8)),
                     child: Row(
                       children: [
                         const Icon(Icons.info_outline, color: Color(0xFF1E3A8A), size: 20),
@@ -3595,7 +3596,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         Expanded(
                           child: Text(
                             'Direct 1-click transmission: generates the certified PDF report and emails it directly with the PDF attached — no manual file download or browser email compose required.',
-                            style: TextStyle(fontSize: 12, color: Colors.blue.shade900),
+                            style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF1E3A8A), const Color(0xFF93C5FD))),
                           ),
                         ),
                       ],
@@ -3639,9 +3640,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: AppColors.surfaceBorderInput),
                     ),
                     child: Row(
                       children: [
@@ -3792,9 +3793,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.surfaceBorder),
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3822,7 +3823,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  Text(title, style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                   const SizedBox(height: 2),
                   Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
                 ],
@@ -3842,7 +3843,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         children: [
           Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.bold)),
           const SizedBox(height: 2),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748))),
+          Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
         ],
       ),
     );
@@ -3889,8 +3890,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(color: const Color(0xFFE8F5E9), borderRadius: BorderRadius.circular(8)),
                 child: Row(
-                  children: const [
-                    Icon(Icons.check_circle_outline, color: Color(0xFF2D6A4F), size: 20),
+                  children: [
+                    Icon(Icons.check_circle_outline, color: AppColors.accentEmeraldSoft, size: 20),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -3975,7 +3976,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
-              Icon(isEditing ? Icons.edit : Icons.person_add_alt_1, color: const Color(0xFF2D6A4F)),
+              Icon(isEditing ? Icons.edit : Icons.person_add_alt_1, color: AppColors.accentEmeraldSoft),
               const SizedBox(width: 8),
               Text(
                 isEditing ? 'Edit Meat Dealer Record' : 'Register New Meat Dealer',
@@ -4018,7 +4019,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         onSelected: (_) => setDialogState(() => category = 'barangay'),
                         selectedColor: const Color(0xFFD69E2E).withValues(alpha: 0.2),
                         labelStyle: TextStyle(
-                          color: category == 'barangay' ? const Color(0xFFB7791F) : Colors.black87,
+                          color: category == 'barangay' ? const Color(0xFFB7791F) : AppColors.inkPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -4029,7 +4030,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         onSelected: (_) => setDialogState(() => category = 'market'),
                         selectedColor: const Color(0xFF2B6CB0).withValues(alpha: 0.2),
                         labelStyle: TextStyle(
-                          color: category == 'market' ? const Color(0xFF2B6CB0) : Colors.black87,
+                          color: category == 'market' ? const Color(0xFF2B6CB0) : AppColors.inkPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -4196,7 +4197,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
+                color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 24),
@@ -4211,13 +4212,13 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           children: [
             Text(
               'Are you sure you want to remove ${dealer.name} (${dealer.markings}) from the Meat Dealers Directory?',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF2D3748), fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 14, color: AppColors.inkPrimary, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
+                color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.red.shade200),
               ),
@@ -4321,9 +4322,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -4344,14 +4345,14 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Official Meat Dealers Directory & Registration Roster',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Official registry of regular and newly enrolled meat dealers, permanent carcass markings, categories, and lifetime slaughter records.',
-                      style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
                     ),
                   ],
                 ),
@@ -4391,12 +4392,12 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: _roleChangeRequests.isNotEmpty
                   ? const Color(0xFFFDE68A)
-                  : const Color(0xFFE2E8F0),
+                  : AppColors.surfaceBorder,
               width: _roleChangeRequests.isNotEmpty ? 1.5 : 1,
             ),
             boxShadow: [
@@ -4416,15 +4417,15 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: _roleChangeRequests.isNotEmpty
-                          ? const Color(0xFFFEF3C7)
-                          : const Color(0xFFF1F5F9),
+                          ? AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B))
+                          : AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
                       Icons.swap_horiz_rounded,
                       color: _roleChangeRequests.isNotEmpty
-                          ? const Color(0xFFB45309)
-                          : const Color(0xFF475569),
+                          ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))
+                          : AppColors.inkSecondary,
                       size: 20,
                     ),
                   ),
@@ -4435,16 +4436,16 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                       children: [
                         Text(
                           'Dealer Role Change Requests (${_roleChangeRequests.length})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF1E293B),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Approve Barangay ↔ Market switch requests. Approved dealers must complete formal role verification in the mobile app before their role updates.',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -4461,8 +4462,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         : const Icon(Icons.refresh_rounded, size: 15),
                     label: const Text('Refresh', style: TextStyle(fontSize: 12)),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F5132),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      foregroundColor: AppColors.accentEmerald,
+                      side: BorderSide(color: AppColors.surfaceBorderInput),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
                   ),
@@ -4488,7 +4489,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      color: isAwaitingVerification ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
+                      color: isAwaitingVerification ? AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isAwaitingVerification ? const Color(0xFF86EFAC) : const Color(0xFFFCD34D),
@@ -4507,18 +4508,18 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                 children: [
                                   Text(
                                     name,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: Color(0xFF0F172A)),
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.inkPrimary),
                                   ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: AppColors.surfaceCard,
                                       borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                                      border: Border.all(color: AppColors.surfaceBorderInput),
                                     ),
                                     child: Text(
                                       '${fromRole == 'market' ? 'Market' : 'Barangay'} → ${toRole == 'market' ? 'Market' : 'Barangay'}',
-                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                                     ),
                                   ),
                                 ],
@@ -4527,7 +4528,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                 const SizedBox(height: 4),
                                 Text(
                                   'Reason: $reason',
-                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                                  style: TextStyle(fontSize: 12, color: AppColors.inkSecondary),
                                 ),
                               ],
                             ],
@@ -4538,7 +4539,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFDCFCE7),
+                              color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: const Color(0xFF4ADE80)),
                             ),
@@ -4587,9 +4588,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -4637,9 +4638,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                   }
                 },
                 minMenuWidth: 200,
-                backgroundColor: const Color(0xFFF7FAFC),
-                borderColor: const Color(0xFFE2E8F0),
-                textColor: const Color(0xFF1E293B),
+                backgroundColor: AppColors.tableHeaderBg,
+                borderColor: AppColors.surfaceBorder,
+                textColor: AppColors.inkPrimary,
                 iconColor: const Color(0xFF2D6A4F),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 onChanged: (v) => setState(() => _dealerCategoryFilter = v),
@@ -4654,9 +4655,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -4678,7 +4679,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 children: [
                   Text(
                     'Meat Dealers Registry Table (${filteredDealers.length} records)',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                   ),
                   const Text('Click "Edit" to modify contact or marking details', style: TextStyle(fontSize: 12, color: Colors.grey)),
                 ],
@@ -4689,9 +4690,9 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                   final isCompact = constraints.maxWidth < 820;
                   return Table(
                     border: TableBorder(
-                      horizontalInside: BorderSide(color: Colors.grey.shade200),
-                      top: BorderSide(color: Colors.grey.shade200),
-                      bottom: BorderSide(color: Colors.grey.shade200),
+                      horizontalInside: BorderSide(color: AppColors.surfaceBorder),
+                      top: BorderSide(color: AppColors.surfaceBorder),
+                      bottom: BorderSide(color: AppColors.surfaceBorder),
                     ),
                     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                     columnWidths: isCompact
@@ -4714,7 +4715,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                           },
                     children: [
                       TableRow(
-                        decoration: BoxDecoration(color: Colors.grey.shade100),
+                        decoration: BoxDecoration(color: AppColors.tableHeaderBg),
                         children: [
                           const Padding(padding: EdgeInsets.all(10), child: Text('#', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                           const Padding(padding: EdgeInsets.all(10), child: Text('Meat Dealer Name', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
@@ -4737,19 +4738,19 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                         return TableRow(
                           children: [
                             Padding(padding: const EdgeInsets.all(10), child: Text(idx.toString(), style: const TextStyle(fontSize: 12, color: Colors.grey))),
-                            Padding(padding: const EdgeInsets.all(10), child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF2D3748)), overflow: TextOverflow.ellipsis)),
+                            Padding(padding: const EdgeInsets.all(10), child: Text(d.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.inkPrimary), overflow: TextOverflow.ellipsis)),
                             Padding(
                               padding: const EdgeInsets.all(8),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: isPendingMarking ? Colors.grey.shade100 : const Color(0xFFE6F9F0),
+                                  color: isPendingMarking ? AppColors.surfaceAlt : const Color(0xFFE6F9F0),
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: isPendingMarking ? Colors.grey.shade300 : const Color(0xFF2D6A4F).withValues(alpha: 0.4)),
+                                  border: Border.all(color: isPendingMarking ? AppColors.surfaceBorderInput : const Color(0xFF2D6A4F).withValues(alpha: 0.4)),
                                 ),
                                 child: Text(
                                   isPendingMarking ? '—' : d.markings,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: isPendingMarking ? Colors.grey.shade600 : const Color(0xFF2D6A4F)),
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: isPendingMarking ? AppColors.inkMuted : const Color(0xFF2D6A4F)),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -5037,10 +5038,10 @@ class _AnimatedCommoditiesDonutState extends State<_AnimatedCommoditiesDonut>
                                         const SizedBox(height: 2),
                                         Text(
                                           '${widget.values[activeIdx]}',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 22,
                                             fontWeight: FontWeight.w800,
-                                            color: Color(0xFF0F172A),
+                                            color: AppColors.inkPrimary,
                                             height: 1.1,
                                           ),
                                         ),
@@ -5049,7 +5050,7 @@ class _AnimatedCommoditiesDonutState extends State<_AnimatedCommoditiesDonut>
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            color: Colors.grey.shade600,
+                                            color: AppColors.inkMuted,
                                           ),
                                         ),
                                       ],
@@ -5060,10 +5061,10 @@ class _AnimatedCommoditiesDonutState extends State<_AnimatedCommoditiesDonut>
                                       children: [
                                         Text(
                                           '$displayTotal',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 24,
                                             fontWeight: FontWeight.w800,
-                                            color: Color(0xFF0F172A),
+                                            color: AppColors.inkPrimary,
                                             height: 1.1,
                                           ),
                                         ),
@@ -5111,10 +5112,10 @@ class _AnimatedCommoditiesDonutState extends State<_AnimatedCommoditiesDonut>
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isHighlighted ? color.withValues(alpha: 0.12) : const Color(0xFFF8FAFC),
+                    color: isHighlighted ? color.withValues(alpha: 0.12) : AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isHighlighted ? color : const Color(0xFFE2E8F0),
+                      color: isHighlighted ? color : AppColors.surfaceBorder,
                       width: isHighlighted ? 1.4 : 1,
                     ),
                   ),
@@ -5135,7 +5136,7 @@ class _AnimatedCommoditiesDonutState extends State<_AnimatedCommoditiesDonut>
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w500,
-                            color: const Color(0xFF1E293B),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                       ],

@@ -30,12 +30,62 @@ class AppColors {
   static const Color white = Colors.white;
   static const Color grey = Colors.grey;
 
-  // Dark Theme Palette
-  static const Color darkBg = Color(0xFF0F172A);
-  static const Color darkCard = Color(0xFF1E293B);
-  static const Color darkBorder = Color(0xFF334155);
-  static const Color darkText = Color(0xFFF8FAFC);
-  static const Color darkSubtext = Color(0xFF94A3B8);
+  // Soft Forest Charcoal Dark Palette (harmonizes with Emerald sidebar, low-glare)
+  static const Color darkBg = Color(0xFF111615);
+  static const Color darkCard = Color(0xFF19211F);
+  static const Color darkSurfaceAlt = Color(0xFF141B19);
+  static const Color darkBorder = Color(0xFF273430);
+  static const Color darkText = Color(0xFFECF3EE);
+  static const Color darkSubtext = Color(0xFF94A89E);
+  static const Color darkAccent = Color(0xFF34D399);
+
+  /// Reactive dark-mode flag kept in sync by MyApp / AppSettingsService.
+  /// Allows helper widgets and builders without BuildContext to adapt cleanly.
+  static bool isDarkMode = false;
+
+  static Color get surfaceBg => isDarkMode ? darkBg : appBg;
+  static Color get surfaceCard => isDarkMode ? darkCard : surface;
+  static Color get surfaceAlt => isDarkMode ? darkSurfaceAlt : const Color(0xFFF8FAFC);
+  static Color get surfaceElevated => isDarkMode ? const Color(0xFF1F2A27) : Colors.white;
+  static Color get surfaceBorder => isDarkMode ? darkBorder : borderDivider;
+  static Color get surfaceBorderInput => isDarkMode ? const Color(0xFF31423D) : borderInput;
+  static Color get tableHeaderBg => isDarkMode ? const Color(0xFF141C1A) : const Color(0xFFF8FAFC);
+  static Color get tableRowHighlight => isDarkMode ? const Color(0xFF162821) : const Color(0xFFF0FFF4);
+  static Color get inkPrimary => isDarkMode ? darkText : ink;
+  static Color get inkSecondary => isDarkMode ? darkSubtext : muted;
+  static Color get inkMuted => isDarkMode ? const Color(0xFF839B90) : const Color(0xFF64748B);
+
+  // Active pill / segmented control highlight (no harsh white blocks in dark mode)
+  static Color get pillActiveBg => isDarkMode ? const Color(0xFF1B3A2F) : const Color(0xFF1B4332);
+  static Color get pillActiveBorder => isDarkMode ? const Color(0xFF34D399) : const Color(0xFF1B4332);
+  static Color get pillActiveText => isDarkMode ? const Color(0xFF6EE7B7) : Colors.white;
+  static Color get segmentActiveBg => isDarkMode ? const Color(0xFF1B3A2F) : Colors.white;
+  static Color get segmentActiveText => isDarkMode ? const Color(0xFF6EE7B7) : const Color(0xFF1B4332);
+
+  // Readable emerald brand accent text (brightens on dark surfaces)
+  static Color get accentEmerald => isDarkMode ? const Color(0xFF34D399) : const Color(0xFF1B4332);
+  static Color get accentEmeraldSoft => isDarkMode ? const Color(0xFF6EE7B7) : const Color(0xFF2D6A4F);
+
+  // Adaptive soft-tinted status/category badge helpers (glare-free in dark mode)
+  static Color badgeBg(Color lightPastel, Color baseAccent) =>
+      isDarkMode ? baseAccent.withValues(alpha: 0.16) : lightPastel;
+  static Color badgeFg(Color lightDarkText, Color darkBrightText) =>
+      isDarkMode ? darkBrightText : lightDarkText;
+  static Color badgeBorder(Color baseAccent) =>
+      isDarkMode ? baseAccent.withValues(alpha: 0.38) : baseAccent.withValues(alpha: 0.25);
+
+  /// Dynamic helpers so any screen adapts cleanly to Light / Soft Forest Dark
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+  static Color bgOf(BuildContext context) => isDark(context) ? darkBg : appBg;
+  static Color cardOf(BuildContext context) => isDark(context) ? darkCard : surface;
+  static Color surfaceAltOf(BuildContext context) =>
+      isDark(context) ? darkSurfaceAlt : const Color(0xFFF8FAFC);
+  static Color borderOf(BuildContext context) =>
+      isDark(context) ? darkBorder : borderDivider;
+  static Color inkOf(BuildContext context) => isDark(context) ? darkText : ink;
+  static Color mutedOf(BuildContext context) =>
+      isDark(context) ? darkSubtext : muted;
 
   /// Standard two-layer soft elevation shadow shared by KPI and table cards.
   static List<BoxShadow> get cardElevationShadow => [
@@ -268,15 +318,54 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: AppColors.darkCard,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppColors.darkBorder),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.darkCard,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: const TextStyle(
+          color: AppColors.darkText,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: const TextStyle(
+          color: AppColors.darkSubtext,
+          fontSize: 14,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.darkBorder),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.darkCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: AppColors.darkBorder),
+        ),
+      ),
+      dataTableTheme: const DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(AppColors.darkSurfaceAlt),
+        dataRowColor: WidgetStatePropertyAll(AppColors.darkCard),
+        headingTextStyle: TextStyle(
+          color: AppColors.darkSubtext,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
+        dataTextStyle: TextStyle(
+          color: AppColors.darkText,
+          fontSize: 13.5,
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF0F172A),
+        fillColor: AppColors.darkBg,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -288,9 +377,9 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: AppColors.accentTeal, width: 1.8),
+          borderSide: const BorderSide(color: AppColors.darkAccent, width: 1.8),
         ),
-        hintStyle: const TextStyle(color: Colors.white38),
+        hintStyle: const TextStyle(color: AppColors.darkSubtext, fontSize: 14),
         labelStyle: const TextStyle(color: AppColors.darkSubtext),
       ),
     );

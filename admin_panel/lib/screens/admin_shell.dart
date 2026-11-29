@@ -21,6 +21,7 @@ import '../widgets/dialog_blur_observer.dart';
 import '../widgets/lucide_sidebar_icons.dart';
 import '../widgets/staff_notification_bell.dart';
 import '../utils/admin_responsive.dart';
+import '../theme.dart';
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
@@ -230,13 +231,18 @@ class _AdminShellState extends State<AdminShell> {
     final dateStr = DateFormat('EEEE, MMMM d, yyyy').format(DateTime.now());
     final canGoBack = _navHistory.isNotEmpty;
     final prevName = canGoBack ? _moduleShortName(_navHistory.last) : '';
+    final isDark = AppColors.isDark(context);
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+        color: isDark ? AppColors.darkCard : Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          ),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -248,22 +254,22 @@ class _AdminShellState extends State<AdminShell> {
               children: [
                 Text(
                   _moduleTitle(_selectedIndex),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 23,
                     height: 1.25,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: isDark ? AppColors.darkText : const Color(0xFF0F172A),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   _moduleSubtitle(_selectedIndex),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     height: 1.35,
                     fontWeight: FontWeight.w400,
-                    color: Color(0xFF475569),
+                    color: isDark ? AppColors.darkSubtext : const Color(0xFF475569),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -281,21 +287,31 @@ class _AdminShellState extends State<AdminShell> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2D6A4F).withValues(alpha: 0.08),
+                    color: isDark
+                        ? AppColors.darkAccent.withValues(alpha: 0.14)
+                        : const Color(0xFF2D6A4F).withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFF2D6A4F).withValues(alpha: 0.28)),
+                    border: Border.all(
+                      color: isDark
+                          ? AppColors.darkAccent.withValues(alpha: 0.35)
+                          : const Color(0xFF2D6A4F).withValues(alpha: 0.28),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.arrow_back_rounded, size: 16, color: Color(0xFF1B4332)),
+                      Icon(
+                        Icons.arrow_back_rounded,
+                        size: 16,
+                        color: isDark ? AppColors.darkAccent : const Color(0xFF1B4332),
+                      ),
                       const SizedBox(width: 5),
                       Text(
                         'Back to $prevName',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1B4332),
+                          color: isDark ? AppColors.darkAccent : const Color(0xFF1B4332),
                         ),
                       ),
                     ],
@@ -313,13 +329,19 @@ class _AdminShellState extends State<AdminShell> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border.all(color: Colors.grey.shade300),
+              color: isDark ? AppColors.darkSurfaceAlt : Colors.white,
+              border: Border.all(
+                color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+              ),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
               dateStr,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF4A5568)),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: isDark ? AppColors.darkSubtext : const Color(0xFF4A5568),
+              ),
             ),
           ),
         ],
@@ -876,7 +898,7 @@ class _AdminSidebarState extends State<_AdminSidebar>
         ? settings.headerSubtitle.trim()
         : 'CITY OF TABACO, ALBAY';
     return Container(
-      height: 78,
+      constraints: const BoxConstraints(minHeight: 82),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -970,14 +992,14 @@ class _AdminSidebarState extends State<_AdminSidebar>
                                             Text(
                                               headerTitle,
                                               style: const TextStyle(
-                                                fontSize: 16,
-                                                height: 1.25,
+                                                fontSize: 15,
+                                                height: 1.18,
                                                 fontWeight: FontWeight.w700,
                                                 color: Colors.white,
                                               ),
-                                              maxLines: 1,
+                                              maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
-                                              softWrap: false,
+                                              softWrap: true,
                                             ),
                                           ],
                                         ),

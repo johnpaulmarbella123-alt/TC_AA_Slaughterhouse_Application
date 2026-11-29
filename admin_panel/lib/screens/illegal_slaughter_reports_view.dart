@@ -11,6 +11,7 @@ import '../services/illegal_slaughter_pdf_generator.dart';
 import '../services/notification_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
+import '../theme.dart';
 
 class IllegalSlaughterReportsView extends StatefulWidget {
   final VoidCallback? onReportsUpdated;
@@ -88,7 +89,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
       case 'Report Compiled':
         return const Color(0xFFD1FAE5); // Mint green
       default:
-        return const Color(0xFFF1F5F9);
+        return AppColors.surfaceAlt;
     }
   }
 
@@ -103,7 +104,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
       case 'Report Compiled':
         return const Color(0xFF059669); // Forest mint green
       default:
-        return const Color(0xFF475569);
+        return AppColors.inkSecondary;
     }
   }
 
@@ -499,7 +500,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
             style: TextStyle(
               fontSize: isCompact ? 18 : 20,
               fontWeight: FontWeight.w700,
-              color: const Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
               letterSpacing: -0.3,
             ),
           ),
@@ -529,14 +530,14 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
       width: isCompact ? double.infinity : 260,
       height: 40,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: TextField(
         controller: _searchCtrl,
         onChanged: (_) => setState(() {}),
-        style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+        style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
         decoration: InputDecoration(
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -607,12 +608,12 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
       children: [
         Row(
           children: [
-            const Text(
+            Text(
               'Incoming Mobile Reports',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
             if (_pendingCount > 0) ...[
@@ -643,11 +644,11 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
           ],
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Manage and investigate hot meat tips submitted by customers.',
           style: TextStyle(
             fontSize: 13,
-            color: Color(0xFF64748B),
+            color: AppColors.inkMuted,
           ),
         ),
       ],
@@ -661,9 +662,9 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
     final isMobile = MediaQuery.sizeOf(context).width < 700;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -679,11 +680,11 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
           if (!isMobile)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF8FAFC),
-                border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                border: Border(bottom: BorderSide(color: AppColors.surfaceBorder)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Expanded(
                     flex: 3,
@@ -692,7 +693,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF475569),
+                        color: AppColors.inkSecondary,
                       ),
                     ),
                   ),
@@ -703,7 +704,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF475569),
+                        color: AppColors.inkSecondary,
                       ),
                     ),
                   ),
@@ -714,7 +715,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF475569),
+                        color: AppColors.inkSecondary,
                       ),
                     ),
                   ),
@@ -725,7 +726,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF475569),
+                        color: AppColors.inkSecondary,
                       ),
                     ),
                   ),
@@ -737,7 +738,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF475569),
+                        color: AppColors.inkSecondary,
                       ),
                     ),
                   ),
@@ -750,12 +751,12 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
             Padding(
               padding: const EdgeInsets.all(48),
               child: Column(
-                children: const [
+                children: [
                   Icon(Icons.inbox_outlined, size: 40, color: Color(0xFF94A3B8)),
                   SizedBox(height: 12),
                   Text(
                     'No reports found',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.inkMuted),
                   ),
                   SizedBox(height: 4),
                   Text(
@@ -770,10 +771,10 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: reports.length,
-              separatorBuilder: (context, index) => const Divider(
+              separatorBuilder: (context, index) => Divider(
                 height: 1,
                 thickness: 1,
-                color: Color(0xFFF1F5F9),
+                color: AppColors.surfaceAlt,
               ),
               itemBuilder: (context, index) {
                 final report = reports[index];
@@ -800,7 +801,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
       onTap: () => _openReportCenterModal(report),
       child: Container(
         padding: const EdgeInsets.all(14),
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -815,29 +816,29 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                     children: [
                       Text(
                         ref,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       if (isWalkIn)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
+                            color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                             borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: const Color(0xFFFDE68A)),
+                            border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Walk-In',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                           ),
                         ),
                     ],
                   ),
                 ),
-                const Icon(Icons.arrow_forward_rounded, size: 18, color: Color(0xFF64748B)),
+                Icon(Icons.arrow_forward_rounded, size: 18, color: AppColors.inkMuted),
               ],
             ),
             const SizedBox(height: 8),
@@ -867,14 +868,14 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF64748B)),
+                Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkMuted),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     location,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155), fontWeight: FontWeight.w500),
+                    style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w500),
                   ),
                 ),
               ],
@@ -889,7 +890,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                   style: TextStyle(
                     fontSize: 12,
                     fontStyle: isAnon ? FontStyle.italic : FontStyle.normal,
-                    color: const Color(0xFF64748B),
+                    color: AppColors.inkMuted,
                   ),
                 ),
                 const Text('  •  ', style: TextStyle(color: Color(0xFF94A3B8))),
@@ -926,7 +927,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
       onTap: () => _openReportCenterModal(report),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         child: Row(
           children: [
             // Column 1: Report ID / Date
@@ -940,10 +941,10 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                     children: [
                       Text(
                         ref,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       if (isWalkIn) ...[
@@ -951,21 +952,21 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
+                            color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                             borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: const Color(0xFFFDE68A)),
+                            border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.directions_walk_rounded, size: 10, color: Color(0xFFB45309)),
+                              Icon(Icons.directions_walk_rounded, size: 10, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                               SizedBox(width: 2),
                               Text(
                                 'Walk-In',
                                 style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFFB45309),
+                                  color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                 ),
                               ),
                             ],
@@ -1003,9 +1004,9 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                 location,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: Color(0xFF334155),
+                  color: AppColors.inkSecondary,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -1019,7 +1020,7 @@ class _IllegalSlaughterReportsViewState extends State<IllegalSlaughterReportsVie
                 style: TextStyle(
                   fontSize: 13,
                   fontStyle: isAnon ? FontStyle.italic : FontStyle.normal,
-                  color: isAnon ? const Color(0xFF94A3B8) : const Color(0xFF334155),
+                  color: isAnon ? const Color(0xFF94A3B8) : AppColors.inkSecondary,
                   fontWeight: isAnon ? FontWeight.w400 : FontWeight.w500,
                 ),
               ),
@@ -1397,7 +1398,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       context: context,
       builder: (dCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Report?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+        title: Text('Delete Report?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
         content: Text('Are you sure you want to permanently delete report $ref? This will remove it from the database.'),
         actions: [
           TextButton(
@@ -1465,7 +1466,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
           maxHeight: MediaQuery.of(context).size.height * 0.88,
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(22),
           boxShadow: [
             BoxShadow(
@@ -1493,10 +1494,10 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                       children: [
                         Text(
                           ref,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         Container(
@@ -1519,21 +1520,21 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFEF3C7),
+                              color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFFDE68A)),
+                              border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.directions_walk_rounded, size: 12, color: Color(0xFFB45309)),
+                                Icon(Icons.directions_walk_rounded, size: 12, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                                 SizedBox(width: 3),
                                 Text(
                                   'Walk-In Intake',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFFB45309),
+                                    color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                   ),
                                 ),
                               ],
@@ -1553,7 +1554,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                       ),
                       const SizedBox(width: 4),
                       IconButton(
-                        icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
+                        icon: Icon(Icons.close, size: 20, color: AppColors.inkMuted),
                         splashRadius: 18,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
@@ -1562,7 +1563,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+            Divider(height: 1, thickness: 1, color: AppColors.surfaceBorder),
 
             // ── Modal Body (Scrollable) ──
             Flexible(
@@ -1572,13 +1573,13 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // SECTION 1: SUBMISSION DETAILS
-                    const Text(
+                    Text(
                       'SUBMISSION DETAILS',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
-                        color: Color(0xFF64748B),
+                        color: AppColors.inkMuted,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1599,13 +1600,13 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                     const SizedBox(height: 24),
 
                     // SECTION 2: ADMIN WORKFLOW & SEVERITY TRIAGE
-                    const Text(
+                    Text(
                       'ADMIN WORKFLOW & SEVERITY TRIAGE',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
-                        color: Color(0xFF64748B),
+                        color: AppColors.inkMuted,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -1635,9 +1636,9 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -1660,7 +1661,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                 child: const Icon(Icons.policy_outlined, size: 16, color: Colors.white),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1670,12 +1671,12 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.5,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                     Text(
                       'Admin First-Look Triage: Internal Abattoir vs. Statutory Escalation',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                     ),
                   ],
                 ),
@@ -1741,10 +1742,10 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           decoration: BoxDecoration(
-            color: isSelected ? activeBg : const Color(0xFFF8FAFC),
+            color: isSelected ? activeBg : AppColors.surfaceAlt,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected ? activeColor : const Color(0xFFE2E8F0),
+              color: isSelected ? activeColor : AppColors.surfaceBorder,
               width: isSelected ? 1.6 : 1.0,
             ),
           ),
@@ -1753,14 +1754,14 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 14, color: isSelected ? activeColor : const Color(0xFF64748B)),
+                  Icon(icon, size: 14, color: isSelected ? activeColor : AppColors.inkMuted),
                   const SizedBox(width: 4),
                   Text(
                     label,
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: isSelected ? activeColor : const Color(0xFF334155),
+                      color: isSelected ? activeColor : AppColors.inkSecondary,
                     ),
                   ),
                 ],
@@ -1786,21 +1787,21 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
+          color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFFECACA)),
+          border: Border.all(color: AppColors.badgeBorder(const Color(0xFFEF4444))),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              children: const [
+              children: [
                 Icon(Icons.local_police, size: 16, color: Color(0xFFDC2626)),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'PNP & Law Enforcement Direct Escalation (Active Crime)',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF991B1B)),
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5))),
                   ),
                 ),
               ],
@@ -1814,20 +1815,20 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: const Color(0xFFFCA5A5)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('• 1. Emergency Call: Contact Tabaco PNP directly for immediate police dispatch.', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF991B1B))),
+                children: [
+                  Text('• 1. Emergency Call: Contact Tabaco PNP directly for immediate police dispatch.', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)))),
                   SizedBox(height: 2),
-                  Text('• 2. Police Blotter: File formal incident blotter citing RA 8485/10631 or RA 9482.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 2. Police Blotter: File formal incident blotter citing RA 8485/10631 or RA 9482.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                   SizedBox(height: 2),
-                  Text('• 3. SMS Alternative: Text PNP <message> to 2920 for non-emergencies.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 3. SMS Alternative: Text PNP <message> to 2920 for non-emergencies.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                   SizedBox(height: 2),
-                  Text('• 4. Coordination: Alert BAI and Animal Welfare NGOs (PAWS/AKF) for animal custody.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 4. Coordination: Alert BAI and Animal Welfare NGOs (PAWS/AKF) for animal custody.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                 ],
               ),
             ),
@@ -1851,21 +1852,21 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFFBEB),
+          color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFFDE68A)),
+          border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              children: const [
+              children: [
                 Icon(Icons.business_center_outlined, size: 16, color: Color(0xFFD97706)),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'NMIS Administrative & Regulatory Crackdown',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                   ),
                 ),
               ],
@@ -1879,20 +1880,20 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: const Color(0xFFFCD34D)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('• 1. Official Complaint Form: Fill out NMIS ADR Form No. 1 (Information Sheet).', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF92400E))),
+                children: [
+                  Text('• 1. Official Complaint Form: Fill out NMIS ADR Form No. 1 (Information Sheet).', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)))),
                   SizedBox(height: 2),
-                  Text('• 2. Formal Submission: Email completed dossier to nmis@nmis.gov.ph.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 2. Formal Submission: Email completed dossier to nmis@nmis.gov.ph.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                   SizedBox(height: 2),
-                  Text('• 3. Phone Hotline: Reach NMIS Central Office at (02) 8924-7980.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 3. Phone Hotline: Reach NMIS Central Office at (02) 8924-7980.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                   SizedBox(height: 2),
-                  Text('• 4. Regional Deployment: Coordinate with RTOC Region 5 for field raid.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 4. Regional Deployment: Coordinate with RTOC Region 5 for field raid.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                 ],
               ),
             ),
@@ -1917,7 +1918,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFF0FDF4),
+          color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFBBF7D0)),
         ),
@@ -1937,26 +1938,26 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'The situation is not severe: minor non-compliances, neighbor inquiries, or isolated non-commercial home slaughter. Handled directly by the Tabaco City Slaughterhouse administration.',
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF14532D), height: 1.35),
+              style: TextStyle(fontSize: 11.5, color: AppColors.accentEmerald, height: 1.35),
             ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: const Color(0xFF86EFAC)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text('• 1. Routine Verification: Abattoir inspectors visit the site during routine patrol.', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF166534))),
                   SizedBox(height: 2),
-                  Text('• 2. Corrective Advisory: Provide livestock owner with official Slaughterhouse Ordinance guidelines.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 2. Corrective Advisory: Provide livestock owner with official Slaughterhouse Ordinance guidelines.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                   SizedBox(height: 2),
-                  Text('• 3. Internal Logging: Record findings in local abattoir logs without external police action.', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                  Text('• 3. Internal Logging: Record findings in local abattoir logs without external police action.', style: TextStyle(fontSize: 11, color: AppColors.inkSecondary)),
                 ],
               ),
             ),
@@ -1988,9 +1989,9 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
         height: 190,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: AppColors.surfaceAlt,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.surfaceBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -2036,16 +2037,16 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       height: 170,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
+            children: [
               Icon(Icons.image_outlined, size: 16, color: Color(0xFF94A3B8)),
               SizedBox(width: 6),
               Text(
@@ -2053,17 +2054,17 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
+                  color: AppColors.inkMuted,
                 ),
               ),
             ],
           ),
-          const Expanded(
+          Expanded(
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.photo_outlined, size: 36, color: Color(0xFFCBD5E1)),
+                  Icon(Icons.photo_outlined, size: 36, color: AppColors.surfaceBorderInput),
                   SizedBox(height: 6),
                   Text(
                     'No photo evidence uploaded',
@@ -2092,89 +2093,89 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Date & Time
           Row(
-            children: const [
-              Icon(Icons.access_time, size: 14, color: Color(0xFF64748B)),
+            children: [
+              Icon(Icons.access_time, size: 14, color: AppColors.inkMuted),
               SizedBox(width: 6),
               Text(
                 'Date & Time',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
             dateFormatted,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 14),
 
           // Location
           Row(
-            children: const [
-              Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF64748B)),
+            children: [
+              Icon(Icons.location_on_outlined, size: 14, color: AppColors.inkMuted),
               SizedBox(width: 6),
               Text(
                 'Location',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
             location,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 14),
 
           // Description
-          const Text(
+          Text(
             'Description',
-            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 6),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.surfaceBorder),
             ),
             child: Text(
               description,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Color(0xFF334155),
+                color: AppColors.inkSecondary,
                 height: 1.4,
               ),
             ),
           ),
           const SizedBox(height: 14),
 
-          const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+          Divider(height: 1, thickness: 1, color: AppColors.surfaceBorder),
           const SizedBox(height: 12),
 
           // Reporter Information
-          const Text(
+          Text(
             'Reporter Information',
-            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 6),
           Row(
@@ -2182,16 +2183,16 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
               Icon(
                 isAnon ? Icons.shield_outlined : Icons.person_outline,
                 size: 16,
-                color: const Color(0xFF64748B),
+                color: AppColors.inkMuted,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   reporterName + (contactNum != null && contactNum.isNotEmpty ? ' ($contactNum)' : ''),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF334155),
+                    color: AppColors.inkSecondary,
                   ),
                 ),
               ),
@@ -2228,18 +2229,18 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '1. Acknowledge Report',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'Mark this report as received by the admin team.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                   ),
                   if (currentStatus == 'Pending Review') ...[
                     const SizedBox(height: 12),
@@ -2286,7 +2287,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
           child: Container(
             width: 2,
             height: currentStatus == 'Pending Review' ? 44 : 32,
-            color: const Color(0xFFE2E8F0),
+            color: AppColors.surfaceBorder,
           ),
         ),
 
@@ -2303,18 +2304,18 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '2. Start Investigation',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'Assign inspectors to verify the claims on-site.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                   ),
                   if (currentStatus == 'Acknowledged') ...[
                     const SizedBox(height: 12),
@@ -2361,7 +2362,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
           child: Container(
             width: 2,
             height: currentStatus == 'Acknowledged' ? 44 : 32,
-            color: const Color(0xFFE2E8F0),
+            color: AppColors.surfaceBorder,
           ),
         ),
 
@@ -2378,18 +2379,18 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '3. Compile Formal Report',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'Document findings and forward to authorities.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                   ),
 
                   // If currently Investigating: Show input card + File button
@@ -2398,19 +2399,19 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: AppColors.surfaceAlt,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: AppColors.surfaceBorder),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Investigation Findings',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF334155),
+                              color: AppColors.inkSecondary,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -2419,21 +2420,21 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                             maxLines: 4,
                             textCapitalization: TextCapitalization.sentences,
                             inputFormatters: const [SentencesCapitalizationFormatter()],
-                            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                            style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                             decoration: InputDecoration(
                               hintText: 'Enter details from the on-site visit...',
                               hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                              fillColor: Colors.white,
+                              fillColor: AppColors.surfaceAlt,
                               filled: true,
                               isDense: true,
                               contentPadding: const EdgeInsets.all(12),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
@@ -2443,28 +2444,28 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                           ),
                           const SizedBox(height: 14),
 
-                          const Text(
+                          Text(
                             'Forward To',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF334155),
+                              color: AppColors.inkSecondary,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: AppColors.surfaceCard,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                              border: Border.all(color: AppColors.surfaceBorderInput),
                             ),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
                                 value: _selectedAgency,
                                 isExpanded: true,
-                                icon: const Icon(Icons.keyboard_arrow_down, color: Color(0xFF64748B)),
-                                style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                                icon: Icon(Icons.keyboard_arrow_down, color: AppColors.inkMuted),
+                                style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                                 items: _agencyOptions.map((agency) {
                                   return DropdownMenuItem<String>(
                                     value: agency,
@@ -2534,7 +2535,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
+                          color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFFBBF7D0)),
                         ),
@@ -2557,23 +2558,23 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                             ),
                             if (_report['findings'] != null && _report['findings'].toString().isNotEmpty) ...[
                               const SizedBox(height: 10),
-                              const Text(
+                              Text(
                                 'Investigation Findings:',
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.inkSecondary),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 '${_report['findings']}',
-                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF1E293B), height: 1.35),
+                                style: TextStyle(fontSize: 12.5, color: AppColors.inkPrimary, height: 1.35),
                               ),
                             ],
                             if (_report['endorsed_to'] != null) ...[
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Forwarded To: ',
-                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.inkSecondary),
                                   ),
                                   Expanded(
                                     child: Text(
@@ -2632,7 +2633,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                               label: const Text('Edit Findings', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: const Color(0xFF334155),
-                                side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                side: BorderSide(color: AppColors.surfaceBorderInput),
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8),
@@ -2670,19 +2671,19 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppColors.surfaceBorder),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Edit Investigation Findings',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF334155),
+                                color: AppColors.inkSecondary,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -2691,42 +2692,42 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
                               maxLines: 4,
                               textCapitalization: TextCapitalization.sentences,
                               inputFormatters: const [SentencesCapitalizationFormatter()],
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                              style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                               decoration: InputDecoration(
                                 hintText: 'Update findings from the case...',
-                                fillColor: Colors.white,
+                                fillColor: AppColors.surfaceAlt,
                                 filled: true,
                                 isDense: true,
                                 contentPadding: const EdgeInsets.all(12),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(8),
-                                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                                  borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                                 ),
                               ),
                             ),
                             const SizedBox(height: 12),
-                            const Text(
+                            Text(
                               'Forward To',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF334155),
+                                color: AppColors.inkSecondary,
                               ),
                             ),
                             const SizedBox(height: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppColors.surfaceCard,
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFCBD5E1)),
+                                border: Border.all(color: AppColors.surfaceBorderInput),
                               ),
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: _selectedAgency,
                                   isExpanded: true,
-                                  icon: const Icon(Icons.keyboard_arrow_down, color: Color(0xFF64748B)),
-                                  style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                                  icon: Icon(Icons.keyboard_arrow_down, color: AppColors.inkMuted),
+                                  style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                                   items: _agencyOptions.map((agency) {
                                     return DropdownMenuItem<String>(
                                       value: agency,
@@ -2800,7 +2801,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       height: 24,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFFCBD5E1), width: 2),
+        border: Border.all(color: AppColors.surfaceBorderInput, width: 2),
       ),
     );
   }
@@ -3181,18 +3182,18 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
-      prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 17, color: const Color(0xFF64748B)) : null,
+      prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 17, color: AppColors.inkMuted) : null,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       filled: true,
-      fillColor: const Color(0xFFF8FAFC),
+      fillColor: AppColors.surfaceAlt,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+        borderSide: BorderSide(color: AppColors.surfaceBorderInput),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: BorderSide(color: AppColors.surfaceBorder),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
@@ -3208,11 +3209,11 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
         const SizedBox(width: 6),
         Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.6,
-            color: Color(0xFF0F172A),
+            color: AppColors.inkPrimary,
           ),
         ),
       ],
@@ -3232,7 +3233,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
           maxHeight: MediaQuery.of(context).size.height * 0.90,
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(22),
           boxShadow: [
             BoxShadow(
@@ -3262,7 +3263,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                     child: const Icon(Icons.person_add_alt_1_rounded, size: 20, color: Colors.white),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -3271,19 +3272,19 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                           style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         SizedBox(height: 2),
                         Text(
                           'Document an in-person citizen complaint or hot meat tip filed directly at the abattoir counter.',
-                          style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
+                    icon: Icon(Icons.close, size: 20, color: AppColors.inkMuted),
                     onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -3308,7 +3309,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
@@ -3344,7 +3345,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                       Icon(
                                         Icons.person_search_rounded,
                                         size: 16,
-                                        color: _isRegisteredClient ? const Color(0xFFEF4444) : const Color(0xFF64748B),
+                                        color: _isRegisteredClient ? const Color(0xFFEF4444) : AppColors.inkMuted,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
@@ -3352,7 +3353,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: _isRegisteredClient ? FontWeight.w700 : FontWeight.w500,
-                                          color: _isRegisteredClient ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                          color: _isRegisteredClient ? AppColors.inkPrimary : AppColors.inkMuted,
                                         ),
                                       ),
                                     ],
@@ -3392,7 +3393,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                       Icon(
                                         Icons.edit_note_rounded,
                                         size: 16,
-                                        color: !_isRegisteredClient ? const Color(0xFFEF4444) : const Color(0xFF64748B),
+                                        color: !_isRegisteredClient ? const Color(0xFFEF4444) : AppColors.inkMuted,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
@@ -3400,7 +3401,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: !_isRegisteredClient ? FontWeight.w700 : FontWeight.w500,
-                                          color: !_isRegisteredClient ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                          color: !_isRegisteredClient ? AppColors.inkPrimary : AppColors.inkMuted,
                                         ),
                                       ),
                                     ],
@@ -3425,9 +3426,9 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                           Container(
                             height: 140,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: AppColors.surfaceAlt,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(color: AppColors.surfaceBorder),
                             ),
                             child: _isLoadingClients
                                 ? const Center(child: CircularProgressIndicator(color: Color(0xFFEF4444), strokeWidth: 2))
@@ -3441,7 +3442,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                       )
                                     : ListView.separated(
                                         itemCount: _filteredClients.length,
-                                        separatorBuilder: (context, index) => const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+                                        separatorBuilder: (context, index) => Divider(height: 1, thickness: 1, color: AppColors.surfaceAlt),
                                         itemBuilder: (ctx, i) {
                                           final c = _filteredClients[i];
                                           return ListTile(
@@ -3457,23 +3458,23 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                             ),
                                             title: Text(
                                               c['name'],
-                                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                                             ),
                                             subtitle: Text(
                                               '${c['phone']} • ${c['address']}',
-                                              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                              style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                             trailing: Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFFE2E8F0),
+                                                color: AppColors.surfaceBorder,
                                                 borderRadius: BorderRadius.circular(4),
                                               ),
                                               child: Text(
                                                 c['role'].toString().toUpperCase(),
-                                                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                                                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: AppColors.inkSecondary),
                                               ),
                                             ),
                                             onTap: () => _selectClient(c),
@@ -3486,7 +3487,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF0FDF4),
+                              color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: const Color(0xFF86EFAC)),
                             ),
@@ -3509,13 +3510,13 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                         children: [
                                           Text(
                                             _selectedClient!['name'],
-                                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                                           ),
                                           const SizedBox(width: 6),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFDCFCE7),
+                                              color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                                               borderRadius: BorderRadius.circular(4),
                                             ),
                                             child: Text(
@@ -3528,7 +3529,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                       const SizedBox(height: 2),
                                       Text(
                                         '📞 ${_selectedClient!['phone']}   📍 ${_selectedClient!['address']}',
-                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                        style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary),
                                       ),
                                     ],
                                   ),
@@ -3610,16 +3611,16 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppColors.surfaceBorder),
                         ),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
                             value: _selectedCategory,
                             isExpanded: true,
                             icon: const Icon(Icons.arrow_drop_down, color: Color(0xFFEF4444)),
-                            style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 13, color: AppColors.inkPrimary, fontWeight: FontWeight.w600),
                             items: _violationCategories.map((c) {
                               return DropdownMenuItem(
                                 value: c,
@@ -3698,16 +3699,16 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: AppColors.surfaceAlt,
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: AppColors.surfaceBorder),
                               ),
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: _selectedStatus,
                                   isExpanded: true,
                                   icon: const Icon(Icons.arrow_drop_down, color: Color(0xFFEF4444)),
-                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A), fontWeight: FontWeight.w600),
+                                  style: TextStyle(fontSize: 12.5, color: AppColors.inkPrimary, fontWeight: FontWeight.w600),
                                   items: _initialStatuses.map((s) {
                                     return DropdownMenuItem(
                                       value: s,
@@ -3729,13 +3730,13 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppColors.surfaceBorder),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.attach_file, size: 18, color: Color(0xFF64748B)),
+                            Icon(Icons.attach_file, size: 18, color: AppColors.inkMuted),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -3743,7 +3744,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: _evidenceFileName != null ? FontWeight.bold : FontWeight.normal,
-                                  color: _evidenceFileName != null ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+                                  color: _evidenceFileName != null ? AppColors.inkPrimary : const Color(0xFF94A3B8),
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -3766,7 +3767,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                                 label: const Text('Browse File', style: TextStyle(fontSize: 11)),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                  side: BorderSide(color: AppColors.surfaceBorderInput),
                                 ),
                               ),
                           ],
@@ -3777,7 +3778,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+            Divider(height: 1, thickness: 1, color: AppColors.surfaceBorder),
 
             // ── Modal Actions Footer ──
             Padding(
@@ -3789,7 +3790,7 @@ class _WalkInReportDialogState extends State<_WalkInReportDialog> {
                     onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF475569),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      side: BorderSide(color: AppColors.surfaceBorderInput),
                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),

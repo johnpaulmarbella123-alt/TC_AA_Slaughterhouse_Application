@@ -779,14 +779,21 @@ class AppSettingsService extends ChangeNotifier {
       await _saveStaffToPrefs();
       final s = _staffAccounts[idx];
       try {
-        await Supabase.instance.client.rpc('super_admin_sync_staff_profile', params: {
+        await Supabase.instance.client.rpc('super_admin_update_staff_role', params: {
           'p_target_email': s.email,
-          'p_full_name': s.fullName,
-          'p_role': s.role,
-          'p_is_active': s.isActive,
+          'p_new_role': s.role.toLowerCase(),
         });
-      } catch (e) {
-        debugPrint('super_admin_sync_staff_profile notice: $e');
+      } catch (_) {
+        try {
+          await Supabase.instance.client.rpc('super_admin_sync_staff_profile', params: {
+            'p_target_email': s.email,
+            'p_full_name': s.fullName,
+            'p_role': s.role,
+            'p_is_active': s.isActive,
+          });
+        } catch (e) {
+          debugPrint('super_admin_sync_staff_profile notice: $e');
+        }
       }
       AuditLogService.instance.log(
         action: 'staff_role_updated',
@@ -823,9 +830,28 @@ class AppSettingsService extends ChangeNotifier {
     }
   }
 
-  Future<void> deleteStaffAccount(String id) async {
+  Future<bool> deleteStaffAccount(String id) async {
     final idx = _staffAccounts.indexWhere((s) => s.id == id);
     final removed = idx != -1 ? _staffAccounts[idx] : null;
+    bool deletedFromDatabase = false;
+
+    if (removed != null && removed.email.trim().isNotEmpty) {
+      try {
+        await _ensureAdminAuth();
+        final res = await Supabase.instance.client.rpc(
+          'super_admin_delete_staff_account',
+          params: {'p_target_email': removed.email.trim()},
+        );
+        if (res is Map) {
+          deletedFromDatabase = res['ok'] == true;
+        } else {
+          deletedFromDatabase = true;
+        }
+      } catch (e) {
+        debugPrint('super_admin_delete_staff_account RPC note: $e');
+      }
+    }
+
     _staffAccounts.removeWhere((s) => s.id == id);
     notifyListeners();
     await _saveStaffToPrefs();
@@ -835,9 +861,14 @@ class AppSettingsService extends ChangeNotifier {
         module: 'Staff & Roles',
         targetId: removed.id,
         targetRef: removed.email,
-        details: {'full_name': removed.fullName, 'role': removed.role},
+        details: {
+          'full_name': removed.fullName,
+          'role': removed.role,
+          'deleted_from_database': deletedFromDatabase,
+        },
       );
     }
+    return deletedFromDatabase;
   }
 
   Future<void> removeStaffAccountWhere(bool Function(StaffAccount) test) async {

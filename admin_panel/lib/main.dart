@@ -52,6 +52,7 @@ class MyApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: AppSettingsService.instance,
       builder: (context, _) {
+        AppColors.isDarkMode = AppSettingsService.instance.themeMode == ThemeMode.dark;
         return MaterialApp(
           title: 'TC "AA" Slaughterhouse',
           theme: AppTheme.lightTheme.copyWith(
@@ -60,8 +61,8 @@ class MyApp extends StatelessWidget {
             ),
           ),
           darkTheme: AppTheme.darkTheme.copyWith(
-            dialogTheme: const DialogThemeData(
-              insetPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+            dialogTheme: AppTheme.darkTheme.dialogTheme.copyWith(
+              insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
             ),
           ),
           themeMode: AppSettingsService.instance.themeMode,

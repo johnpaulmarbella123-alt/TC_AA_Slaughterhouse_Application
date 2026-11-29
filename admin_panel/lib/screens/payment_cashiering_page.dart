@@ -18,6 +18,7 @@ import '../utils/admin_responsive.dart';
 import '../widgets/walk_in_sms_helper.dart';
 import '../widgets/animated_select_dropdown.dart';
 import '../services/walk_in_sms_service.dart';
+import '../theme.dart';
 
 class PaymentCashieringPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -772,9 +773,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
 
             Widget quickChip(String label, double amount) {
               return ActionChip(
-                label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F5132))),
+                label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald)),
                 backgroundColor: const Color(0xFFECFDF5),
-                side: const BorderSide(color: Color(0xFFA7F3D0)),
+                side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onPressed: () {
@@ -786,7 +787,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
             }
 
             return Dialog(
-              backgroundColor: Colors.white,
+              backgroundColor: AppColors.surfaceCard,
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               child: Container(
@@ -801,18 +802,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFECFDF5),
+                            color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(Icons.payments_outlined, color: Color(0xFF0F5132), size: 20),
+                          child: Icon(Icons.payments_outlined, color: AppColors.accentEmerald, size: 20),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Confirm Cash Payment', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                              Text('Enter cash received from customer to calculate change', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                              Text('Confirm Cash Payment', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                              Text('Enter cash received from customer to calculate change', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                             ],
                           ),
                         ),
@@ -823,30 +824,30 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: AppColors.surfaceAlt,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: AppColors.surfaceBorder),
                       ),
                       child: Column(
                         children: [
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Reference No.', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
-                              Text(refNo, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                              Text('Reference No.', style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted)),
+                              Text(refNo, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Customer', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                              Text('Customer', style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted)),
                               Flexible(
                                 child: Text(
                                   customerName,
                                   textAlign: TextAlign.end,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                                 ),
                               ),
                             ],
@@ -855,8 +856,8 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Total Amount Due', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-                              Text('\u20b1${NumberFormat('#,##0.00').format(totalDue)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F5132))),
+                              Text('Total Amount Due', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary)),
+                              Text('\u20b1${NumberFormat('#,##0.00').format(totalDue)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.accentEmerald)),
                             ],
                           ),
                         ],
@@ -864,9 +865,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     ),
                     const SizedBox(height: 16),
                     RichText(
-                      text: const TextSpan(
+                      text: TextSpan(
                         text: 'Cash Tendered (\u20b1) ',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                         children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                       ),
                     ),
@@ -879,15 +880,15 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       onChanged: (_) => setModalState(() {}),
                       decoration: InputDecoration(
                         prefixText: '\u20b1 ',
-                        prefixStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                        prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                         hintText: '0.00',
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: AppColors.surfaceAlt,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                       ),
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -905,7 +906,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
-                        color: isValid ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                        color: isValid ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isValid ? const Color(0xFF6EE7B7) : const Color(0xFFFCA5A5),
@@ -927,7 +928,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: isValid ? const Color(0xFF065F46) : const Color(0xFF991B1B),
+                                  color: isValid ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
                                 ),
                               ),
                             ],
@@ -1207,15 +1208,15 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: AdminResponsive.pagePadding(context),
@@ -1310,9 +1311,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       width: 160,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1340,7 +1341,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
         ],
       ),
     );
@@ -1368,7 +1369,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
               prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               filled: true,
-              fillColor: const Color(0xFFEDF2F7),
+              fillColor: AppColors.surfaceBorder,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -1382,10 +1383,10 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
           items: const ['All', 'Verified', 'Pending'],
           labelBuilder: (e) => e,
           minMenuWidth: 150,
-          backgroundColor: const Color(0xFFEDF2F7),
-          borderColor: const Color(0xFFE2E8F0),
-          textColor: const Color(0xFF1E293B),
-          iconColor: const Color(0xFF64748B),
+          backgroundColor: AppColors.surfaceBorder,
+          borderColor: AppColors.surfaceBorder,
+          textColor: AppColors.inkPrimary,
+          iconColor: AppColors.inkMuted,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           onChanged: (val) => setState(() => _filterStatus = val),
         ),
@@ -1401,9 +1402,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1425,7 +1426,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
@@ -1456,7 +1457,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: tableWidth),
                       child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
+                        headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
                         dataRowMinHeight: 60,
                         dataRowMaxHeight: 80,
                         columnSpacing: dynamicSpacing,
@@ -1518,7 +1519,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(_formatTableCount(req), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                                Text('${req['livestock_type'] ?? ''}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                Text('${req['livestock_type'] ?? ''}', style: TextStyle(fontSize: 11, color: AppColors.inkMuted)),
                               ],
                             )),
                             DataCell(
@@ -1532,10 +1533,10 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                           const SizedBox(height: 2),
                                           Text(
                                             '-${((fees['condemned_weight'] as num).toDouble()).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg condemned → ${((fees['billable_weight'] as num).toDouble()).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg net',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w600,
-                                              color: Color(0xFFB45309),
+                                              color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                             ),
                                           ),
                                         ],
@@ -1561,11 +1562,11 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                                         ? Icons.local_taxi_outlined
                                                         : Icons.credit_card)))),
                                     size: 14,
-                                    color: Colors.grey.shade600,
+                                    color: AppColors.inkMuted,
                                   ),
                                   const SizedBox(width: 4),
                                 ],
-                                Text(method, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                Text(method, style: TextStyle(fontSize: 12, color: AppColors.inkSecondary)),
                               ],
                             )),
                             DataCell(_buildStatusBadge(status)),
@@ -1599,7 +1600,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                         foregroundColor: const Color(0xFF4A5568),
                                         padding: const EdgeInsets.symmetric(horizontal: 10),
                                         minimumSize: const Size(0, 32),
-                                        side: BorderSide(color: Colors.grey.shade300),
+                                        side: BorderSide(color: AppColors.surfaceBorderInput),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                                       ),
                                     ),
@@ -1806,7 +1807,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
-        backgroundColor: const Color(0xFFF4F6F9),
+        backgroundColor: AppColors.surfaceBg,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         child: Container(
@@ -1821,18 +1822,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Official Receipt Preview',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppColors.surfaceBorder,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -1862,9 +1863,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     width: isThermal80mm ? 340 : 480,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.surfaceCard,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: AppColors.surfaceBorder),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.04),
@@ -1890,42 +1891,42 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              const Text(
+                              Text(
                                 'REPUBLIC OF THE PHILIPPINES',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 1),
-                              const Text(
+                              Text(
                                 'Province of Albay • City of Tabaco',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 'CITY ABATTOIR OFFICE',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              const Text(
+                              Text(
                                 'OFFICIAL RECEIPT',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.1,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                             ],
@@ -2017,16 +2018,16 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         ),
 
                         const SizedBox(height: 8),
-                        _buildDashedDivider(const Color(0xFFCBD5E1)),
+                        _buildDashedDivider(AppColors.surfaceBorderInput),
                         const SizedBox(height: 10),
 
                         // 5. Footer Note
-                        const Text(
+                        Text(
                           'Present this receipt to the Meat Inspector for MIC issuance.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF64748B),
+                            color: AppColors.inkMuted,
                           ),
                         ),
                       ],
@@ -2070,7 +2071,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       fontWeight: FontWeight.w600,
                       color: (fees['is_overdue'] == true || fees['is_cold_storage_overdue'] == true)
                           ? const Color(0xFFC53030)
-                          : const Color(0xFF2D3748),
+                          : AppColors.inkPrimary,
                     ),
                   ),
                   Container(
@@ -2079,7 +2080,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     decoration: BoxDecoration(
                       color: (fees['is_overdue'] == true || fees['is_cold_storage_overdue'] == true)
                           ? const Color(0xFFFFF5F5)
-                          : const Color(0xFFFFFBEB),
+                          : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: (fees['is_overdue'] == true || fees['is_cold_storage_overdue'] == true)
@@ -2129,7 +2130,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     decoration: BoxDecoration(
                       color: (fees['cold_storage_unpaid_on_paid_order'] == true)
                           ? const Color(0xFFFFF5F5)
-                          : const Color(0xFFF0FDF4),
+                          : AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: (fees['cold_storage_unpaid_on_paid_order'] == true)
@@ -2305,10 +2306,10 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: payMongoStatusResult == 'paid'
-                                  ? const Color(0xFFECFDF5)
+                                  ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981))
                                   : (payMongoStatusResult == 'info'
-                                      ? const Color(0xFFEFF6FF)
-                                      : (payMongoStatusResult == 'unpaid' ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2))),
+                                      ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6))
+                                      : (payMongoStatusResult == 'unpaid' ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)))),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
                                 color: payMongoStatusResult == 'paid'
@@ -2341,9 +2342,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: payMongoStatusResult == 'paid'
-                                          ? const Color(0xFF047857)
+                                          ? AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))
                                           : (payMongoStatusResult == 'info'
-                                              ? const Color(0xFF1D4ED8)
+                                              ? AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))
                                               : (payMongoStatusResult == 'unpaid' ? const Color(0xFFB45309) : const Color(0xFFB91C1C))),
                                     ),
                                   ),
@@ -2468,7 +2469,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
-                            color: Colors.orange.shade50,
+                            color: AppColors.badgeBg(const Color(0xFFFFF7ED), const Color(0xFFF97316)),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: Colors.orange.shade200),
                           ),
@@ -2580,7 +2581,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? const Color(0xFF0F5132) : const Color(0xFF475569),
+            color: active ? const Color(0xFF0F5132) : AppColors.inkSecondary,
           ),
         ),
       ),
@@ -2618,9 +2619,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(width: 8),
@@ -2633,7 +2634,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                 fontFamilyFallback: monoValue ? const ['Courier', 'monospace'] : const ['system-ui', 'sans-serif'],
                 fontSize: 12,
                 fontWeight: boldValue ? FontWeight.w700 : FontWeight.w400,
-                color: const Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
           ),
@@ -2655,7 +2656,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
               style: TextStyle(
                 fontSize: fontSize,
                 fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-                color: color ?? const Color(0xFF0F172A),
+                color: color ?? AppColors.inkPrimary,
               ),
             ),
           ),
@@ -2668,7 +2669,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
               fontFamilyFallback: const ['Courier', 'monospace'],
               fontSize: fontSize,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-              color: color ?? const Color(0xFF0F172A),
+              color: color ?? AppColors.inkPrimary,
             ),
           ),
         ],
@@ -3387,7 +3388,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
   Widget build(BuildContext context) {
     if (_paymentCompletedSuccessfully) {
       return Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceCard,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Container(
@@ -3398,12 +3399,12 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
             children: [
               const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 64),
               const SizedBox(height: 16),
-              const Text('Payment Confirmed!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+              Text('Payment Confirmed!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 8),
               Text(
                 'Receipt RCP-${DateTime.now().year}-${_foundRequest?['id'].toString().padLeft(3, '0')} has been successfully generated and settled.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13.5, color: AppColors.inkMuted),
               ),
             ],
           ),
@@ -3414,7 +3415,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
     if (_isWaitingOnlinePayment) {
       final total = (_fees['total'] as num?)?.toDouble() ?? _totalAmount;
       return Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceCard,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Container(
@@ -3428,7 +3429,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 width: 60,
                 height: 60,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
                   shape: BoxShape.circle,
                   border: Border.all(color: const Color(0xFF93C5FD)),
                 ),
@@ -3441,43 +3442,43 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('Awaiting Online Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+              Text('Awaiting Online Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 6),
               Text(
                 'Online payment checkout has opened in a browser tab for ${_customerName.isNotEmpty ? _customerName : "the customer"}.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
               ),
               const SizedBox(height: 16),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppColors.surfaceBorder),
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Total Due:', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                        Text('Total Due:', style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
                         Text(
                           '₱${total.toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const Row(
+                    Row(
                       children: [
                         Icon(Icons.lock_outline, size: 14, color: Color(0xFF10B981)),
                         SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             'Customer can pay via GCash, Maya, Cards (Visa/Mastercard), GrabPay, or QR Ph.',
-                            style: TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary),
                           ),
                         ),
                       ],
@@ -3548,7 +3549,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
     }
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Container(
@@ -3572,9 +3573,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Reference Number ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3590,18 +3591,18 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           onSubmitted: (val) => _lookupReference(val),
                           decoration: InputDecoration(
                             prefixText: _yearPrefix,
-                            prefixStyle: const TextStyle(
-                              color: Color(0xFF2D6A4F),
+                            prefixStyle: TextStyle(
+                              color: AppColors.accentEmeraldSoft,
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
                             ),
                             hintText: '001',
                             hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
                             filled: true,
-                            fillColor: const Color(0xFFF7FAFC),
+                            fillColor: AppColors.tableHeaderBg,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                             suffixIcon: _isLoading
                                 ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
                                 : IconButton(icon: const Icon(Icons.search, size: 20), onPressed: () => _lookupReference()),
@@ -3615,9 +3616,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Customer Name ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3625,15 +3626,15 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAFC),
+                            color: AppColors.tableHeaderBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: AppColors.surfaceBorderInput),
                           ),
                           child: Text(
                             _customerName.isNotEmpty ? _customerName : '\u2014',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14, fontWeight: _customerName.isNotEmpty ? FontWeight.w600 : FontWeight.normal, color: _customerName.isNotEmpty ? Colors.black87 : Colors.grey),
+                            style: TextStyle(fontSize: 14, fontWeight: _customerName.isNotEmpty ? FontWeight.w600 : FontWeight.normal, color: _customerName.isNotEmpty ? AppColors.inkPrimary : Colors.grey),
                           ),
                         ),
                       ],
@@ -3649,19 +3650,19 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
+                    color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Pending Awaiting Payment (Click to select):',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF065F46),
+                          color: AppColors.accentEmerald,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -3689,7 +3690,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
-                                  color: isSelected ? Colors.white : const Color(0xFF047857),
+                                  color: isSelected ? Colors.white : AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)),
                                 ),
                               ),
                             ),
@@ -3709,9 +3710,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Total Amount ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3719,9 +3720,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAFC),
+                            color: AppColors.tableHeaderBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: AppColors.surfaceBorderInput),
                           ),
                           child: Text(
                             _totalAmount > 0 ? _totalAmount.toStringAsFixed(2) : '0.00',
@@ -3736,9 +3737,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Balance Amount ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3746,9 +3747,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAFC),
+                            color: AppColors.tableHeaderBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: AppColors.surfaceBorderInput),
                           ),
                           child: Text(
                             _balanceAmount > 0 ? _balanceAmount.toStringAsFixed(2) : '0.00',
@@ -3765,7 +3766,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.5)),
                   ),
@@ -3776,7 +3777,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                       Expanded(
                         child: Text(
                           'Includes \u20b1${((_fees['penalty_fee'] as num).toDouble()).toStringAsFixed(2)} Missed Schedule Slot Penalty (Repeat Offense)',
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF991B1B)),
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5))),
                         ),
                       ),
                     ],
@@ -3789,18 +3790,18 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
+                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.5)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFD97706)),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Missed Schedule Notice: 1st Offense Formal Warning Issued (\u20b10.00 Fee Waived)',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                         ),
                       ),
                     ],
@@ -3810,9 +3811,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
               const SizedBox(height: 20),
 
               // Payment Method
-              RichText(text: const TextSpan(
+              RichText(text: TextSpan(
                 text: 'Payment Method ',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                 children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
               )),
               const SizedBox(height: 6),
@@ -3820,21 +3821,21 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7FAFC),
+                  color: AppColors.tableHeaderBg,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade300),
+                  border: Border.all(color: AppColors.surfaceBorderInput),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _selectedMethod,
                     isExpanded: true,
                     hint: const Text('Select payment method', style: TextStyle(color: Colors.grey, fontSize: 13)),
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: 'Cash',
                         child: Row(
                           children: [
-                            Icon(Icons.payments_outlined, size: 18, color: Color(0xFF2D6A4F)),
+                            Icon(Icons.payments_outlined, size: 18, color: AppColors.accentEmeraldSoft),
                             SizedBox(width: 8),
                             Text('Cash', style: TextStyle(fontSize: 14)),
                           ],
@@ -3860,9 +3861,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
               if (_isCashMethod && _foundRequest != null) ...[
                 const SizedBox(height: 18),
                 RichText(
-                  text: const TextSpan(
+                  text: TextSpan(
                     text: 'Cash Tendered (\u20b1) ',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                     children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                   ),
                 ),
@@ -3874,15 +3875,15 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     prefixText: '\u20b1 ',
-                    prefixStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                     hintText: 'Enter amount given by customer',
                     filled: true,
-                    fillColor: const Color(0xFFF7FAFC),
+                    fillColor: AppColors.tableHeaderBg,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                   ),
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -3890,9 +3891,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   runSpacing: 6,
                   children: [
                     ActionChip(
-                      label: Text('Exact (\u20b1${_totalAmount.toStringAsFixed(2)})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F5132))),
+                      label: Text('Exact (\u20b1${_totalAmount.toStringAsFixed(2)})', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald)),
                       backgroundColor: const Color(0xFFECFDF5),
-                      side: const BorderSide(color: Color(0xFFA7F3D0)),
+                      side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       onPressed: () {
@@ -3904,9 +3905,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     for (final preset in [500.0, 1000.0, 2000.0])
                       if (preset >= _totalAmount)
                         ActionChip(
-                          label: Text('\u20b1${NumberFormat('#,##0').format(preset)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F5132))),
+                          label: Text('\u20b1${NumberFormat('#,##0').format(preset)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald)),
                           backgroundColor: const Color(0xFFECFDF5),
-                          side: const BorderSide(color: Color(0xFFA7F3D0)),
+                          side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           onPressed: () {
@@ -3922,7 +3923,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: _isCashValid ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                    color: _isCashValid ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: _isCashValid ? const Color(0xFF6EE7B7) : const Color(0xFFFCA5A5),
@@ -3944,7 +3945,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: _isCashValid ? const Color(0xFF065F46) : const Color(0xFF991B1B),
+                              color: _isCashValid ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
                             ),
                           ),
                         ],

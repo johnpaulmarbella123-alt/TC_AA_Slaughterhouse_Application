@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart';
 
 /// Smooth downward-gliding select dropdown anchored cleanly beneath its trigger.
 /// Replaces Material's abrupt floating `DropdownButton` overlay.
@@ -9,10 +10,10 @@ class AnimatedSelectDropdown<T> extends StatefulWidget {
   final String Function(T item) labelBuilder;
   final IconData? Function(T item)? iconBuilder;
   final ValueChanged<T> onChanged;
-  final Color backgroundColor;
+  final Color? backgroundColor;
   final Color borderColor;
-  final Color textColor;
-  final Color iconColor;
+  final Color? textColor;
+  final Color? iconColor;
   final double? minMenuWidth;
   final EdgeInsetsGeometry padding;
   final bool isExpanded;
@@ -27,10 +28,10 @@ class AnimatedSelectDropdown<T> extends StatefulWidget {
     required this.labelBuilder,
     required this.onChanged,
     this.iconBuilder,
-    this.backgroundColor = const Color(0xFFEDF2F7),
+    this.backgroundColor,
     this.borderColor = Colors.transparent,
-    this.textColor = const Color(0xFF1E293B),
-    this.iconColor = const Color(0xFF64748B),
+    this.textColor,
+    this.iconColor,
     this.minMenuWidth,
     this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     this.isExpanded = false,
@@ -142,9 +143,9 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                       constraints: const BoxConstraints(maxHeight: 360),
                       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.surfaceCard,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: AppColors.surfaceBorder),
                         boxShadow: [
                           BoxShadow(
                             color: const Color(0xFF0F172A).withValues(alpha: 0.13),
@@ -174,7 +175,7 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                                 }
                               },
                               borderRadius: BorderRadius.circular(8),
-                              hoverColor: const Color(0xFFF1F5F9),
+                              hoverColor: AppColors.surfaceAlt,
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 120),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -192,7 +193,7 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                                         size: 16,
                                         color: isSelected
                                             ? const Color(0xFF2D6A4F)
-                                            : const Color(0xFF64748B),
+                                            : AppColors.inkMuted,
                                       ),
                                       const SizedBox(width: 9),
                                     ],
@@ -204,16 +205,16 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                                           fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                                           color: isSelected
                                               ? const Color(0xFF1B4332)
-                                              : const Color(0xFF334155),
+                                              : AppColors.inkSecondary,
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                     if (isSelected)
-                                      const Icon(
+                                      Icon(
                                         Icons.check_rounded,
                                         size: 16,
-                                        color: Color(0xFF2D6A4F),
+                                        color: AppColors.accentEmeraldSoft,
                                       ),
                                   ],
                                 ),
@@ -252,12 +253,15 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
   @override
   Widget build(BuildContext context) {
     final activeIcon = widget.iconBuilder?.call(widget.value);
+    final bgColor = widget.backgroundColor ?? AppColors.surfaceAlt;
+    final txtColor = widget.textColor ?? AppColors.inkPrimary;
+    final icnColor = widget.iconColor ?? AppColors.inkMuted;
     return CompositedTransformTarget(
       link: _layerLink,
       child: Opacity(
         opacity: widget.enabled ? 1.0 : 0.6,
         child: Material(
-          color: widget.backgroundColor,
+          color: bgColor,
           borderRadius: BorderRadius.circular(9),
           child: InkWell(
             onTap: widget.enabled ? _toggleDropdown : null,
@@ -276,7 +280,7 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
               mainAxisSize: widget.isExpanded ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 if (activeIcon != null) ...[
-                  Icon(activeIcon, size: 16, color: widget.iconColor),
+                  Icon(activeIcon, size: 16, color: icnColor),
                   const SizedBox(width: 8),
                 ],
                 if (widget.isExpanded)
@@ -288,7 +292,7 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: widget.value == null ? FontWeight.w500 : FontWeight.w600,
-                        color: widget.value == null ? Colors.grey.shade500 : widget.textColor,
+                        color: widget.value == null ? Colors.grey.shade500 : txtColor,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -301,7 +305,7 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: widget.textColor,
+                      color: txtColor,
                     ),
                   ),
                 const SizedBox(width: 8),
@@ -314,7 +318,7 @@ class _AnimatedSelectDropdownState<T> extends State<AnimatedSelectDropdown<T>>
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
                     size: 19,
-                    color: widget.iconColor,
+                    color: icnColor,
                   ),
                 ),
               ],

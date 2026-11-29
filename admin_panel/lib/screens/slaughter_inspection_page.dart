@@ -20,6 +20,7 @@ import '../utils/confinement_schedule_helper.dart';
 import '../utils/admin_responsive.dart';
 import '../widgets/animals_in_lot_editor.dart';
 import '../widgets/walk_in_sms_helper.dart';
+import '../theme.dart';
 
 class SlaughterInspectionPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -711,15 +712,15 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: AdminResponsive.pagePadding(context),
@@ -757,9 +758,12 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
+            color: selected ? AppColors.segmentActiveBg : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
-            boxShadow: selected
+            border: selected && AppColors.isDarkMode
+                ? Border.all(color: AppColors.pillActiveBorder.withValues(alpha: 0.6))
+                : null,
+            boxShadow: selected && !AppColors.isDarkMode
                 ? [
                     BoxShadow(
                       color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -774,7 +778,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? const Color(0xFF0F5132) : const Color(0xFF64748B),
+              color: selected ? AppColors.segmentActiveText : AppColors.inkMuted,
             ),
           ),
         ),
@@ -802,11 +806,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
               prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: AppColors.surfaceAlt,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: BorderSide(color: AppColors.surfaceBorder),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -820,7 +824,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           height: 36,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: const Color(0xFFEDF2F7),
+            color: AppColors.surfaceBorder,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -841,8 +845,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 _searchController.clear();
               });
             },
-            icon: const Icon(Icons.restart_alt, size: 16, color: Color(0xFF475569)),
-            label: const Text('Reset Filters', style: TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
+            icon: Icon(Icons.restart_alt, size: 16, color: AppColors.inkSecondary),
+            label: Text('Reset Filters', style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary)),
           ),
       ],
     );
@@ -888,9 +892,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     return Container(
       padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.surfaceBorder),
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -918,7 +922,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+            Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
           ],
         ),
     );
@@ -982,12 +986,20 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             duration: const Duration(milliseconds: 140),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: isSelected ? b.accent : Colors.white,
+              color: isSelected
+                  ? (AppColors.isDarkMode
+                      ? b.accent.withValues(alpha: 0.22)
+                      : b.accent)
+                  : AppColors.surfaceElevated,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isSelected ? b.accent : const Color(0xFFE2E8F0),
+                color: isSelected
+                    ? (AppColors.isDarkMode && b.key == 'all'
+                        ? AppColors.darkAccent
+                        : b.accent)
+                    : AppColors.surfaceBorder,
               ),
-              boxShadow: isSelected
+              boxShadow: isSelected && !AppColors.isDarkMode
                   ? [
                       BoxShadow(
                         color: b.accent.withValues(alpha: 0.22),
@@ -1005,7 +1017,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                    color: isSelected ? Colors.white : const Color(0xFF334155),
+                    color: isSelected
+                        ? (AppColors.isDarkMode
+                            ? (b.key == 'all' ? AppColors.darkAccent : AppColors.darkText)
+                            : Colors.white)
+                        : AppColors.inkSecondary,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -1013,10 +1029,12 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? Colors.white.withValues(alpha: 0.22)
+                        ? (AppColors.isDarkMode
+                            ? AppColors.darkBg.withValues(alpha: 0.45)
+                            : Colors.white.withValues(alpha: 0.22))
                         : (b.count > 0
-                            ? b.accent.withValues(alpha: 0.12)
-                            : const Color(0xFFF1F5F9)),
+                            ? b.accent.withValues(alpha: AppColors.isDarkMode ? 0.20 : 0.12)
+                            : AppColors.surfaceAlt),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -1025,8 +1043,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: isSelected
-                          ? Colors.white
-                          : (b.count > 0 ? b.accent : const Color(0xFF94A3B8)),
+                          ? (AppColors.isDarkMode ? AppColors.darkText : Colors.white)
+                          : (b.count > 0 ? b.accent : AppColors.inkMuted),
                     ),
                   ),
                 ),
@@ -1043,9 +1061,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1067,7 +1085,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
@@ -1099,7 +1117,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: tableWidth),
                       child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
+                        headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
                         dataRowMinHeight: 60,
                         dataRowMaxHeight: 80,
                         columnSpacing: colSpacing,
@@ -1208,7 +1226,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                               decoration: BoxDecoration(
-                                color: isMarketRow ? const Color(0xFFEFF6FF) : const Color(0xFFECFDF5),
+                                color: isMarketRow ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)) : AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
                                   color: isMarketRow ? const Color(0xFFBFDBFE) : const Color(0xFFA7F3D0),
@@ -1220,7 +1238,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
-                                  color: isMarketRow ? const Color(0xFF1D4ED8) : const Color(0xFF047857),
+                                  color: isMarketRow ? AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)) : AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)),
                                 ),
                               ),
                             ),
@@ -1353,7 +1371,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                               fontWeight: FontWeight.w600,
                               color: stage == 'Evisceration'
                                   ? const Color(0xFF0D9488)
-                                  : const Color(0xFFB45309),
+                                  : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                             ),
                           ),
                         ],
@@ -1373,9 +1391,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                         if (postMortem.toString().toUpperCase() == 'PARTIALLY CONDEMNED') ...[
                           _buildBadge('PARTIAL CONDEMN', const Color(0xFFD97706), light: true),
                           const SizedBox(height: 2),
-                          const Text(
+                          Text(
                             'Part Condemned • Carcass Passed',
-                            style: TextStyle(fontSize: 9.5, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 9.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)), fontWeight: FontWeight.w600),
                           ),
                         ] else ...[
                           _buildBadge(
@@ -1556,7 +1574,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: Colors.red.shade50,
+                                                color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                                                 borderRadius: BorderRadius.circular(12),
                                                 border: Border.all(color: Colors.red.shade200),
                                               ),
@@ -1582,7 +1600,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: Colors.orange.shade50,
+                                                color: AppColors.badgeBg(const Color(0xFFFFF7ED), const Color(0xFFF97316)),
                                                 borderRadius: BorderRadius.circular(12),
                                                 border: Border.all(color: Colors.orange.shade200),
                                               ),
@@ -1598,7 +1616,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                           'Facility Delay (₱0 Penalty)',
                                           style: TextStyle(
                                             fontSize: 11,
-                                            color: Colors.grey.shade700,
+                                            color: AppColors.inkSecondary,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -1619,7 +1637,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                                 Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                                   decoration: BoxDecoration(
-                                                    color: Colors.amber.shade50,
+                                                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                                                     borderRadius: BorderRadius.circular(12),
                                                     border: Border.all(color: Colors.amber.shade300),
                                                   ),
@@ -1654,7 +1672,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                                 Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                                   decoration: BoxDecoration(
-                                                    color: Colors.red.shade50,
+                                                    color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                                                     borderRadius: BorderRadius.circular(12),
                                                     border: Border.all(color: Colors.red.shade200),
                                                   ),
@@ -1680,7 +1698,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                       ? Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFFEDE9FE),
+                                            color: AppColors.badgeBg(const Color(0xFFEDE9FE), const Color(0xFF8B5CF6)),
                                             borderRadius: BorderRadius.circular(4),
                                             border: Border.all(color: const Color(0xFFDDD6FE)),
                                           ),
@@ -1704,8 +1722,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                       onDone: _loadRequests,
                                     ),
                                   ),
-                                  icon: const Icon(Icons.print, size: 14, color: Color(0xFF2D6A4F)),
-                                  label: const Text('Printed / View', style: TextStyle(fontSize: 11, color: Color(0xFF2D6A4F), fontWeight: FontWeight.bold)),
+                                  icon: Icon(Icons.print, size: 14, color: AppColors.accentEmeraldSoft),
+                                  label: Text('Printed / View', style: TextStyle(fontSize: 11, color: AppColors.accentEmeraldSoft, fontWeight: FontWeight.bold)),
                                   style: OutlinedButton.styleFrom(
                                     side: BorderSide(color: Colors.green.shade600),
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
@@ -1747,7 +1765,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                     style: OutlinedButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(horizontal: 10),
                                       minimumSize: const Size(0, 32),
-                                      side: BorderSide(color: Colors.grey.shade300),
+                                      side: BorderSide(color: AppColors.surfaceBorderInput),
                                       disabledForegroundColor: Colors.grey.shade400,
                                     ),
                                     child: const Text('Pending Arrival', style: TextStyle(fontSize: 11.5)),
@@ -1776,9 +1794,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                           style: OutlinedButton.styleFrom(
                                             padding: const EdgeInsets.symmetric(horizontal: 12),
                                             minimumSize: const Size(0, 32),
-                                            side: BorderSide(color: Colors.grey.shade300),
+                                            side: BorderSide(color: AppColors.surfaceBorderInput),
                                           ),
-                                          child: const Text('Update', style: TextStyle(fontSize: 12, color: Color(0xFF4A5568))),
+                                          child: Text('Update', style: TextStyle(fontSize: 12, color: AppColors.inkSecondary)),
                                         ),
                           if (isPostMortemFailed || isCondemnedStatus || isCondemned) ...[
                             const SizedBox(width: 6),
@@ -1915,21 +1933,21 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
           decoration: BoxDecoration(
-            color: const Color(0xFFFEF3C7),
+            color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.6)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.assignment_outlined, size: 12, color: Color(0xFFB45309)),
+              Icon(Icons.assignment_outlined, size: 12, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
               SizedBox(width: 4),
               Text(
                 'Special Note',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFFB45309),
+                  color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                 ),
               ),
             ],
@@ -1954,10 +1972,10 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
+                color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.assignment_outlined, color: Color(0xFFB45309), size: 20),
+              child: Icon(Icons.assignment_outlined, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), size: 20),
             ),
             const SizedBox(width: 10),
             const Text('Customer Special Instructions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -1971,11 +1989,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               Row(
                 children: [
                   if (refNo != null)
-                    Text(refNo, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF2D6A4F))),
+                    Text(refNo, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.accentEmeraldSoft)),
                   if (refNo != null && customerName != null)
                     const Text(' • ', style: TextStyle(color: Colors.grey)),
                   if (customerName != null)
-                    Text(customerName, style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568), fontWeight: FontWeight.w500)),
+                    Text(customerName, style: TextStyle(fontSize: 13, color: AppColors.inkSecondary, fontWeight: FontWeight.w500)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1984,9 +2002,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFFDE68A)),
+                border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
               ),
               child: Text(
                 cleanedText,
@@ -2144,8 +2162,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isPenaltyAccepted
-                      ? const Color(0xFFECFDF5)
-                      : (isConfine ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2)),
+                      ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981))
+                      : (isConfine ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444))),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isPenaltyAccepted
@@ -2173,7 +2191,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                               fontWeight: FontWeight.bold,
                               color: isPenaltyAccepted
                                   ? const Color(0xFF15803D)
-                                  : (isConfine ? const Color(0xFFB45309) : const Color(0xFFDC2626)),
+                                  : (isConfine ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)) : const Color(0xFFDC2626)),
                             ),
                           ),
                         ),
@@ -2183,15 +2201,15 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(Icons.event_available_outlined, size: 14, color: Color(0xFF92400E)),
+                          Icon(Icons.event_available_outlined, size: 14, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                           const SizedBox(width: 5),
                           Expanded(
                             child: Text(
                               '2-Day Confinement Ends: ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF92400E),
+                                color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                               ),
                             ),
                           ),
@@ -2208,7 +2226,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                     : (isConfine
                         ? 'The animal will remain under 2-day observation until ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}. Once confinement ends, evaluate whether to continue slaughter or condemn and notify the customer.'
                         : 'The customer chose to retrieve their livestock. Please set the pickup schedule so the customer knows when to collect the animal at the corral.'),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568)),
+                style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
               ),
             ],
           ),
@@ -2311,7 +2329,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: hasReplies ? FontWeight.w600 : FontWeight.w400,
-                color: hasReplies ? const Color(0xFF0F5132) : const Color(0xFF64748B),
+                color: hasReplies ? const Color(0xFF0F5132) : AppColors.inkMuted,
               ),
             ),
           ],
@@ -2350,30 +2368,30 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                     Container(
                       padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD1FAE5),
+                        color: AppColors.badgeBg(const Color(0xFFD1FAE5), const Color(0xFF10B981)),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.forum_outlined, color: Color(0xFF0F5132), size: 22),
+                      child: Icon(Icons.forum_outlined, color: AppColors.accentEmerald, size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Walk-In Customer SMS Responses',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '$customerName • $refNo${contactNo.isNotEmpty ? ' • $contactNo' : ''}',
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+                            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
+                      icon: Icon(Icons.close, size: 18, color: AppColors.inkMuted),
                       onPressed: () => Navigator.pop(ctx),
                     ),
                   ],
@@ -2386,24 +2404,24 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: AppColors.surfaceAlt,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppColors.surfaceBorder),
                           ),
-                          child: const Column(
+                          child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.mark_chat_unread_outlined, size: 28, color: Color(0xFF94A3B8)),
                               SizedBox(height: 8),
                               Text(
                                 'No SMS reply received yet from this walk-in customer.',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                               ),
                               SizedBox(height: 4),
                               Text(
                                 'Replies sent to your TextBee gateway SIM appear here automatically, or you can log a phone/SMS reply below.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
                               ),
                             ],
                           ),
@@ -2435,9 +2453,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             return Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: AppColors.surfaceAlt,
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: AppColors.surfaceBorder),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2448,21 +2466,21 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                       const SizedBox(width: 8),
                                       Text(
                                         source == 'manual_log' ? 'Logged by Staff' : 'Received via SMS',
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                        style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                                       ),
                                       const Spacer(),
                                       Text(
                                         timeLabel,
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                        style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 8),
                                   SelectableText(
                                     msg,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13.5,
-                                      color: Color(0xFF0F172A),
+                                      color: AppColors.inkPrimary,
                                       height: 1.4,
                                     ),
                                   ),
@@ -2473,9 +2491,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                         ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Log Phone / SMS Reply Manually (Fallback)',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                 ),
                 const SizedBox(height: 6),
                 Row(
@@ -2489,7 +2507,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                           hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
@@ -2616,7 +2634,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFF2D6A4F).withValues(alpha: 0.3)),
         ),
-        child: const Text('Taken Back (Released)', style: TextStyle(fontSize: 10, color: Color(0xFF2D6A4F), fontWeight: FontWeight.w600)),
+        child: Text('Taken Back (Released)', style: TextStyle(fontSize: 10, color: AppColors.accentEmeraldSoft, fontWeight: FontWeight.w600)),
       );
     }
     if (status == 'pickup_scheduled') {
@@ -2640,18 +2658,18 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFFBEB),
+          color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFFCD34D)),
         ),
-        child: const Text('Confined (Under Observation)', style: TextStyle(fontSize: 10, color: Color(0xFFB45309), fontWeight: FontWeight.w600)),
+        child: Text('Confined (Under Observation)', style: TextStyle(fontSize: 10, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), fontWeight: FontWeight.w600)),
       );
     }
     if (customerResponse == 'take_back') {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
+          color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFFCA5A5)),
         ),
@@ -2661,7 +2679,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.red.shade50,
+        color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.red.shade200),
       ),
@@ -2719,7 +2737,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: isEnded ? const Color(0xFFECFDF5) : const Color(0xFFFFFBEB),
+                        color: isEnded ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isEnded ? const Color(0xFF6EE7B7) : const Color(0xFFFCD34D),
@@ -2733,7 +2751,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: isEnded ? const Color(0xFF065F46) : const Color(0xFF92400E),
+                              color: isEnded ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -2741,7 +2759,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             'Livestock: $livestock ($count head)',
                             style: TextStyle(
                               fontSize: 12,
-                              color: isEnded ? const Color(0xFF065F46) : const Color(0xFF92400E),
+                              color: isEnded ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -2749,7 +2767,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             'Confinement Started: $startLabel',
                             style: TextStyle(
                               fontSize: 12,
-                              color: isEnded ? const Color(0xFF047857) : const Color(0xFF92400E),
+                              color: isEnded ? AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)) : AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -2758,7 +2776,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              color: isEnded ? const Color(0xFF065F46) : const Color(0xFFB45309),
+                              color: isEnded ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -2778,7 +2796,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: isEnded ? const Color(0xFF059669) : const Color(0xFFB45309),
+                                    color: isEnded ? const Color(0xFF059669) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                   ),
                                 ),
                               ),
@@ -2792,9 +2810,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppColors.surfaceBorder),
                         ),
                         child: CheckboxListTile(
                           value: earlyOverride,
@@ -2803,21 +2821,21 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                           contentPadding: EdgeInsets.zero,
                           controlAffinity: ListTileControlAffinity.leading,
                           activeColor: const Color(0xFF1E855A),
-                          title: const Text(
+                          title: Text(
                             'Early Veterinary Override',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                           ),
                           subtitle: Text(
                             'Unlock Continue / Condemn decision before $endLabel for urgent veterinary clearance or condemnation.',
-                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
                           ),
                         ),
                       ),
                     ],
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'Inspector Remarks / Condemnation Reason',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -2830,15 +2848,15 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                         hintText: 'Enter clearance notes or reason if condemning livestock...',
                         hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 12.5),
                         filled: true,
-                        fillColor: const Color(0xFFF7FAFC),
+                        fillColor: AppColors.tableHeaderBg,
                         contentPadding: const EdgeInsets.all(10),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
+                          borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
+                          borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                         ),
                       ),
                     ),
@@ -3123,9 +3141,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Order: $ref | $customer', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF991B1B))),
+                    Text('Order: $ref | $customer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)))),
                     const SizedBox(height: 4),
-                    Text('Livestock: $livestock ($count head)', style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B))),
+                    Text('Livestock: $livestock ($count head)', style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)))),
                   ],
                 ),
               ),
@@ -4457,25 +4475,25 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     margin: const EdgeInsets.only(bottom: 20),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.speaker_notes, color: Color(0xFFB45309), size: 18),
+                        Icon(Icons.speaker_notes, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), size: 18),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Customer Special Instructions:',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12.5,
-                                  color: Color(0xFF92400E),
+                                  color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -4496,11 +4514,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 },
               ),
               
-              const Text('Ante-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+              Text('Ante-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(8)),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
@@ -4513,7 +4531,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             : e,
                         style: TextStyle(
                           fontWeight: e == 'Separate Facility' ? FontWeight.bold : FontWeight.normal,
-                          color: e == 'Separate Facility' ? const Color(0xFFC2410C) : Colors.black87,
+                          color: e == 'Separate Facility' ? const Color(0xFFC2410C) : AppColors.inkPrimary,
                         ),
                       ),
                     )).toList(),
@@ -4566,7 +4584,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surfaceCard,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: const Color(0xFFFED7AA)),
                         ),
@@ -4595,11 +4613,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Process Stage', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Process Stage', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                          decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(8)),
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
                               isExpanded: true,
@@ -4625,7 +4643,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                     color: e == 'Technical Error/Delay' ? Colors.redAccent : Colors.transparent,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: Text(e, style: TextStyle(color: e == 'Technical Error/Delay' ? Colors.white : Colors.black87)),
+                                  child: Text(e, style: TextStyle(color: e == 'Technical Error/Delay' ? Colors.white : AppColors.inkPrimary)),
                                 ),
                               )).toList(),
                               onChanged: _antiMortem == 'Pending'
@@ -4662,7 +4680,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           style: TextStyle(
                             fontSize: 11,
                             color: _antiMortem == 'Pending'
-                                ? const Color(0xFF64748B)
+                                ? AppColors.inkMuted
                                 : const Color(0xFF0F5132),
                           ),
                         ),
@@ -4674,14 +4692,14 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Carcass Weight (kg)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Carcass Weight (kg)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         TextField(
                           controller: _carcassCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: InputDecoration(
                             filled: true,
-                            fillColor: Colors.grey.shade100,
+                            fillColor: AppColors.surfaceAlt,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                             hintText: 'e.g. 75.0',
@@ -4697,7 +4715,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             if (w == null) {
                               return Text(
                                 'Acceptable range: ${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg ($count head $type)',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                               );
                             }
                             final inRange = _isWeightInRange(w, type, count);
@@ -4738,11 +4756,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Post-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Post-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                          decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(8)),
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
                               isExpanded: true,
@@ -4772,7 +4790,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Inspector Name', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Inspector Name', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         _buildInspectorField(),
                       ],
@@ -4781,7 +4799,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text('Process Notes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+              Text('Process Notes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _notesCtrl,
@@ -4789,7 +4807,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 inputFormatters: const [SentencesCapitalizationFormatter()],
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: AppColors.surfaceAlt,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                 ),
@@ -4867,7 +4885,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: AppColors.surfaceCard,
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(color: const Color(0xFFFDBA74)),
                                   ),
@@ -4897,7 +4915,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               decoration: BoxDecoration(
-                                color: _effectivePassedCount > 0 ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                                color: _effectivePassedCount > 0 ? AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                   color: _effectivePassedCount > 0 ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5),
@@ -4906,14 +4924,14 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Healthy / Passed Heads', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+                                  Text('Healthy / Passed Heads', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
                                   const SizedBox(height: 2),
                                   Text(
                                     '$_effectivePassedCount head(s)',
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold,
-                                      color: _effectivePassedCount > 0 ? const Color(0xFF15803D) : const Color(0xFFB91C1C),
+                                      color: _effectivePassedCount > 0 ? const Color(0xFF15803D) : AppColors.badgeFg(const Color(0xFFB91C1C), const Color(0xFFFCA5A5)),
                                     ),
                                   ),
                                 ],
@@ -4934,8 +4952,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: _isPartialPartCondemnation
-                        ? const Color(0xFFFFFBEB)
-                        : const Color(0xFFFEF2F2),
+                        ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B))
+                        : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: _isPartialPartCondemnation
@@ -4954,7 +4972,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                 : Icons.report_gmailerrorred_rounded,
                             size: 18,
                             color: _isPartialPartCondemnation
-                                ? const Color(0xFFB45309)
+                                ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))
                                 : const Color(0xFFB91C1C),
                           ),
                           const SizedBox(width: 8),
@@ -4967,8 +4985,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: _isPartialPartCondemnation
-                                    ? const Color(0xFF92400E)
-                                    : const Color(0xFF991B1B),
+                                    ? AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))
+                                    : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
                               ),
                             ),
                           ),
@@ -4976,7 +4994,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
+                                color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(color: const Color(0xFF86EFAC)),
                               ),
@@ -5000,8 +5018,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           fontSize: 12,
                           height: 1.35,
                           color: _isPartialPartCondemnation
-                              ? const Color(0xFF92400E)
-                              : const Color(0xFF991B1B),
+                              ? AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))
+                              : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -5012,15 +5030,15 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           key: ValueKey(_resolvedCondemnationType),
                           initialValue: _resolvedCondemnationType,
                           isExpanded: true,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary, fontWeight: FontWeight.w500),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -5054,21 +5072,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                         final partField = TextField(
                           controller: _condemnedPartCtrl,
                           textCapitalization: TextCapitalization.words,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             hintText: 'Condemned part (e.g., Liver, Lungs)',
                             hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -5081,23 +5099,23 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           controller: _condemnedWeightCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             hintText: '0',
                             suffixText: 'kg',
-                            suffixStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            suffixStyle: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                             hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -5110,21 +5128,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           controller: _condemnationReasonCtrl,
                           textCapitalization: TextCapitalization.sentences,
                           inputFormatters: const [SentencesCapitalizationFormatter()],
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             hintText: 'Reason (e.g., Pneumonia, Bruising)',
                             hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -5192,7 +5210,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     }
                     final bool isRepeat = _customerPriorMissedCount >= 1;
                     final Color cardBg = isRepeat ? const Color(0xFFFEF2F2) : const Color(0xFFFFFBEB);
-                    final Color cardBorder = isRepeat ? const Color(0xFFEF4444) : const Color(0xFFFDE68A);
+                    final Color cardBorder = isRepeat ? const Color(0xFFEF4444) : AppColors.badgeBorder(const Color(0xFFF59E0B));
                     final Color primaryTextColor = isRepeat ? const Color(0xFF991B1B) : const Color(0xFF92400E);
 
                     return Container(
@@ -5228,7 +5246,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: isRepeat ? const Color(0xFFFEE2E2) : const Color(0xFFFEF3C7),
+                                  color: isRepeat ? AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)) : AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: isRepeat ? const Color(0xFFFCA5A5) : const Color(0xFFFCD34D),
@@ -5239,7 +5257,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
-                                    color: isRepeat ? const Color(0xFFB91C1C) : const Color(0xFFB45309),
+                                    color: isRepeat ? AppColors.badgeFg(const Color(0xFFB91C1C), const Color(0xFFFCA5A5)) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                   ),
                                 ),
                               ),
@@ -5250,7 +5268,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             isRepeat
                                 ? 'Automatically flagged past the 5:00 PM cutoff for $schedDisplay. Because this customer has $_customerPriorMissedCount prior violation(s), the ₱500.00 Wasted Slot Penalty is automatically added to their cashiering bill.'
                                 : 'Automatically flagged past the 5:00 PM cutoff for $schedDisplay. 1st offense grace applies (₱0.00 penalty) with an automatic formal warning sent to the customer.',
-                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, height: 1.35),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary, height: 1.35),
                           ),
                         ],
                       ),
@@ -5266,7 +5284,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                   TextButton(
                     onPressed: _isLoading ? null : () => Navigator.pop(context),
                     style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16)),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.black87)),
+                    child: Text('Cancel', style: TextStyle(color: AppColors.inkPrimary)),
                   ),
                   const SizedBox(width: 12),
                   ElevatedButton(
@@ -5312,21 +5330,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.grey.shade100,
+          color: AppColors.surfaceAlt,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.grey.shade300),
+          border: Border.all(color: AppColors.surfaceBorderInput),
         ),
         child: Row(
           children: [
-            const Icon(Icons.verified_user_outlined, size: 18, color: Color(0xFF2D6A4F)),
+            Icon(Icons.verified_user_outlined, size: 18, color: AppColors.accentEmeraldSoft),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.inkPrimary,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -5359,21 +5377,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(color: AppColors.surfaceBorderInput),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
           value: currentValue,
-          icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF4A5568)),
+          icon: Icon(Icons.arrow_drop_down, color: AppColors.inkSecondary),
           items: _inspectors.map((inspectorName) {
             return DropdownMenuItem<String>(
               value: inspectorName,
               child: Row(
                 children: [
-                  const Icon(Icons.person_outline, size: 16, color: Color(0xFF2D6A4F)),
+                  Icon(Icons.person_outline, size: 16, color: AppColors.accentEmeraldSoft),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -5539,7 +5557,7 @@ class _MICDialogState extends State<_MICDialog> {
     }
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
@@ -5757,7 +5775,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
     final timeNow = DateFormat('hh:mm a').format(DateTime.now());
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: Container(
@@ -5834,7 +5852,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
 
               // Table
               Table(
-                border: TableBorder.all(color: Colors.black87, width: 1),
+                border: TableBorder.all(color: AppColors.inkPrimary, width: 1),
                 columnWidths: const {
                   0: FlexColumnWidth(2),
                   1: FlexColumnWidth(1.5),
@@ -5875,7 +5893,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Text(widget.inspectorName.isNotEmpty ? widget.inspectorName : '', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         ),
@@ -5893,7 +5911,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Text(customerName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         ),
@@ -5918,7 +5936,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                         ),
                         const Text('Veterinarian/Meat Control Officer/Meat Inspector', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w500)),
@@ -5935,7 +5953,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                         ),
                         const Text('(Signature Over Printed Name)', style: TextStyle(fontSize: 9, fontStyle: FontStyle.italic)),
@@ -5976,7 +5994,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
         const SizedBox(width: 4),
         Expanded(
           child: Container(
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
             padding: const EdgeInsets.only(bottom: 2),
             child: Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
           ),
@@ -6384,7 +6402,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                         const SizedBox(height: 2),
                         Text(
                           'Ref: $ref • $cust • ${_isTechnicalDelay ? "Technical Delay" : "Ante-Mortem Inspection"}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -6403,7 +6421,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
+                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: Colors.amber.shade300),
                   ),
@@ -6462,8 +6480,8 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: _isTechnicalDelay
-                      ? (_isPenaltyAccepted ? Colors.green.shade50 : Colors.deepOrange.shade50)
-                      : (_isConfine ? Colors.blue.shade50 : Colors.deepOrange.shade50),
+                      ? (_isPenaltyAccepted ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : Colors.deepOrange.shade50)
+                      : (_isConfine ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)) : Colors.deepOrange.shade50),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: _isTechnicalDelay
@@ -6529,7 +6547,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     : (_isConfine
                         ? 'Confirm Slaughterhouse Confinement'
                         : 'Schedule Livestock Pickup'),
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF4A5568)),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
               ),
               const SizedBox(height: 4),
               Text(
@@ -6538,7 +6556,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                         ? 'Select the date when this livestock slaughter will resume. The ₱500 legal finality fee will be applied to the customer\'s bill.'
                         : 'Approve a date and time for the customer to pick up their livestock. Technical delay penalty is waived (₱0).')
                     : 'Confirm that this livestock is placed in mandatory 2-day facility confinement for veterinary observation. After 2 days, use "Evaluate Confinement" to either clear for slaughter or condemn.',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
               ),
               const SizedBox(height: 12),
 
@@ -6550,13 +6568,13 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: AppColors.surfaceBorderInput),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.calendar_today, size: 18, color: Color(0xFF4A5568)),
+                        Icon(Icons.calendar_today, size: 18, color: AppColors.inkSecondary),
                         const SizedBox(width: 10),
                         Text(
                           _selectedDate != null
@@ -6564,7 +6582,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                               : (_isTakeBack ? 'Select pickup date...' : 'Select rescheduled slaughter date...'),
                           style: TextStyle(
                             fontSize: 14,
-                            color: _selectedDate != null ? Colors.black87 : Colors.grey.shade500,
+                            color: _selectedDate != null ? AppColors.inkPrimary : Colors.grey.shade500,
                           ),
                         ),
                       ],
@@ -6582,13 +6600,13 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: AppColors.surfaceBorderInput),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.access_time, size: 18, color: Color(0xFF4A5568)),
+                        Icon(Icons.access_time, size: 18, color: AppColors.inkSecondary),
                         const SizedBox(width: 10),
                         Text(
                           _selectedTime != null
@@ -6596,7 +6614,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                               : 'Select pickup time...',
                           style: TextStyle(
                             fontSize: 14,
-                            color: _selectedTime != null ? Colors.black87 : Colors.grey.shade500,
+                            color: _selectedTime != null ? AppColors.inkPrimary : Colors.grey.shade500,
                           ),
                         ),
                       ],
@@ -6606,7 +6624,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
               ],
 
               const SizedBox(height: 12),
-              const Text('Admin Notes (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+              Text('Admin Notes (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _notesCtrl,
@@ -6617,7 +6635,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                   hintText: 'Add any notes for the customer...',
                   hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: AppColors.surfaceAlt,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                 ),
               ),
@@ -6632,7 +6650,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                   TextButton(
                     onPressed: _isLoading ? null : () => Navigator.pop(context),
                     style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.black87)),
+                    child: Text('Cancel', style: TextStyle(color: AppColors.inkPrimary)),
                   ),
                   if (_isTechnicalDelay && _isPenaltyAccepted)
                     ElevatedButton.icon(
@@ -6688,7 +6706,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+        Text(label, style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

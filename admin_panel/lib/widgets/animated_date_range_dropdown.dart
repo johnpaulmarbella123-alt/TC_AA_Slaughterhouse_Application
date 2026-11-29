@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../theme.dart';
 
 /// Compact, smooth animated date-range dropdown anchored directly beneath its trigger pill.
 /// Replaces Flutter's full-screen `showDateRangePicker` route with a fluid brand-green panel.
@@ -253,7 +254,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
                               ? BorderRadius.zero
                               : BorderRadius.circular(8),
               border: isToday && !isStart && !isEnd
-                  ? Border.all(color: const Color(0xFF2D6A4F).withValues(alpha: 0.55))
+                  ? Border.all(color: AppColors.accentEmeraldSoft.withValues(alpha: 0.55))
                   : null,
             ),
             child: Center(
@@ -268,7 +269,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
                           ? Colors.white
                           : isInRange
                               ? const Color(0xFF1B4332)
-                              : const Color(0xFF1E293B),
+                              : AppColors.inkPrimary,
                 ),
               ),
             ),
@@ -282,9 +283,9 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.14),
@@ -329,20 +330,20 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppColors.surfaceAlt,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.surfaceBorder),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     startText,
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1B4332)),
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.accentEmerald),
                     textAlign: TextAlign.center,
                   ),
                 ),
-                const Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF64748B)),
+                Icon(Icons.arrow_forward_rounded, size: 14, color: AppColors.inkMuted),
                 Expanded(
                   child: Text(
                     endText,
@@ -375,7 +376,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
               ),
               Text(
                 DateFormat('MMMM yyyy').format(_visibleMonth),
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_right_rounded, size: 20),
@@ -399,7 +400,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
                     child: Center(
                       child: Text(
                         d,
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkMuted),
                       ),
                     ),
                   ),
@@ -419,7 +420,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
           }),
 
           const SizedBox(height: 10),
-          Divider(height: 1, color: Colors.grey.shade200),
+          Divider(height: 1, color: AppColors.surfaceBorder),
           const SizedBox(height: 8),
 
           // Footer Actions
@@ -473,7 +474,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
         ),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1B4332)),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.accentEmerald),
         ),
       ),
     );
@@ -491,14 +492,14 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.date_range_outlined, size: 15, color: Color(0xFF2D6A4F)),
+              Icon(Icons.date_range_outlined, size: 15, color: AppColors.accentEmeraldSoft),
               const SizedBox(width: 6),
               Text(
                 widget.label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.inkPrimary,
                 ),
               ),
               const SizedBox(width: 4),
@@ -506,7 +507,7 @@ class _AnimatedDateRangeDropdownState extends State<AnimatedDateRangeDropdown>
                 turns: _isOpen ? 0.5 : 0.0,
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
-                child: const Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: Color(0xFF2D6A4F)),
+                child: Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: AppColors.accentEmeraldSoft),
               ),
             ],
           ),

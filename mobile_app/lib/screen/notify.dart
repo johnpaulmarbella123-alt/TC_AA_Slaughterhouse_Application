@@ -2564,15 +2564,22 @@ class _RescheduleDialogState extends State<_RescheduleDialog> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final first = now.add(const Duration(days: 1));
-    final last = now.add(const Duration(days: 60));
+    final today = DateTime(now.year, now.month, now.day);
+    final first = today.add(const Duration(days: 1));
+    final last = today.add(const Duration(days: 7));
+    DateTime initial = _selectedDate;
+    if (initial.isBefore(first)) {
+      initial = first;
+    } else if (initial.isAfter(last)) {
+      initial = last;
+    }
 
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate.isBefore(first) ? first : _selectedDate,
+      initialDate: initial,
       firstDate: first,
       lastDate: last,
-      helpText: 'SELECT NEW SLAUGHTER DATE',
+      helpText: 'SELECT NEW SLAUGHTER DATE (MAX 7 DAYS)',
       confirmText: 'SELECT DATE',
       builder: (context, child) {
         return Theme(

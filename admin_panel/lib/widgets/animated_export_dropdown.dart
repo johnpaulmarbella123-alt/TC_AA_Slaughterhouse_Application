@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme.dart';
 
 /// Smooth, animated export dropdown anchored directly below its trigger button.
 /// Replaces center-screen modal export popups with a fluid right-aligned panel.
@@ -160,9 +161,9 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.14),
@@ -189,7 +190,7 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
                   color: const Color(0xFF2D6A4F).withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(7),
                 ),
-                child: const Icon(Icons.file_download_outlined, color: Color(0xFF2D6A4F), size: 16),
+                child: Icon(Icons.file_download_outlined, color: AppColors.accentEmeraldSoft, size: 16),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -198,16 +199,16 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
                   children: [
                     Text(
                       'Export ${widget.activeReportName}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
                       widget.periodLabel,
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -218,14 +219,14 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
 
           if (widget.showAnalyticsSections) ...[
             const SizedBox(height: 10),
-            Divider(height: 1, color: Colors.grey.shade200),
+            Divider(height: 1, color: AppColors.surfaceBorder),
             const SizedBox(height: 10),
             Text(
               'Analytics Section',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Colors.grey.shade600,
+                color: AppColors.inkMuted,
               ),
             ),
             const SizedBox(height: 6),
@@ -246,7 +247,7 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
                     duration: const Duration(milliseconds: 140),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: isSel ? const Color(0xFF2D6A4F) : const Color(0xFFF1F5F9),
+                      color: isSel ? const Color(0xFF2D6A4F) : AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
@@ -254,7 +255,7 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                        color: isSel ? Colors.white : const Color(0xFF334155),
+                        color: isSel ? Colors.white : AppColors.inkSecondary,
                       ),
                     ),
                   ),
@@ -264,7 +265,7 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
           ],
 
           const SizedBox(height: 10),
-          Divider(height: 1, color: Colors.grey.shade200),
+          Divider(height: 1, color: AppColors.surfaceBorder),
           const SizedBox(height: 8),
 
           _buildActionRow(
@@ -318,7 +319,7 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(9),
-      hoverColor: const Color(0xFFF1F5F9),
+      hoverColor: AppColors.surfaceAlt,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: Row(
@@ -338,15 +339,15 @@ class _AnimatedExportDropdownState extends State<AnimatedExportDropdown>
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                   Text(
                     subtitle,
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],

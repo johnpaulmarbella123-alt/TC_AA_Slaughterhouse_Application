@@ -9,6 +9,7 @@ import '../services/audit_log_service.dart';
 import '../services/notification_service.dart';
 import '../utils/confinement_schedule_helper.dart';
 import '../widgets/staff_notification_bell.dart';
+import '../theme.dart';
 
 class DashboardPage extends StatefulWidget {
   final void Function(int index, [String? tab])? onNavigate;
@@ -264,8 +265,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isPenaltyAccepted
-                      ? const Color(0xFFECFDF5)
-                      : (isConfine ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2)),
+                      ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981))
+                      : (isConfine ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444))),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isPenaltyAccepted
@@ -293,7 +294,7 @@ class _DashboardPageState extends State<DashboardPage> {
                               fontWeight: FontWeight.bold,
                               color: isPenaltyAccepted
                                   ? const Color(0xFF15803D)
-                                  : (isConfine ? const Color(0xFFB45309) : const Color(0xFFDC2626)),
+                                  : (isConfine ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)) : const Color(0xFFDC2626)),
                             ),
                           ),
                         ),
@@ -303,15 +304,15 @@ class _DashboardPageState extends State<DashboardPage> {
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(Icons.event_available_outlined, size: 14, color: Color(0xFF92400E)),
+                          Icon(Icons.event_available_outlined, size: 14, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                           const SizedBox(width: 5),
                           Expanded(
                             child: Text(
                               '2-Day Confinement Ends: ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF92400E),
+                                color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                               ),
                             ),
                           ),
@@ -328,7 +329,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     : (isConfine
                         ? 'The animal will remain under 2-day observation until ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}. Once confinement ends, evaluate whether to continue slaughter or condemn and notify the customer.'
                         : 'The customer chose to retrieve their livestock. Please set the pickup schedule so the customer knows when to collect the animal at the corral.'),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568)),
+                style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
               ),
             ],
           ),
@@ -1080,7 +1081,7 @@ class _DashboardPageState extends State<DashboardPage> {
               width: 460,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
@@ -1102,7 +1103,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           color: const Color(0xFFE8F5E9),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.check_circle_outline, color: Color(0xFF2D6A4F), size: 22),
+                        child: Icon(Icons.check_circle_outline, color: AppColors.accentEmeraldSoft, size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1111,11 +1112,11 @@ class _DashboardPageState extends State<DashboardPage> {
                           children: [
                             Text(
                               title,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                             ),
                             Text(
                               refNo,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                              style: TextStyle(fontSize: 13, color: AppColors.inkMuted, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
@@ -1129,7 +1130,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   const SizedBox(height: 16),
                   Text(
                     description,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+                    style: TextStyle(fontSize: 13, color: AppColors.inkSecondary, height: 1.4),
                   ),
                   const SizedBox(height: 24),
                   Row(
@@ -1137,7 +1138,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     children: [
                       TextButton(
                         onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Close', style: TextStyle(color: Color(0xFF64748B))),
+                        child: Text('Close', style: TextStyle(color: AppColors.inkMuted)),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
@@ -1187,7 +1188,7 @@ class _DashboardPageState extends State<DashboardPage> {
         }
 
         return Scaffold(
-          backgroundColor: const Color(0xFFF4F6F9),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
             child: Column(
@@ -1245,21 +1246,21 @@ class _DashboardPageState extends State<DashboardPage> {
               AppSettingsService.instance.isSuperAdmin
                   ? 'Welcome back, Super Admin'
                   : 'Welcome back, Admin',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 24,
                 height: 32 / 24,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 3),
             Text(
               _realtimeSubtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 height: 20 / 14,
-                color: Color(0xFF475569),
+                color: AppColors.inkSecondary,
                 fontWeight: FontWeight.w400,
               ),
               overflow: TextOverflow.ellipsis,
@@ -1271,9 +1272,9 @@ class _DashboardPageState extends State<DashboardPage> {
           width: width,
           height: 40,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
@@ -1285,7 +1286,7 @@ class _DashboardPageState extends State<DashboardPage> {
           child: TextField(
             controller: _searchCtrl,
             onSubmitted: _handleSearch,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+            style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
             decoration: InputDecoration(
               hintText: 'Search reference no.',
               hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
@@ -1355,12 +1356,12 @@ class _DashboardPageState extends State<DashboardPage> {
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > 950;
         final card1 = _buildKpiCard(
-          iconWidget: const Text(
+          iconWidget: Text(
             '\u20B1',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F5132),
+              color: AppColors.accentEmerald,
             ),
           ),
           iconBgColor: const Color(0xFFECFDF5),
@@ -1379,17 +1380,17 @@ class _DashboardPageState extends State<DashboardPage> {
           iconBgColor: const Color(0xFFFCE7F3),
           title: 'LIVESTOCK PROCESSED',
           value: '$_animalsProcessed',
-          valueColor: const Color(0xFF0F172A),
+          valueColor: AppColors.inkPrimary,
           subtitleText: _animalsProcessed > 0 ? 'Livestock completed' : 'None processed yet',
-          subtitleColor: const Color(0xFF64748B),
+          subtitleColor: AppColors.inkMuted,
         );
 
         final card3 = _buildKpiCard(
-          iconWidget: const Icon(Icons.timer_outlined, size: 18, color: Color(0xFFB45309)),
+          iconWidget: Icon(Icons.timer_outlined, size: 18, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
           iconBgColor: const Color(0xFFFFFBEB),
           title: 'AVG PROCESSING TIME',
           value: _formatProcessingTime(_avgProcessingHours),
-          valueColor: const Color(0xFF0F172A),
+          valueColor: AppColors.inkPrimary,
           subtitleText: 'per livestock',
           subtitleColor: const Color(0xFFD97706),
         );
@@ -1398,13 +1399,13 @@ class _DashboardPageState extends State<DashboardPage> {
           onTap: () => widget.onNavigate?.call(6, 'Customer Reviews'),
           borderRadius: BorderRadius.circular(14),
           child: _buildKpiCard(
-            iconWidget: const Icon(Icons.star_rounded, size: 20, color: Color(0xFF1D4ED8)),
+            iconWidget: Icon(Icons.star_rounded, size: 20, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
             iconBgColor: const Color(0xFFEFF6FF),
             title: 'SATISFACTION RATE',
             value: '${_satisfactionRate.toStringAsFixed(0)}%',
-            valueColor: const Color(0xFF1D4ED8),
+            valueColor: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)),
             subtitleText: 'View customer feedback →',
-            subtitleColor: const Color(0xFF1D4ED8),
+            subtitleColor: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)),
           ),
         );
 
@@ -1441,16 +1442,17 @@ class _DashboardPageState extends State<DashboardPage> {
     required Color iconBgColor,
     required String title,
     required String value,
-    Color valueColor = const Color(0xFF0F172A),
+    Color? valueColor,
     required String subtitleText,
     required Color subtitleColor,
   }) {
+    final effectiveValueColor = valueColor ?? AppColors.inkPrimary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1470,10 +1472,10 @@ class _DashboardPageState extends State<DashboardPage> {
           // Uppercase Tracked Label
           Text(
             title.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
               letterSpacing: 0.6,
             ),
           ),
@@ -1485,7 +1487,7 @@ class _DashboardPageState extends State<DashboardPage> {
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w800,
-              color: valueColor,
+              color: effectiveValueColor,
               letterSpacing: -0.5,
               height: 1.15,
             ),
@@ -1514,9 +1516,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -1528,20 +1530,20 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             "Today's workflow",
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
+          Text(
             'Requests currently at each stage',
             style: TextStyle(
               fontSize: 13,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
             ),
           ),
           const SizedBox(height: 18),
@@ -1556,7 +1558,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   isHighlighted: _pendingCount > 0,
                   onTap: () => widget.onNavigate?.call(1),
                   highlightBgColor: const Color(0xFFFEF2F2),
-                  highlightBorderColor: const Color(0xFFFECACA),
+                  highlightBorderColor: AppColors.badgeBorder(const Color(0xFFEF4444)),
                   highlightTextColor: const Color(0xFFDC2626),
                 ),
                 _buildStageBox(
@@ -1565,7 +1567,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   isHighlighted: _docVerifCount > 0,
                   onTap: () => widget.onNavigate?.call(2),
                   highlightBgColor: const Color(0xFFEFF6FF),
-                  highlightBorderColor: const Color(0xFFBFDBFE),
+                  highlightBorderColor: AppColors.badgeBorder(const Color(0xFF3B82F6)),
                   highlightTextColor: const Color(0xFF2563EB),
                 ),
                 _buildStageBox(
@@ -1583,7 +1585,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   isHighlighted: _paymentCount > 0,
                   onTap: () => widget.onNavigate?.call(4),
                   highlightBgColor: const Color(0xFFFFFBEB),
-                  highlightBorderColor: const Color(0xFFFDE68A),
+                  highlightBorderColor: AppColors.badgeBorder(const Color(0xFFF59E0B)),
                   highlightTextColor: const Color(0xFFD97706),
                 ),
                 _buildStageBox(
@@ -1622,9 +1624,9 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildChevron() {
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(horizontal: 6),
-      child: Icon(Icons.chevron_right, size: 18, color: Color(0xFFCBD5E1)),
+      child: Icon(Icons.chevron_right, size: 18, color: AppColors.surfaceBorderInput),
     );
   }
 
@@ -1634,19 +1636,30 @@ class _DashboardPageState extends State<DashboardPage> {
     bool isHighlighted = false,
     required VoidCallback onTap,
     Color highlightBgColor = const Color(0xFFFFFBEB),
-    Color highlightBorderColor = const Color(0xFFFDE68A),
+    Color? highlightBorderColor,
     Color highlightTextColor = const Color(0xFFD97706),
   }) {
+    final effectiveBg = isHighlighted
+        ? (AppColors.isDarkMode
+            ? highlightTextColor.withValues(alpha: 0.14)
+            : highlightBgColor)
+        : AppColors.surfaceElevated;
+    final effectiveBorder = isHighlighted
+        ? (highlightBorderColor ??
+            (AppColors.isDarkMode
+                ? highlightTextColor.withValues(alpha: 0.42)
+                : const Color(0xFFFDE68A)))
+        : AppColors.surfaceBorder;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: isHighlighted ? highlightBgColor : Colors.white,
+          color: effectiveBg,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isHighlighted ? highlightBorderColor : const Color(0xFFE2E8F0),
+            color: effectiveBorder,
             width: 1,
           ),
         ),
@@ -1658,16 +1671,16 @@ class _DashboardPageState extends State<DashboardPage> {
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
-                color: isHighlighted ? highlightTextColor : const Color(0xFF0F172A),
+                color: isHighlighted ? highlightTextColor : AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF64748B),
+                color: AppColors.inkMuted,
               ),
               overflow: TextOverflow.ellipsis,
             ),
@@ -1717,18 +1730,18 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Needs attention',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppColors.inkPrimary,
           ),
         ),
         const SizedBox(height: 2),
-        const Text(
+        Text(
           'Items waiting for an admin decision',
-          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
         ),
         const SizedBox(height: 14),
 
@@ -1736,9 +1749,9 @@ class _DashboardPageState extends State<DashboardPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.surfaceBorder),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.02),
@@ -1752,13 +1765,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
+                    color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(Icons.check_circle_outline, size: 20, color: Color(0xFF16A34A)),
                 ),
                 const SizedBox(width: 14),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1767,13 +1780,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E293B),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
                       Text(
                         'No requests or citizen reports currently requiring immediate action.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                       ),
                     ],
                   ),
@@ -1787,16 +1800,16 @@ class _DashboardPageState extends State<DashboardPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFEE2E2)),
+                border: Border.all(color: AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444))),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
+                      color: AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.warning_amber_rounded, size: 20, color: Color(0xFFDC2626)),
@@ -1808,17 +1821,17 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         Text(
                           '$_unreviewedIllegalReports new illegal slaughter report${_unreviewedIllegalReports == 1 ? '' : 's'}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         if (_oldestIllegalReportAgo.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
                             _oldestIllegalReportAgo,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                           ),
                         ],
                       ],
@@ -1847,16 +1860,16 @@ class _DashboardPageState extends State<DashboardPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFEF3C7)),
+                border: Border.all(color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B))),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.description_outlined, size: 20, color: Color(0xFFD97706)),
@@ -1868,16 +1881,16 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         Text(
                           '$_docVerifCount request${_docVerifCount == 1 ? '' : 's'} awaiting document check',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Barangay certificate / proof of ownership',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -1906,18 +1919,18 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Recent activity',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppColors.inkPrimary,
           ),
         ),
         const SizedBox(height: 2),
-        const Text(
+        Text(
           'Latest operations',
-          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
         ),
         const SizedBox(height: 14),
 
@@ -1925,9 +1938,9 @@ class _DashboardPageState extends State<DashboardPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
@@ -1937,7 +1950,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           child: _recentActivities.isEmpty
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Row(
                     children: [
@@ -1947,7 +1960,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         'No activity recorded today.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF475569),
+                          color: AppColors.inkSecondary,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -1980,10 +1993,10 @@ class _DashboardPageState extends State<DashboardPage> {
                     Expanded(
                       child: Text(
                         act['title'].toString(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
+                          color: AppColors.inkPrimary,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -2047,9 +2060,9 @@ class _DashboardPageState extends State<DashboardPage> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -2063,18 +2076,18 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Total Collections',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                     ),
                     SizedBox(height: 2),
                     Text(
                       'All-time Cash drawer vs. GCash / Online payment breakdown',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                     ),
                   ],
                 ),
@@ -2086,12 +2099,12 @@ class _DashboardPageState extends State<DashboardPage> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       '$_paymentCount unpaid',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                     ),
                   ),
                 ),
@@ -2104,29 +2117,29 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
+                    color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.payments_outlined, size: 15, color: Color(0xFF047857)),
+                          Icon(Icons.payments_outlined, size: 15, color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))),
                           SizedBox(width: 5),
-                          Text('Cash', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF047857))),
+                          Text('Cash', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)))),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
                         _formatRevenue(_cashTodayTotal),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.accentEmerald),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '$_cashTodayCount ${_cashTodayCount == 1 ? 'payment' : 'payments'} ($cashPct%)',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF047857)),
+                        style: TextStyle(fontSize: 11, color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))),
                       ),
                     ],
                   ),
@@ -2137,18 +2150,18 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF3B82F6))),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.phone_android_outlined, size: 15, color: Color(0xFF1D4ED8)),
+                          Icon(Icons.phone_android_outlined, size: 15, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
                           SizedBox(width: 5),
-                          Text('GCash / Online', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8))),
+                          Text('GCash / Online', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)))),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -2159,7 +2172,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       const SizedBox(height: 2),
                       Text(
                         '$_onlineTodayCount ${_onlineTodayCount == 1 ? 'payment' : 'payments'} ($onlinePct%)',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF1D4ED8)),
+                        style: TextStyle(fontSize: 11, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
                       ),
                     ],
                   ),
@@ -2173,7 +2186,7 @@ class _DashboardPageState extends State<DashboardPage> {
             child: SizedBox(
               height: 7,
               child: totalCollected <= 0
-                  ? Container(color: const Color(0xFFE2E8F0))
+                  ? Container(color: AppColors.surfaceBorder)
                   : Row(
                       children: [
                         if (_cashTodayTotal > 0)
@@ -2199,9 +2212,9 @@ class _DashboardPageState extends State<DashboardPage> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -2215,18 +2228,18 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Inspection Outcomes',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                     ),
                     SizedBox(height: 2),
                     Text(
                       'Food-safety clearance, 2-day confinement & condemnations',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                     ),
                   ],
                 ),
@@ -2234,7 +2247,7 @@ class _DashboardPageState extends State<DashboardPage> {
               TextButton(
                 onPressed: () => widget.onNavigate?.call(3),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF2D6A4F),
+                  foregroundColor: AppColors.accentEmeraldSoft,
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2253,7 +2266,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   unit: _inspectionPassedToday == 1 ? 'head' : 'heads',
                   color: const Color(0xFF15803D),
                   bgColor: const Color(0xFFECFDF5),
-                  borderColor: const Color(0xFFA7F3D0),
+                  borderColor: AppColors.badgeBorder(const Color(0xFF10B981)),
                   icon: Icons.check_circle_outline,
                 ),
               ),
@@ -2265,7 +2278,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   unit: 'on hold',
                   color: const Color(0xFFB45309),
                   bgColor: const Color(0xFFFFFBEB),
-                  borderColor: const Color(0xFFFDE68A),
+                  borderColor: AppColors.badgeBorder(const Color(0xFFF59E0B)),
                   icon: Icons.medical_services_outlined,
                 ),
               ),
@@ -2277,7 +2290,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   unit: 'today',
                   color: const Color(0xFFDC2626),
                   bgColor: const Color(0xFFFEF2F2),
-                  borderColor: const Color(0xFFFECACA),
+                  borderColor: AppColors.badgeBorder(const Color(0xFFEF4444)),
                   icon: Icons.gpp_bad_outlined,
                 ),
               ),
@@ -2439,8 +2452,8 @@ class _DashboardPageState extends State<DashboardPage> {
     return (
       moduleIndex: 1,
       label: 'In Queue',
-      color: const Color(0xFF475569),
-      bgColor: const Color(0xFFF1F5F9),
+      color: AppColors.inkSecondary,
+      bgColor: AppColors.surfaceAlt,
     );
   }
 
@@ -2538,9 +2551,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -2567,20 +2580,20 @@ class _DashboardPageState extends State<DashboardPage> {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const Text(
+                      Text(
                         'Live Slaughter Floor Queue',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
+                          color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: const Color(0xFFA7F3D0)),
+                          border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
@@ -2602,9 +2615,9 @@ class _DashboardPageState extends State<DashboardPage> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
+                            color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: const Color(0xFFFECACA)),
+                            border: Border.all(color: AppColors.badgeBorder(const Color(0xFFEF4444))),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2625,16 +2638,16 @@ class _DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'Real-time status of active floor transactions, upcoming bookings, and completed releases',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                   ),
                 ],
               ),
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Wrap(
@@ -2661,9 +2674,9 @@ class _DashboardPageState extends State<DashboardPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: AppColors.surfaceBorder),
                     ),
                     child: Column(
                       children: [
@@ -2683,10 +2696,10 @@ class _DashboardPageState extends State<DashboardPage> {
                               : (_liveQueueTab == 'upcoming'
                                   ? 'No upcoming scheduled slaughter bookings found.'
                                   : 'No completed releases recorded yet today.'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
+                            color: AppColors.inkMuted,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -2703,35 +2716,35 @@ class _DashboardPageState extends State<DashboardPage> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: AppColors.surfaceAlt,
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: AppColors.surfaceBorder),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
                                   Expanded(
                                     flex: 2,
-                                    child: Text('REFERENCE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                    child: Text('REFERENCE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
                                   ),
                                   Expanded(
                                     flex: 3,
-                                    child: Text('DEALER / OWNER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                    child: Text('DEALER / OWNER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
                                   ),
                                   Expanded(
                                     flex: 2,
-                                    child: Text('SECTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                    child: Text('SECTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
                                   ),
                                   Expanded(
                                     flex: 2,
-                                    child: Text('LIVESTOCK', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                    child: Text('LIVESTOCK', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
                                   ),
                                   Expanded(
                                     flex: 2,
-                                    child: Text('STAGE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                    child: Text('STAGE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
                                   ),
                                   Expanded(
                                     flex: 2,
-                                    child: Text('TIME / SLOT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                    child: Text('TIME / SLOT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
                                   ),
                                   SizedBox(width: 72),
                                 ],
@@ -2759,7 +2772,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                                 ),
                                 style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF2D6A4F),
+                                  foregroundColor: AppColors.accentEmeraldSoft,
                                 ),
                               ),
                             ),
@@ -2810,14 +2823,14 @@ class _DashboardPageState extends State<DashboardPage> {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                color: active ? AppColors.inkPrimary : AppColors.inkMuted,
               ),
             ),
             const SizedBox(width: 5),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
-                color: active ? const Color(0xFF2D6A4F).withValues(alpha: 0.12) : const Color(0xFFE2E8F0),
+                color: active ? const Color(0xFF2D6A4F).withValues(alpha: 0.12) : AppColors.surfaceBorder,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
@@ -2825,7 +2838,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: active ? const Color(0xFF1B4332) : const Color(0xFF475569),
+                  color: active ? const Color(0xFF1B4332) : AppColors.inkSecondary,
                 ),
               ),
             ),
@@ -2853,7 +2866,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final sectionBadge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isMarket ? const Color(0xFFEFF6FF) : const Color(0xFFFFFBEB),
+        color: isMarket ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)) : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
@@ -2861,7 +2874,7 @@ class _DashboardPageState extends State<DashboardPage> {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: isMarket ? const Color(0xFF1D4ED8) : const Color(0xFFB45309),
+          color: isMarket ? AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
         ),
       ),
     );
@@ -2891,9 +2904,9 @@ class _DashboardPageState extends State<DashboardPage> {
           margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: AppColors.surfaceAlt,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2903,7 +2916,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   Expanded(
                     child: Text(
                       '$refNo • $customer',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -2919,9 +2932,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 children: [
                   sectionBadge,
                   if (mark.isNotEmpty)
-                    Text('Mark: $mark', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w600)),
-                  Text('$species ($heads hd)', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569))),
-                  Text('• $timeStr', style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                    Text('Mark: $mark', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w600)),
+                  Text('$species ($heads hd)', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary)),
+                  Text('• $timeStr', style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted)),
                 ],
               ),
             ],
@@ -2932,11 +2945,11 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return InkWell(
       onTap: () => widget.onNavigate?.call(stage.moduleIndex),
-      hoverColor: const Color(0xFFF8FAFC),
+      hoverColor: AppColors.surfaceAlt,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          border: isLast ? null : const Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+          border: isLast ? null : Border(bottom: BorderSide(color: AppColors.surfaceAlt)),
         ),
         child: Row(
           children: [
@@ -2944,7 +2957,7 @@ class _DashboardPageState extends State<DashboardPage> {
               flex: 2,
               child: Text(
                 refNo,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -2955,7 +2968,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   Flexible(
                     child: Text(
                       customer,
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -2964,12 +2977,12 @@ class _DashboardPageState extends State<DashboardPage> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: AppColors.surfaceAlt,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         mark,
-                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.inkSecondary),
                       ),
                     ),
                   ],
@@ -2984,7 +2997,7 @@ class _DashboardPageState extends State<DashboardPage> {
               flex: 2,
               child: Text(
                 '$species • $heads hd',
-                style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155), fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w500),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -3002,7 +3015,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFEE2E2),
+                          color: AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: const Text(
@@ -3018,7 +3031,7 @@ class _DashboardPageState extends State<DashboardPage> {
               flex: 2,
               child: Text(
                 timeStr,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w500),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -3028,10 +3041,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 alignment: Alignment.centerRight,
                 child: Text(
                   'Open →',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                   ),
                 ),
               ),
@@ -3098,7 +3111,7 @@ class _DashboardPageState extends State<DashboardPage> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
         child: Column(
@@ -3174,9 +3187,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3200,14 +3213,14 @@ class _DashboardPageState extends State<DashboardPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               "Today's clerk workflow",
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               'Click any stage below to filter the live queue — Inspector stage shown for end-to-end visibility',
-                              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                              style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                             ),
                           ],
                         ),
@@ -3294,9 +3307,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3322,21 +3335,21 @@ class _DashboardPageState extends State<DashboardPage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Clerk Requests Queue',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Pending & in-progress requests (carryover included) • Completed records auto-clear daily',
-                    style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
                   ),
                 ],
               ),
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
@@ -3368,19 +3381,19 @@ class _DashboardPageState extends State<DashboardPage> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: _clerkQueueTab == 0 ? FontWeight.w700 : FontWeight.w500,
-                                color: _clerkQueueTab == 0 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                color: _clerkQueueTab == 0 ? AppColors.inkPrimary : AppColors.inkMuted,
                               ),
                             ),
                             const SizedBox(width: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
+                                color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
                                 '$totalActiveCount',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFB45309)),
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                               ),
                             ),
                           ],
@@ -3417,14 +3430,14 @@ class _DashboardPageState extends State<DashboardPage> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: _clerkQueueTab == 1 ? FontWeight.w700 : FontWeight.w500,
-                                color: _clerkQueueTab == 1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                color: _clerkQueueTab == 1 ? AppColors.inkPrimary : AppColors.inkMuted,
                               ),
                             ),
                             const SizedBox(width: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
+                                color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
@@ -3466,19 +3479,19 @@ class _DashboardPageState extends State<DashboardPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: constraints.maxWidth),
                       child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                        headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
                         headingRowHeight: 44,
                         dataRowMinHeight: 52,
                         dataRowMaxHeight: 58,
                         horizontalMargin: 18,
                         columnSpacing: 24,
-                        columns: const [
-                          DataColumn(label: Text('Reference #', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Marking Tag', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Livestock', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Stage / Status', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
+                        columns: [
+                          DataColumn(label: Text('Reference #', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Marking Tag', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Livestock', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Stage / Status', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
                         ],
                         rows: displayList.map((req) {
                           final refNo = _refOf(req);
@@ -3530,7 +3543,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           }
 
                           return DataRow(cells: [
-                            DataCell(Text(refNo, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F5132)))),
+                            DataCell(Text(refNo, style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.accentEmerald))),
                             DataCell(Text(req['marking']?.toString() ?? '—', style: const TextStyle(fontWeight: FontWeight.w600))),
                             DataCell(Text(req['customer_name']?.toString() ?? '—')),
                             DataCell(Text('${req['animal_count'] ?? 1} head(s) ${req['livestock_type'] ?? ''}')),
@@ -3543,15 +3556,15 @@ class _DashboardPageState extends State<DashboardPage> {
                             ),
                             DataCell(
                               targetModule == 0
-                                  ? const Text('On Floor', style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600))
+                                  ? Text('On Floor', style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w600))
                                   : OutlinedButton(
                                       onPressed: () => widget.onNavigate?.call(targetModule),
                                       style: OutlinedButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                        side: BorderSide(color: AppColors.surfaceBorderInput),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                       ),
-                                      child: Text(btnLabel, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+                                      child: Text(btnLabel, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
                                     ),
                             ),
                           ]);
@@ -3651,9 +3664,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3677,18 +3690,18 @@ class _DashboardPageState extends State<DashboardPage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     "Today's Cashiering",
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Collections & official receipts',
-                    style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
                   ),
                 ],
               ),
@@ -3696,7 +3709,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD1FAE5),
+                  color: AppColors.badgeBg(const Color(0xFFD1FAE5), const Color(0xFF10B981)),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Center(
@@ -3719,28 +3732,28 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
+                    border: Border.all(color: AppColors.surfaceAlt),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         collectedToday > 0 ? 'Collected Today' : 'Total Collected Revenue',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         '₱$formattedCollected',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                           letterSpacing: -0.3,
                         ),
                       ),
@@ -3764,19 +3777,19 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
+                    border: Border.all(color: AppColors.surfaceAlt),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Unpaid / Billed',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -3889,9 +3902,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3908,18 +3921,18 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Recent clerk activity',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Latest operations logged today',
-            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 16),
           if (clerkLogs.isEmpty)
@@ -3957,9 +3970,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppColors.surfaceAlt),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3978,10 +3991,10 @@ class _DashboardPageState extends State<DashboardPage> {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppColors.inkPrimary,
                   ),
                 ),
               ),
@@ -4000,9 +4013,9 @@ class _DashboardPageState extends State<DashboardPage> {
             padding: const EdgeInsets.only(left: 18),
             child: Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: Color(0xFF64748B),
+                color: AppColors.inkMuted,
               ),
             ),
           ),
@@ -4025,10 +4038,10 @@ class _DashboardPageState extends State<DashboardPage> {
         ? const Color(0xFF2563EB)
         : (lower.contains('billing') || lower.contains('payment')
             ? const Color(0xFF047857)
-            : const Color(0xFF0F172A));
+            : AppColors.inkPrimary);
     final Color subColor = (lower.contains('billing') || lower.contains('payment'))
         ? const Color(0xFFD97706)
-        : const Color(0xFF64748B);
+        : AppColors.inkMuted;
     final String displaySubtitle = (processedBadge != null && processedBadge.trim().isNotEmpty)
         ? '$subtitle • $processedBadge'
         : subtitle;
@@ -4036,9 +4049,9 @@ class _DashboardPageState extends State<DashboardPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -4057,10 +4070,10 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           Text(
             title.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
               letterSpacing: 0.6,
             ),
           ),
@@ -4099,11 +4112,11 @@ class _DashboardPageState extends State<DashboardPage> {
         : (hasItems ? const Color(0xFFF0FDF4) : Colors.white);
     final Color borderColor = selected
         ? const Color(0xFF059669)
-        : (hasItems ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0));
+        : (hasItems ? const Color(0xFF86EFAC) : AppColors.surfaceBorder);
     final Color countColor = selected
         ? const Color(0xFF047857)
         : (hasItems ? const Color(0xFF059669) : const Color(0xFF94A3B8));
-    final Color titleColor = hasItems ? const Color(0xFF1E293B) : const Color(0xFF64748B);
+    final Color titleColor = hasItems ? AppColors.inkPrimary : AppColors.inkMuted;
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -4227,11 +4240,11 @@ class _DashboardPageState extends State<DashboardPage> {
                   Flexible(
                     child: Text(
                       roleTitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         height: 32 / 24,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                   ),
@@ -4257,10 +4270,10 @@ class _DashboardPageState extends State<DashboardPage> {
               const SizedBox(height: 3),
               Text(
                 roleSubtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   height: 20 / 14,
-                  color: Color(0xFF475569),
+                  color: AppColors.inkSecondary,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -4335,10 +4348,10 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: readyCount > 0 ? const Color(0xFFFCA5A5) : const Color(0xFFE2E8F0),
+          color: readyCount > 0 ? const Color(0xFFFCA5A5) : AppColors.surfaceBorder,
           width: readyCount > 0 ? 1.4 : 1,
         ),
         boxShadow: [
@@ -4366,13 +4379,13 @@ class _DashboardPageState extends State<DashboardPage> {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const Icon(Icons.medical_services_outlined, size: 18, color: Color(0xFFB45309)),
+                      Icon(Icons.medical_services_outlined, size: 18, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                       Text(
                         'Confined Livestock Monitor — 2-Day Hold (${confinedList.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       if (readyCount > 0)
@@ -4397,16 +4410,16 @@ class _DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                   const SizedBox(height: 3),
-                  const Text(
+                  Text(
                     'Livestock that failed ante-mortem inspection must be confined for 2 days before clearing for slaughter or condemnation',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                   ),
                 ],
               ),
               TextButton(
                 onPressed: () => widget.onNavigate?.call(3),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF2D6A4F),
+                  foregroundColor: AppColors.accentEmeraldSoft,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
                 child: const Text('Open Inspection →', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
@@ -4419,18 +4432,18 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.check_circle_outline, size: 18, color: Color(0xFF16A34A)),
                   SizedBox(width: 8),
                   Text(
                     'No livestock currently held in 2-day confinement.',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                    style: TextStyle(fontSize: 13, color: AppColors.inkMuted, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
@@ -4474,10 +4487,10 @@ class _DashboardPageState extends State<DashboardPage> {
                       margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: isReady ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
+                        color: isReady ? AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)) : AppColors.surfaceAlt,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: isReady ? const Color(0xFFFECACA) : const Color(0xFFE2E8F0),
+                          color: isReady ? AppColors.badgeBorder(const Color(0xFFEF4444)) : AppColors.surfaceBorder,
                         ),
                       ),
                       child: isCompact
@@ -4489,7 +4502,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                     Expanded(
                                       child: Text(
                                         '$refNo • $customer',
-                                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -4504,12 +4517,12 @@ class _DashboardPageState extends State<DashboardPage> {
                                 const SizedBox(height: 6),
                                 Text(
                                   '$species ($heads hd)${mark.isNotEmpty ? ' • Mark: $mark' : ''} • Held since ${DateFormat('MMM d, h:mm a').format(start)}',
-                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w500),
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w500),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   findings,
-                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -4540,13 +4553,13 @@ class _DashboardPageState extends State<DashboardPage> {
                                         children: [
                                           Text(
                                             refNo,
-                                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                                           ),
                                           const SizedBox(width: 8),
                                           Flexible(
                                             child: Text(
                                               customer,
-                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
+                                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
@@ -4555,11 +4568,11 @@ class _DashboardPageState extends State<DashboardPage> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                               decoration: BoxDecoration(
-                                                color: Colors.white,
+                                                color: AppColors.surfaceCard,
                                                 borderRadius: BorderRadius.circular(4),
-                                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                                border: Border.all(color: AppColors.surfaceBorder),
                                               ),
-                                              child: Text(mark, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                                              child: Text(mark, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.inkSecondary)),
                                             ),
                                           ],
                                         ],
@@ -4567,7 +4580,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                       const SizedBox(height: 3),
                                       Text(
                                         '$species ($heads hd) • Held since ${DateFormat('MMM d, h:mm a').format(start)}',
-                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                        style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
                                       ),
                                     ],
                                   ),
@@ -4577,7 +4590,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                   flex: 3,
                                   child: Text(
                                     findings,
-                                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                    style: TextStyle(fontSize: 12, color: AppColors.inkSecondary),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -4639,7 +4652,7 @@ class _DashboardPageState extends State<DashboardPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            const Icon(Icons.fact_check_outlined, color: Color(0xFF1B4332), size: 22),
+            Icon(Icons.fact_check_outlined, color: AppColors.accentEmerald, size: 22),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -4660,18 +4673,18 @@ class _DashboardPageState extends State<DashboardPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppColors.surfaceBorder),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('$customer • $species ($heads hd)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       const SizedBox(height: 4),
-                      Text('Duration Held: ${_formatConfinementDuration(elapsed)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                      Text('Duration Held: ${_formatConfinementDuration(elapsed)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                       const SizedBox(height: 4),
-                      Text('Ante-Mortem Findings: $findings', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                      Text('Ante-Mortem Findings: $findings', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                     ],
                   ),
                 ),
@@ -4681,18 +4694,18 @@ class _DashboardPageState extends State<DashboardPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
+                      color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
+                      border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.info_outline, size: 16, color: Color(0xFFB45309)),
+                        Icon(Icons.info_outline, size: 16, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Early Evaluation Notice: ~$remainingHours hr(s) remaining in the mandatory 2-day (48h) observation hold.',
-                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), fontWeight: FontWeight.w500),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)), fontWeight: FontWeight.w500),
                           ),
                         ),
                       ],
@@ -5035,7 +5048,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final totalActiveFloor = allDocVerified.length + inProgressList.length + flaggedList.length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
         child: Column(
@@ -5055,11 +5068,11 @@ class _DashboardPageState extends State<DashboardPage> {
                           Flexible(
                             child: Text(
                               'Welcome back, ${AppSettingsService.instance.profileName}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 24,
                                 height: 32 / 24,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
+                                color: AppColors.inkPrimary,
                               ),
                             ),
                           ),
@@ -5067,16 +5080,16 @@ class _DashboardPageState extends State<DashboardPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFDBEAFE),
+                              color: AppColors.badgeBg(const Color(0xFFDBEAFE), const Color(0xFF3B82F6)),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: const Color(0xFF93C5FD)),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Inspector Portal',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF1D4ED8),
+                                color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)),
                               ),
                             ),
                           ),
@@ -5085,10 +5098,10 @@ class _DashboardPageState extends State<DashboardPage> {
                       const SizedBox(height: 3),
                       Text(
                         _realtimeSubtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           height: 20 / 14,
-                          color: Color(0xFF475569),
+                          color: AppColors.inkSecondary,
                           fontWeight: FontWeight.w400,
                         ),
                       ),
@@ -5105,14 +5118,14 @@ class _DashboardPageState extends State<DashboardPage> {
                       child: TextField(
                         controller: _queueCtrl,
                         onChanged: (_) => setState(() {}),
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                        style: TextStyle(fontSize: 12.5, color: AppColors.inkPrimary),
                         decoration: InputDecoration(
                           hintText: 'Search ref # or marking tag...',
                           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                          prefixIcon: const Icon(Icons.search, size: 17, color: Color(0xFF64748B)),
+                          prefixIcon: Icon(Icons.search, size: 17, color: AppColors.inkMuted),
                           suffixIcon: _queueCtrl.text.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.close, size: 14, color: Color(0xFF64748B)),
+                                  icon: Icon(Icons.close, size: 14, color: AppColors.inkMuted),
                                   padding: EdgeInsets.zero,
                                   onPressed: () {
                                     _queueCtrl.clear();
@@ -5121,15 +5134,15 @@ class _DashboardPageState extends State<DashboardPage> {
                                 )
                               : null,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                            borderSide: BorderSide(color: AppColors.surfaceBorder),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                            borderSide: BorderSide(color: AppColors.surfaceBorder),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -5214,9 +5227,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -5236,18 +5249,18 @@ class _DashboardPageState extends State<DashboardPage> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         "Today's slaughterhouse floor workflow",
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Live livestock progression from holding pen to Meat Inspection Certificate (MIC) issuance',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                       ),
                     ],
                   ),
@@ -5343,9 +5356,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -5371,25 +5384,25 @@ class _DashboardPageState extends State<DashboardPage> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Pending Slaughter & Inspection Queue',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: AppColors.inkPrimary,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Pending & in-progress livestock (carryover included) • Completed inspections auto-clear daily',
-                            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
                           ),
                         ],
                       ),
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: AppColors.surfaceAlt,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
@@ -5421,19 +5434,19 @@ class _DashboardPageState extends State<DashboardPage> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: _inspectorQueueTab == 0 ? FontWeight.w700 : FontWeight.w500,
-                                        color: _inspectorQueueTab == 0 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                        color: _inspectorQueueTab == 0 ? AppColors.inkPrimary : AppColors.inkMuted,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFDBEAFE),
+                                        color: AppColors.badgeBg(const Color(0xFFDBEAFE), const Color(0xFF3B82F6)),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
                                         '$totalActiveFloor',
-                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8)),
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
                                       ),
                                     ),
                                   ],
@@ -5470,14 +5483,14 @@ class _DashboardPageState extends State<DashboardPage> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: _inspectorQueueTab == 1 ? FontWeight.w700 : FontWeight.w500,
-                                        color: _inspectorQueueTab == 1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                        color: _inspectorQueueTab == 1 ? AppColors.inkPrimary : AppColors.inkMuted,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFDCFCE7),
+                                        color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
@@ -5513,10 +5526,10 @@ class _DashboardPageState extends State<DashboardPage> {
                                   : (_inspectorQueueTab == 0
                                       ? 'No livestock currently waiting for inspection!'
                                       : 'No inspections completed today yet. Earlier records are archived in Reports.'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF475569),
+                                color: AppColors.inkSecondary,
                               ),
                             ),
                           ],
@@ -5533,47 +5546,47 @@ class _DashboardPageState extends State<DashboardPage> {
                             child: ConstrainedBox(
                               constraints: BoxConstraints(minWidth: constraints.maxWidth),
                               child: DataTable(
-                                headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                                headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
                                 headingRowHeight: 46,
                                 dataRowMinHeight: 56,
                                 dataRowMaxHeight: 62,
                                 horizontalMargin: 20,
                                 columnSpacing: 28,
-                                columns: const [
+                                columns: [
                                   DataColumn(
                                     label: Text(
                                       'Reference #',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Marking Tag',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Customer',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Livestock',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Inspection Status',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Action',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                 ],
@@ -5650,7 +5663,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                     DataCell(
                                       Text(
                                         refNo,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F5132)),
+                                        style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.accentEmerald),
                                       ),
                                     ),
                                     DataCell(
@@ -5760,17 +5773,17 @@ class _DashboardPageState extends State<DashboardPage> {
             ? const Color(0xFF047857)
             : (lower.contains('in-progress')
                 ? const Color(0xFF2563EB)
-                : const Color(0xFF0F172A)));
+                : AppColors.inkPrimary));
     final Color subColor = lower.contains('flagged')
         ? const Color(0xFFD97706)
-        : const Color(0xFF64748B);
+        : AppColors.inkMuted;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -5789,10 +5802,10 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           Text(
             title.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
               letterSpacing: 0.6,
             ),
           ),
@@ -5835,7 +5848,7 @@ class _DashboardPageState extends State<DashboardPage> {
         : (hasItems ? const Color(0xFFF0FDF4) : Colors.white);
     final Color borderColor = isSelected
         ? const Color(0xFF059669)
-        : (hasItems ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0));
+        : (hasItems ? const Color(0xFF86EFAC) : AppColors.surfaceBorder);
     final Color countColor = isSelected
         ? const Color(0xFF047857)
         : (hasItems ? const Color(0xFF059669) : const Color(0xFF94A3B8));
@@ -5863,7 +5876,7 @@ class _DashboardPageState extends State<DashboardPage> {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: hasItems ? const Color(0xFF1E293B) : const Color(0xFF64748B),
+              color: hasItems ? AppColors.inkPrimary : AppColors.inkMuted,
             ),
           ),
         ],
@@ -5889,9 +5902,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -5908,18 +5921,18 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Needs attention',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Carcasses or livestock waiting for veterinary disposition',
-            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 16),
           if (flaggedCount == 0)
@@ -5927,7 +5940,7 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
+                color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFBBF7D0)),
               ),
@@ -5936,14 +5949,14 @@ class _DashboardPageState extends State<DashboardPage> {
                   Container(
                     width: 32,
                     height: 32,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFDCFCE7),
+                    decoration: BoxDecoration(
+                      color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.check_circle_outline, color: Color(0xFF16A34A), size: 20),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -5952,13 +5965,13 @@ class _DashboardPageState extends State<DashboardPage> {
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         SizedBox(height: 2),
                         Text(
                           'All inspected livestock have passed ante-mortem standards today.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -5974,7 +5987,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFFCA5A5)),
                   ),
@@ -5988,9 +6001,9 @@ class _DashboardPageState extends State<DashboardPage> {
                           children: [
                             Text(
                               'Flagged: $refNo (${item['customer_name'] ?? 'Livestock'})',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: Color(0xFF991B1B)),
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5))),
                             ),
-                            const Text('Requires Ante-Mortem examination or condemnation choice.', style: TextStyle(fontSize: 12, color: Color(0xFFB91C1C))),
+                            Text('Requires Ante-Mortem examination or condemnation choice.', style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFFB91C1C), const Color(0xFFFCA5A5)))),
                           ],
                         ),
                       ),
@@ -6060,9 +6073,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -6079,18 +6092,18 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Recent floor activity',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Latest veterinary inspections & MIC issuances',
-            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 16),
           for (int i = 0; i < activities.length; i++) ...[
@@ -6098,9 +6111,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF1F5F9)),
+                border: Border.all(color: AppColors.surfaceAlt),
               ),
               child: Row(
                 children: [
@@ -6116,10 +6129,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   Expanded(
                     child: Text(
                       activities[i]['title'] as String,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E293B),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                   ),

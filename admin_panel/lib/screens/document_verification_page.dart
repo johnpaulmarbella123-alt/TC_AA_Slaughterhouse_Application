@@ -14,6 +14,7 @@ import '../services/audit_log_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/daily_queue_filter.dart';
 import '../utils/admin_responsive.dart';
+import '../theme.dart';
 
 class DocumentVerificationPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -151,11 +152,11 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(children: [
         Expanded(child: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
-          : RefreshIndicator(onRefresh: _loadRequests, color: const Color(0xFF2D6A4F),
+          ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
+          : RefreshIndicator(onRefresh: _loadRequests, color: AppColors.accentEmeraldSoft,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(), padding: AdminResponsive.pagePadding(context),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -188,10 +189,10 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
           prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
           prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 38),
           filled: true,
-          fillColor: Colors.white,
+          fillColor: AppColors.surfaceAlt,
           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2D6A4F), width: 1.5)),
         ),
       ),
@@ -205,7 +206,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
     final rM = _cancelledRequests.where((r) => r['request_type'] == 'market').length;
     final rB = _cancelledRequests.where((r) => r['request_type'] == 'barangay').length;
     return AdminResponsive.kpiGrid([
-      _statCard(icon: Icons.description_outlined, iconColor: const Color(0xFF4A5568), iconBg: const Color(0xFFF7FAFC), label: 'Total Documents', m: tM, b: tB, bc: Colors.grey.shade200),
+      _statCard(icon: Icons.description_outlined, iconColor: AppColors.inkSecondary, iconBg: AppColors.tableHeaderBg, label: 'Total Documents', m: tM, b: tB, bc: Colors.grey.shade200),
       _statCard(icon: Icons.hourglass_top_rounded, iconColor: const Color(0xFFDD6B20), iconBg: const Color(0xFFFFFAF0), label: 'Pending Review', m: tM, b: tB, bc: const Color(0xFFFBD38D)),
       _statCard(icon: Icons.check_circle_outline, iconColor: const Color(0xFF38A169), iconBg: const Color(0xFFF0FFF4), label: 'Approved', m: aM, b: aB, bc: const Color(0xFF9AE6B4)),
       _statCard(icon: Icons.cancel_outlined, iconColor: const Color(0xFFE53E3E), iconBg: const Color(0xFFFFF5F5), label: 'Rejected', m: rM, b: rB, bc: const Color(0xFFFEB2B2)),
@@ -216,7 +217,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: bc),
         boxShadow: [
@@ -235,7 +236,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)), child: Icon(icon, color: iconColor, size: 20)), const Spacer()]),
         const SizedBox(height: 12),
-        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
         const SizedBox(height: 6),
         Text('In Market – ${m.toString()}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
         Text('In Barangay – ${b.toString()}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w600)),
@@ -245,9 +246,9 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
   Widget _buildTable({required String title, required String subtitle, required List<Map<String, dynamic>> requests, required ScrollController scrollCtrl, required bool isBarangay}) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -263,7 +264,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 4), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+          Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
           const SizedBox(height: 4),
           Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
         ])),
@@ -285,9 +286,9 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: tableWidth),
                       child: Padding(padding: const EdgeInsets.only(bottom: 16), child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
-                        headingTextStyle: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF4A5568), fontSize: 12),
-                        dataTextStyle: const TextStyle(color: Color(0xFF2D3748), fontSize: 12),
+                        headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
+                        headingTextStyle: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary, fontSize: 12),
+                        dataTextStyle: TextStyle(color: AppColors.inkPrimary, fontSize: 12),
                         columnSpacing: colSpacing, horizontalMargin: 20,
                         columns: [
                           const DataColumn(label: Text('Reference #')),
@@ -306,7 +307,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
                               ? '${mName.isNotEmpty ? mName : 'Public Market'}\n${mStall.isNotEmpty ? 'Stall: $mStall' : ''}'.trim()
                               : '—';
                           return DataRow(cells: [
-                            DataCell(Text(_refNo(req), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2D6A4F)))),
+                            DataCell(Text(_refNo(req), style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.accentEmeraldSoft))),
                             DataCell(Text(req['customer_name'] ?? '—')),
                             if (!isBarangay) DataCell(Text(marketDisplay)),
                             DataCell(Text('${(req['animal_count'] ?? 0)} head(s)\n${(req['livestock_type'] ?? '')}')),
@@ -314,7 +315,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
                             DataCell(SizedBox(width: 250, child: _buildDocBadges(req, isBarangay))),
                             DataCell(SizedBox(width: 100, child: Text(_formatDate(req['preferred_date'])))),
                             DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
-                              _actionBtn(label: 'Verify', color: const Color(0xFF276749), bgColor: const Color(0xFFF0FFF4), borderColor: const Color(0xFF9AE6B4), onTap: () => _openVerifyDialog(req)),
+                              _actionBtn(label: 'Verify', color: const Color(0xFF276749), bgColor: const Color(0xFFF0FFF4), borderColor: AppColors.badgeBorder(const Color(0xFF10B981)), onTap: () => _openVerifyDialog(req)),
                               const SizedBox(width: 6),
                               _actionBtn(label: 'Reject', color: const Color(0xFFE53E3E), bgColor: const Color(0xFFFFF5F5), borderColor: const Color(0xFFFEB2B2), onTap: () => _rejectRequest(req)),
                             ])),
@@ -357,7 +358,7 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
         style: TextStyle(
           fontSize: 11,
           fontWeight: entry.value ? FontWeight.w600 : FontWeight.normal,
-          color: entry.value ? const Color(0xFF276749) : const Color(0xFF4A5568),
+          color: entry.value ? const Color(0xFF276749) : AppColors.inkSecondary,
         ),
       ),
     ])).toList());
@@ -689,7 +690,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
         padding: const EdgeInsets.all(24),
         child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Verify Documents — ${isBarangay ? 'In Barangay' : 'In Market'}',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
           const SizedBox(height: 4),
           Text('Review and verify all required documents for ${req['customer_name'] ?? 'Customer'}',
             style: const TextStyle(fontSize: 13, color: Color(0xFF718096))),
@@ -697,7 +698,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
 
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: const Color(0xFFF7FAFC), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.grey.shade200)),
+            decoration: BoxDecoration(color: AppColors.tableHeaderBg, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.surfaceBorder)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -737,7 +738,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
           ),
           const SizedBox(height: 20),
 
-          const Text('Document Verification Checklist', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF2D3748))),
+          Text('Document Verification Checklist', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.inkPrimary)),
           const SizedBox(height: 12),
 
           if (_verifiedMap.isEmpty)
@@ -750,7 +751,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
             ..._verifiedMap.entries.map((e) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _docCard(e.key, e.value))),
 
           const SizedBox(height: 16),
-          const Text('Verification Notes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748))),
+          Text('Verification Notes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
           const SizedBox(height: 8),
           TextField(
             controller: _notesCtrl, maxLines: 3, style: const TextStyle(fontSize: 13),
@@ -758,9 +759,9 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
             inputFormatters: const [SentencesCapitalizationFormatter()],
             decoration: InputDecoration(
               hintText: 'Add any notes about the documents...', hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-              filled: true, fillColor: const Color(0xFFF7FAFC), contentPadding: const EdgeInsets.all(12),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+              filled: true, fillColor: AppColors.tableHeaderBg, contentPadding: const EdgeInsets.all(12),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
               focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2D6A4F), width: 1.5)),
             ),
           ),
@@ -769,7 +770,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             OutlinedButton(
               onPressed: _isSaving ? null : () => Navigator.pop(context),
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), side: BorderSide(color: Colors.grey.shade300), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), foregroundColor: const Color(0xFF4A5568)),
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14), side: BorderSide(color: AppColors.surfaceBorderInput), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), foregroundColor: const Color(0xFF4A5568)),
               child: const Text('Cancel'),
             ),
             const SizedBox(width: 12),
@@ -788,7 +789,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF718096))),
       const SizedBox(height: 2),
-      Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1A202C))),
+      Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
     ]);
   }
 
@@ -803,8 +804,8 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: isVerified ? const Color(0xFF9AE6B4) : Colors.grey.shade200),
-        color: isVerified ? const Color(0xFFF0FFF4) : Colors.white,
+        border: Border.all(color: isVerified ? AppColors.badgeBorder(const Color(0xFF10B981)) : AppColors.surfaceBorder),
+        color: isVerified ? AppColors.badgeBg(const Color(0xFFF0FFF4), const Color(0xFF10B981)) : Colors.white,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
@@ -818,7 +819,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
                         ? Icons.folder_special_outlined
                         : (hasDoc ? Icons.insert_drive_file_outlined : Icons.description_outlined)),
                 size: 16,
-                color: isVerified ? const Color(0xFF38A169) : const Color(0xFF4A5568),
+                color: isVerified ? const Color(0xFF38A169) : AppColors.inkSecondary,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -827,7 +828,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: isVerified ? const Color(0xFF276749) : const Color(0xFF2D3748),
+                    color: isVerified ? const Color(0xFF276749) : AppColors.inkPrimary,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -868,7 +869,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
             ],
           ),
         ),
-        Divider(height: 1, color: Colors.grey.shade100),
+        Divider(height: 1, color: AppColors.surfaceAlt),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: LayoutBuilder(
@@ -890,7 +891,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
                           label: const Text('View Document', style: TextStyle(fontSize: 11.5)),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: const Color(0xFF4A5568),
-                            side: BorderSide(color: Colors.grey.shade300),
+                            side: BorderSide(color: AppColors.surfaceBorderInput),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                           ),
@@ -912,7 +913,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
                                 label: const Text('View Document', style: TextStyle(fontSize: 11.5)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: const Color(0xFF4A5568),
-                                  side: BorderSide(color: Colors.grey.shade300),
+                                  side: BorderSide(color: AppColors.surfaceBorderInput),
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                                 ),
@@ -922,8 +923,8 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
                               icon: const Icon(Icons.camera_alt_outlined, size: 14),
                               label: const Text('Take Photo', style: TextStyle(fontSize: 11.5)),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF2D6A4F),
-                                side: const BorderSide(color: Color(0xFF9AE6B4)),
+                                foregroundColor: AppColors.accentEmeraldSoft,
+                                side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                                 backgroundColor: const Color(0xFFF0FFF4),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -977,7 +978,7 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF276749),
                         backgroundColor: isVerified ? const Color(0xFFC6F6D5) : Colors.white,
-                        side: const BorderSide(color: Color(0xFF9AE6B4)),
+                        side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                       ),
@@ -1020,7 +1021,7 @@ class _DocRejectDialogState extends State<_DocRejectDialog> {
       title: Row(children: [
         Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: const Color(0xFFFFF5F5), borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.block, color: Color(0xFFE53E3E), size: 22)),
         const SizedBox(width: 12),
-        const Expanded(child: Text('Reject & Cancel Request', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF2D3748)))),
+        Expanded(child: Text('Reject & Cancel Request', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.inkPrimary))),
       ]),
       content: SizedBox(width: 440, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
@@ -1040,9 +1041,9 @@ class _DocRejectDialogState extends State<_DocRejectDialog> {
           textCapitalization: TextCapitalization.sentences,
           inputFormatters: const [SentencesCapitalizationFormatter()],
           decoration: InputDecoration(
-            filled: true, fillColor: const Color(0xFFF7FAFC),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+            filled: true, fillColor: AppColors.tableHeaderBg,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
             focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE53E3E), width: 1.5)),
           ),
         ),

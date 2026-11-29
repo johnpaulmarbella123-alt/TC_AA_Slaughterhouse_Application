@@ -532,6 +532,12 @@ class _AuthorityHotlinesCard extends StatelessWidget {
             agency: "National Meat Inspection Service (NMIS)",
             scope: "Commercial hot meat, uninspected transit (ADR Form No. 1 / RTOC)",
             actionText: "Tel: (02) 8924-7980 • Email: nmis@nmis.gov.ph",
+            onActionTap: () => _showNmisContactOptions(context),
+            actionIcon: Icons.contact_phone_outlined,
+            actionColor: const Color(0xFFB45309),
+            actionBgColor: const Color(0xFFFFFBEB),
+            actionBorderColor: const Color(0xFFFCD34D),
+            tapHint: 'Tap to Contact',
           ),
           const Divider(height: 16),
           // 3. Tabaco CVO / Slaughterhouse
@@ -580,6 +586,231 @@ class _AuthorityHotlinesCard extends StatelessWidget {
     }
   }
 
+  Future<void> _showNmisContactOptions(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Row(
+                  children: [
+                    Icon(Icons.verified_outlined, color: Color(0xFFD97706), size: 22),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Contact NMIS',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          Text(
+                            'National Meat Inspection Service',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                // Option 1: Call NMIS Hotline
+                Material(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _launchNmisCall(context);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: const Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: Color(0xFF16A34A),
+                            child: Icon(Icons.call_outlined, color: Colors.white, size: 18),
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Call NMIS Hotline',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                Text(
+                                  '(02) 8924-7980',
+                                  style: TextStyle(fontSize: 12, color: Color(0xFF15803D)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: Color(0xFF15803D)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Option 2: Email NMIS
+                Material(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _launchNmisEmail(context);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: const Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: Color(0xFFD97706),
+                            child: Icon(Icons.email_outlined, color: Colors.white, size: 18),
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Email NMIS',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                Text(
+                                  'nmis@nmis.gov.ph (Pre-filled report)',
+                                  style: TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: Color(0xFFB45309)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _launchNmisCall(BuildContext context) async {
+    final uri = Uri(scheme: 'tel', path: '0289247980');
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open phone dialer. Please dial (02) 8924-7980.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open phone dialer. Please dial (02) 8924-7980.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _launchNmisEmail(BuildContext context) async {
+    const subject = 'Illegal Slaughter / Uninspected Meat Report - City of Tabaco';
+    const body =
+        'To: National Meat Inspection Service (NMIS)\n\n'
+        'Location / Barangay: \n'
+        'Date & Time Observed: \n'
+        'Details of Incident (Commercial Hot Meat / Uninspected Transit): \n';
+    final query =
+        'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}';
+    final uri = Uri(
+      scheme: 'mailto',
+      path: 'nmis@nmis.gov.ph',
+      query: query,
+    );
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open email app. Please email nmis@nmis.gov.ph.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open email app. Please email nmis@nmis.gov.ph.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  }
+
   Widget _hotlineRow({
     required IconData icon,
     required Color iconColor,
@@ -587,6 +818,11 @@ class _AuthorityHotlinesCard extends StatelessWidget {
     required String scope,
     required String actionText,
     VoidCallback? onActionTap,
+    IconData actionIcon = Icons.sms_outlined,
+    Color actionColor = const Color(0xFF1D4ED8),
+    Color actionBgColor = const Color(0xFFEFF6FF),
+    Color actionBorderColor = const Color(0xFF93C5FD),
+    String tapHint = 'Tap to Send',
   }) {
     final isClickable = onActionTap != null;
     return Row(
@@ -606,7 +842,7 @@ class _AuthorityHotlinesCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Material(
-                  color: isClickable ? const Color(0xFFEFF6FF) : const Color(0xFFF1F5F9),
+                  color: isClickable ? actionBgColor : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(6),
                   child: InkWell(
                     onTap: onActionTap,
@@ -616,22 +852,22 @@ class _AuthorityHotlinesCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color: isClickable ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0),
+                          color: isClickable ? actionBorderColor : const Color(0xFFE2E8F0),
                         ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (isClickable) ...[
-                            const Icon(Icons.sms_outlined, size: 13, color: Color(0xFF1D4ED8)),
+                            Icon(actionIcon, size: 13, color: actionColor),
                             const SizedBox(width: 5),
                           ],
                           Text(
-                            isClickable ? '$actionText  •  Tap to Send' : actionText,
+                            isClickable ? '$actionText  •  $tapHint' : actionText,
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
-                              color: isClickable ? const Color(0xFF1D4ED8) : const Color(0xFF000000),
+                              color: isClickable ? actionColor : const Color(0xFF000000),
                             ),
                           ),
                         ],
