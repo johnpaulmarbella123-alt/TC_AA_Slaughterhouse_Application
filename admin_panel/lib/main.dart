@@ -53,7 +53,7 @@ class MyApp extends StatelessWidget {
       listenable: AppSettingsService.instance,
       builder: (context, _) {
         return MaterialApp(
-          title: AppSettingsService.instance.headerTitle,
+          title: 'TC "AA" Slaughterhouse',
           theme: AppTheme.lightTheme.copyWith(
             dialogTheme: const DialogThemeData(
               insetPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 20),
