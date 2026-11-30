@@ -9,6 +9,7 @@ import 'notification_options_dialog.dart';
 import 'receipt_detail_screen.dart';
 import 'view_status_update_screen.dart';
 import '../utils/text_capitalization_formatters.dart';
+import '../widgets/resubmit_documents_sheet.dart';
 
 class NotifyPage extends StatefulWidget {
   /// Callback to switch bottom-nav tab (e.g. index 1 = Requests).
@@ -371,7 +372,36 @@ class _NotifyPageState extends State<NotifyPage> {
         break;
 
       case 'doc_rejected':
-        widget.onNavigateToTab?.call(1); // Requests tab to re-submit
+        try {
+          final targetId = data['request_id'] ?? _activeRequest?['id'];
+          Map<String, dynamic>? targetReq;
+          if (targetId != null) {
+            final row = await supabase
+                .from('requests')
+                .select()
+                .eq('id', targetId)
+                .maybeSingle();
+            if (row != null) targetReq = Map<String, dynamic>.from(row);
+          }
+          if (!mounted) return;
+          if (targetReq != null &&
+              (targetReq['status'] ?? '').toString().toLowerCase() == 'doc_rejected') {
+            final ok = await showResubmitDocumentsSheet(context, request: targetReq);
+            if (ok && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Documents resubmitted! Returned to Document Verification.'),
+                  backgroundColor: Color(0xFF1E855A),
+                ),
+              );
+              _loadNotifications();
+            }
+          } else {
+            _showDetailDialog(notif);
+          }
+        } catch (_) {
+          if (mounted) _showDetailDialog(notif);
+        }
         break;
 
       case 'receipt_issued':

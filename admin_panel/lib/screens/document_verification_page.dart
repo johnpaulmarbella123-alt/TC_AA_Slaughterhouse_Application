@@ -70,13 +70,19 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
         await AppSettingsService.instance.ensureAdminAuthSession();
       }
       final all = await supabase.from('requests').select().order('created_at', ascending: false);
-      final approved = all.where((r) => r['status'] == 'approved').toList();
+      final pendingOrResubmit = all
+          .where((r) => r['status'] == 'approved' || r['status'] == 'doc_rejected')
+          .toList();
       final verified = all.where((r) => r['status'] == 'doc_verified').toList();
       final cancelled = all.where((r) => r['status'] == 'cancelled').toList();
       if (mounted) {
         setState(() {
-          _barangayRequests = List<Map<String, dynamic>>.from(approved.where((r) => r['request_type'] == 'barangay'));
-          _marketRequests = List<Map<String, dynamic>>.from(approved.where((r) => r['request_type'] == 'market'));
+          _barangayRequests = List<Map<String, dynamic>>.from(
+            pendingOrResubmit.where((r) => r['request_type'] == 'barangay'),
+          );
+          _marketRequests = List<Map<String, dynamic>>.from(
+            pendingOrResubmit.where((r) => r['request_type'] == 'market'),
+          );
           _verifiedRequests = List<Map<String, dynamic>>.from(
             verified.where(
               (r) => !DailyQueueFilter.isBeforeToday([r['updated_at'], r['created_at']]),
@@ -98,31 +104,96 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
     }
   }
   Future<void> _rejectRequest(Map<String, dynamic> req) async {
-    final reason = await showDialog<String>(context: context, builder: (_) => const _DocRejectDialog());
-    if (reason == null) return;
+    final result = await showDialog<_DocRejectSelection>(
+      context: context,
+      builder: (_) => _DocRejectDialog(request: req),
+    );
+    if (result == null) return;
     try {
-      await supabase.from('requests').update({'status': 'cancelled'}).eq('id', req['id']);
+      final updateMap = <String, dynamic>{
+        'status': 'doc_rejected',
+        'doc_rejection_reason': result.reason,
+        'rejected_documents': result.rejectedKeys,
+        'doc_rejected_at': DateTime.now().toUtc().toIso8601String(),
+      };
+      // Clear only the rejected document submission(s) so customer must re-upload them
+      for (final key in result.rejectedKeys) {
+        updateMap[key] = null;
+      }
+
+      await supabase.from('requests').update(updateMap).eq('id', req['id']);
+
       final userId = req['user_id'];
       final refNo = _refNo(req);
-      final msg = reason.isNotEmpty
-          ? 'Your request ($refNo) was cancelled: $reason. Please resubmit with correct documents.'
-          : 'Your request ($refNo) was cancelled due to document issues. Please resubmit with correct documents.';
+      final docLabels = result.rejectedKeys.map(_docKeyToLabel).join(', ');
+      final msg = result.reason.isNotEmpty
+          ? 'Your document(s) ($docLabels) for $refNo could not be verified: ${result.reason}. Please resubmit the corrected document(s) without re-booking.'
+          : 'Your document(s) ($docLabels) for $refNo could not be verified. Please resubmit the corrected document(s).';
+
       await NotificationService.sendNotificationSafely(
         supabase,
         userId: userId,
         title: 'Document Verification Failed',
         message: msg,
         type: 'doc_rejected',
+        referenceNo: refNo,
+        data: {
+          'request_id': req['id'],
+          'rejected_documents': result.rejectedKeys,
+          'reason': result.reason,
+        },
       );
+
+      AuditLogService.instance.log(
+        action: 'documents_rejected',
+        module: 'Document Verification',
+        targetId: req['id']?.toString(),
+        targetRef: refNo,
+        details: {
+          'customer': req['customer_name'] ?? '',
+          'rejected_documents': result.rejectedKeys,
+          'reason': result.reason,
+        },
+      );
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: const Row(children: [Icon(Icons.info_outline, color: Colors.white, size: 20), SizedBox(width: 8), Text('Request cancelled — customer notified to resubmit')]),
-          backgroundColor: const Color(0xFFE53E3E), behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.white, size: 20),
+                SizedBox(width: 8),
+                Text('Document(s) rejected — awaiting customer resubmission'),
+              ],
+            ),
+            backgroundColor: const Color(0xFFD97706),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        );
         _loadRequests();
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}'), backgroundColor: Colors.redAccent));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
+  String _docKeyToLabel(String key) {
+    switch (key) {
+      case 'barangay_certificate':
+        return 'Barangay Certificate';
+      case 'business_permit':
+        return 'Business Permit';
+      case 'proof_of_ownership':
+        return 'Proof of Ownership';
+      case 'vet_certificate':
+        return 'Vet Health Certificate';
+      default:
+        return key;
     }
   }
 
@@ -306,6 +377,8 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
                           final marketDisplay = (mName.isNotEmpty || mStall.isNotEmpty)
                               ? '${mName.isNotEmpty ? mName : 'Public Market'}\n${mStall.isNotEmpty ? 'Stall: $mStall' : ''}'.trim()
                               : '—';
+                          final isAwaitingResubmit =
+                              (req['status'] ?? '').toString().toLowerCase() == 'doc_rejected';
                           return DataRow(cells: [
                             DataCell(Text(_refNo(req), style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.accentEmeraldSoft))),
                             DataCell(Text(req['customer_name'] ?? '—')),
@@ -315,9 +388,42 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
                             DataCell(SizedBox(width: 250, child: _buildDocBadges(req, isBarangay))),
                             DataCell(SizedBox(width: 100, child: Text(_formatDate(req['preferred_date'])))),
                             DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
-                              _actionBtn(label: 'Verify', color: const Color(0xFF276749), bgColor: const Color(0xFFF0FFF4), borderColor: AppColors.badgeBorder(const Color(0xFF10B981)), onTap: () => _openVerifyDialog(req)),
+                              if (isAwaitingResubmit)
+                                Tooltip(
+                                  message: 'Waiting for customer to resubmit rejected document(s)',
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
+                                    ),
+                                    child: Text(
+                                      'Awaiting Resubmission',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                _actionBtn(
+                                  label: 'Verify',
+                                  color: const Color(0xFF276749),
+                                  bgColor: const Color(0xFFF0FFF4),
+                                  borderColor: AppColors.badgeBorder(const Color(0xFF10B981)),
+                                  onTap: () => _openVerifyDialog(req),
+                                ),
                               const SizedBox(width: 6),
-                              _actionBtn(label: 'Reject', color: const Color(0xFFE53E3E), bgColor: const Color(0xFFFFF5F5), borderColor: const Color(0xFFFEB2B2), onTap: () => _rejectRequest(req)),
+                              _actionBtn(
+                                label: isAwaitingResubmit ? 'Update Reject' : 'Reject',
+                                color: const Color(0xFFE53E3E),
+                                bgColor: const Color(0xFFFFF5F5),
+                                borderColor: const Color(0xFFFEB2B2),
+                                onTap: () => _rejectRequest(req),
+                              ),
                             ])),
                           ]);
                         }).toList(),
@@ -332,33 +438,47 @@ class _DocumentVerificationPageState extends State<DocumentVerificationPage> {
   }
 
   Widget _buildDocBadges(Map<String, dynamic> req, bool isBarangay) {
-    final docs = <MapEntry<String, bool>>[];
-    void addIfPresent(String? val, String label) {
+    final rawRej = req['rejected_documents'];
+    final rejectedSet = rawRej is List
+        ? rawRej.map((e) => e.toString()).toSet()
+        : <String>{};
+
+    final docs = <({String label, bool isHardCopy, bool isRejected})>[];
+    void addDoc(String key, String? val, String label) {
+      final isRej = rejectedSet.contains(key);
       if (val != null && val.toString().trim().isNotEmpty) {
         final isHardCopy = val.toString().startsWith('hard_copy://');
-        docs.add(MapEntry(isHardCopy ? '$label (Hard Copy)' : label, isHardCopy));
+        docs.add((label: isHardCopy ? '$label (Hard Copy)' : label, isHardCopy: isHardCopy, isRejected: false));
+      } else if (isRej) {
+        docs.add((label: '$label (Rejected — Resubmit)', isHardCopy: false, isRejected: true));
       }
     }
 
-    if (isBarangay) addIfPresent(req['barangay_certificate']?.toString(), 'Barangay Certificate');
-    if (!isBarangay) addIfPresent(req['business_permit']?.toString(), 'Business Permit');
-    addIfPresent(req['proof_of_ownership']?.toString(), 'Proof of Ownership');
-    addIfPresent(req['vet_certificate']?.toString(), 'Vet Health Certificate');
+    if (isBarangay) addDoc('barangay_certificate', req['barangay_certificate']?.toString(), 'Barangay Certificate');
+    if (!isBarangay) addDoc('business_permit', req['business_permit']?.toString(), 'Business Permit');
+    addDoc('proof_of_ownership', req['proof_of_ownership']?.toString(), 'Proof of Ownership');
+    addDoc('vet_certificate', req['vet_certificate']?.toString(), 'Vet Health Certificate');
 
     if (docs.isEmpty) return Text('—', style: TextStyle(color: Colors.grey.shade400));
     return Wrap(direction: Axis.vertical, spacing: 3, children: docs.map((entry) => Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(
-        entry.value ? Icons.folder_special_outlined : Icons.insert_drive_file_outlined,
+        entry.isRejected
+            ? Icons.error_outline
+            : (entry.isHardCopy ? Icons.folder_special_outlined : Icons.insert_drive_file_outlined),
         size: 12,
-        color: entry.value ? const Color(0xFF276749) : Colors.grey.shade500,
+        color: entry.isRejected
+            ? const Color(0xFFD97706)
+            : (entry.isHardCopy ? const Color(0xFF276749) : Colors.grey.shade500),
       ),
       const SizedBox(width: 4),
       Text(
-        entry.key,
+        entry.label,
         style: TextStyle(
           fontSize: 11,
-          fontWeight: entry.value ? FontWeight.w600 : FontWeight.normal,
-          color: entry.value ? const Color(0xFF276749) : AppColors.inkSecondary,
+          fontWeight: (entry.isHardCopy || entry.isRejected) ? FontWeight.w600 : FontWeight.normal,
+          color: entry.isRejected
+              ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))
+              : (entry.isHardCopy ? const Color(0xFF276749) : AppColors.inkSecondary),
         ),
       ),
     ])).toList());
@@ -1000,16 +1120,48 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
 // ═══════════════════════════════════════════════════════════
 //  REJECT DIALOG
 // ═══════════════════════════════════════════════════════════
+class _DocRejectSelection {
+  final List<String> rejectedKeys;
+  final String reason;
+  const _DocRejectSelection({required this.rejectedKeys, required this.reason});
+}
+
 class _DocRejectDialog extends StatefulWidget {
-  const _DocRejectDialog();
+  final Map<String, dynamic> request;
+  const _DocRejectDialog({required this.request});
   @override
   State<_DocRejectDialog> createState() => _DocRejectDialogState();
 }
 
 class _DocRejectDialogState extends State<_DocRejectDialog> {
   final _ctrl = TextEditingController(
-    text: 'Your documents could not be verified. Please resubmit with the correct and valid documents.',
+    text: 'The uploaded document is unclear or invalid. Please submit a clear, valid replacement.',
   );
+  late final List<({String key, String label})> _availableDocs;
+  final Set<String> _selectedKeys = {};
+
+  @override
+  void initState() {
+    super.initState();
+    final isBarangay = (widget.request['request_type'] ?? '').toString().toLowerCase() == 'barangay';
+    final existingRej = widget.request['rejected_documents'];
+    final prevKeys = existingRej is List ? existingRej.map((e) => e.toString()).toSet() : <String>{};
+
+    _availableDocs = [
+      if (isBarangay) (key: 'barangay_certificate', label: 'Barangay Certificate')
+      else (key: 'business_permit', label: 'Business Permit'),
+      (key: 'proof_of_ownership', label: 'Proof of Ownership'),
+      if ((widget.request['vet_certificate'] ?? '').toString().trim().isNotEmpty ||
+          prevKeys.contains('vet_certificate'))
+        (key: 'vet_certificate', label: 'Vet Health Certificate'),
+    ];
+
+    if (prevKeys.isNotEmpty) {
+      _selectedKeys.addAll(prevKeys);
+    } else if (_availableDocs.isNotEmpty) {
+      _selectedKeys.add(_availableDocs.first.key);
+    }
+  }
 
   @override
   void dispose() { _ctrl.dispose(); super.dispose(); }
@@ -1019,41 +1171,116 @@ class _DocRejectDialogState extends State<_DocRejectDialog> {
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       title: Row(children: [
-        Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: const Color(0xFFFFF5F5), borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.block, color: Color(0xFFE53E3E), size: 22)),
-        const SizedBox(width: 12),
-        Expanded(child: Text('Reject & Cancel Request', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.inkPrimary))),
-      ]),
-      content: SizedBox(width: 440, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFFFFF5F5), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFFEB2B2))),
-          child: const Row(children: [
-            Icon(Icons.warning_amber_rounded, color: Color(0xFFE53E3E), size: 16),
-            SizedBox(width: 8),
-            Expanded(child: Text('This will cancel the request and notify the customer via mobile app to resubmit with correct documents.', style: TextStyle(fontSize: 12, color: Color(0xFF9B2335)))),
-          ]),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.badgeBg(const Color(0xFFFFF5F5), const Color(0xFFEF4444)),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(Icons.assignment_return_outlined, color: Color(0xFFE53E3E), size: 22),
         ),
-        const SizedBox(height: 14),
-        const Text('Reason for rejection (sent to customer):', style: TextStyle(fontSize: 13, color: Color(0xFF718096))),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _ctrl, maxLines: 3, style: const TextStyle(fontSize: 13),
-          textCapitalization: TextCapitalization.sentences,
-          inputFormatters: const [SentencesCapitalizationFormatter()],
-          decoration: InputDecoration(
-            filled: true, fillColor: AppColors.tableHeaderBg,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE53E3E), width: 1.5)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            'Reject Document(s) for Resubmission',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
           ),
         ),
-      ])),
+      ]),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, color: Color(0xFFD97706), size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'The request will stay under Document Verification as "Awaiting Resubmission" so the customer can replace the rejected document(s) without re-booking.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Select document(s) to reject:',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+            ),
+            const SizedBox(height: 6),
+            ..._availableDocs.map((doc) {
+              final checked = _selectedKeys.contains(doc.key);
+              return CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                activeColor: const Color(0xFFE53E3E),
+                title: Text(doc.label, style: TextStyle(fontSize: 13, color: AppColors.inkPrimary)),
+                value: checked,
+                onChanged: (val) {
+                  setState(() {
+                    if (val == true) {
+                      _selectedKeys.add(doc.key);
+                    } else if (_selectedKeys.length > 1) {
+                      _selectedKeys.remove(doc.key);
+                    }
+                  });
+                },
+              );
+            }),
+            const SizedBox(height: 10),
+            Text('Reason for rejection (sent to customer):', style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _ctrl,
+              maxLines: 3,
+              style: const TextStyle(fontSize: 13),
+              textCapitalization: TextCapitalization.sentences,
+              inputFormatters: const [SentencesCapitalizationFormatter()],
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: AppColors.tableHeaderBg,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE53E3E), width: 1.5)),
+              ),
+            ),
+          ],
+        ),
+      ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel', style: TextStyle(color: Color(0xFF718096)))),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel', style: TextStyle(color: AppColors.inkMuted))),
         ElevatedButton(
-          onPressed: () => Navigator.pop(context, _ctrl.text),
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53E3E), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), elevation: 0),
-          child: const Text('Reject & Notify Customer'),
+          onPressed: _selectedKeys.isEmpty
+              ? null
+              : () => Navigator.pop(
+                    context,
+                    _DocRejectSelection(
+                      rejectedKeys: _selectedKeys.toList(),
+                      reason: _ctrl.text.trim(),
+                    ),
+                  ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFE53E3E),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            elevation: 0,
+          ),
+          child: const Text('Reject & Request Resubmission'),
         ),
       ],
     );
