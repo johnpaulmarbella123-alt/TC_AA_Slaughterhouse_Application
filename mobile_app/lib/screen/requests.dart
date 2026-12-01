@@ -3159,12 +3159,11 @@ class _MobileAnimalLotEntry {
   final TextEditingController colorCtrl;
   final TextEditingController originCtrl;
   final TextEditingController liveWeightCtrl;
-  String sex;
+  String sex = '';
 
   _MobileAnimalLotEntry({
     String color = '',
     String origin = 'Tabaco City',
-    this.sex = '',
     String liveWeight = '',
   })  : colorCtrl = TextEditingController(text: color),
         originCtrl = TextEditingController(text: origin),

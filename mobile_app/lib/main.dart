@@ -142,7 +142,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               builder: (context, isChecking, _) {
                 return Stack(
                   children: [
-                    if (child != null) child,
+                    ?child,
                     if (!isConnected)
                       Positioned.fill(
                         child: NoInternetOverlay(
