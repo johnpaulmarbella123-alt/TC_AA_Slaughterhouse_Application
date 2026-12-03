@@ -794,7 +794,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         totalRevenue: totalRev,
         reportSection: 'all',
       );
-      await Printing.layoutPdf(onLayout: (_) async => pdfBytes);
+      await Printing.layoutPdf(
+        name: 'Slaughterhouse_Daily_Report_${DateFormat('yyyy-MM-dd').format(date)}.pdf',
+        onLayout: (_) async => pdfBytes,
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1122,7 +1125,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           date: _nmicReportDate,
           requests: _allRequests,
         );
-        await Printing.layoutPdf(onLayout: (_) => pdfBytes);
+        final dateSlug = DateFormat('yyyy-MM-dd').format(_nmicReportDate);
+        await Printing.sharePdf(
+          bytes: pdfBytes,
+          filename: 'Daily_Slaughterhouse_Production_Report_$dateSlug.pdf',
+        );
         return;
       }
       if (_activeTab == 'Monthly Dealer Log') {
@@ -1130,11 +1137,17 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           month: _monthlyLogMonth,
           requests: _allRequests,
         );
-        await Printing.layoutPdf(onLayout: (_) => pdfBytes);
+        final monthSlug = DateFormat('MMMM_yyyy').format(_monthlyLogMonth);
+        await Printing.sharePdf(
+          bytes: pdfBytes,
+          filename: 'Meat_Dealer_Licensing_Monthly_Log_$monthSlug.pdf',
+        );
         return;
       }
       if (_activeTab == 'NMIS Reports & Transmittal') {
-        final Uint8List pdfBytes = _selectedNmicFormType == 'Weekly Summary'
+        final monthSlug = DateFormat('MMMM_yyyy').format(_monthlyLogMonth);
+        final bool isWeekly = _selectedNmicFormType == 'Weekly Summary';
+        final Uint8List pdfBytes = isWeekly
             ? await NmicReportPdfGenerator.generateNmisWeeklySummary(
                 month: _monthlyLogMonth,
                 requests: _allRequests,
@@ -1144,7 +1157,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                 species: _selectedNmicSpecies,
                 requests: _allRequests,
               );
-        await Printing.layoutPdf(onLayout: (_) => pdfBytes);
+        final filename = isWeekly
+            ? 'NMIS_Slaughtered_Animals_Data_Report_Weekly_Summary_$monthSlug.pdf'
+            : 'NMIS_Service_Transaction_Report_${_selectedNmicSpecies.toUpperCase()}_$monthSlug.pdf';
+        await Printing.sharePdf(bytes: pdfBytes, filename: filename);
         return;
       }
       if (_activeTab == 'Customer Records') {
@@ -1155,13 +1171,21 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           activeDealer = dealersService.findDealerByName(_selectedCustomerFilter!) ??
               dealersService.findDealerByMarking(_selectedCustomerFilter!);
         }
+        final customerLabel = activeDealer?.name ?? _selectedCustomerFilter ?? 'All_Customers';
+        final safeCustomer = customerLabel
+            .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+            .replaceAll(RegExp(r'^_+|_+$'), '');
+        final dateSlug = DateFormat('yyyy-MM-dd').format(_activeDate());
         final pdfBytes = await NmicReportPdfGenerator.generateCustomerSlaughterHistoryReport(
           customerName: activeDealer?.name ?? _selectedCustomerFilter ?? 'All Customers / Dealers',
           marking: activeDealer?.markings ?? 'ALL',
           periodLabel: _getActivePeriodLabel(),
           requests: filtered,
         );
-        await Printing.layoutPdf(onLayout: (_) => pdfBytes);
+        await Printing.sharePdf(
+          bytes: pdfBytes,
+          filename: 'Customer_Slaughter_History_${safeCustomer.isEmpty ? 'All_Customers' : safeCustomer}_$dateSlug.pdf',
+        );
         return;
       }
       if (_activeTab == 'Meat Dealers Directory') {
@@ -1169,7 +1193,11 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           dealers: _getFilteredDealers(),
           dealerHeadsCount: _calcDealerLifetimeHeads(),
         );
-        await Printing.layoutPdf(onLayout: (_) => pdfBytes);
+        final dateSlug = DateFormat('yyyy-MM-dd').format(DateTime.now());
+        await Printing.sharePdf(
+          bytes: pdfBytes,
+          filename: 'Meat_Dealers_Directory_$dateSlug.pdf',
+        );
       }
     } catch (e) {
       if (mounted) {

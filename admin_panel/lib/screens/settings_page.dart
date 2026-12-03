@@ -1845,7 +1845,7 @@ class _SettingsPageState extends State<SettingsPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Daily Processing Capacity Limits (Heads per Day)',
+                    'Daily Handling Capacity Limit (Total Heads per Day)',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.bold,
@@ -1853,67 +1853,14 @@ class _SettingsPageState extends State<SettingsPage>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _maxHeadsCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Total Maximum Heads / Day',
-                            prefixIcon: Icon(Icons.inventory_outlined),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _maxHogCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Max Hogs / Day',
-                            prefixText: '🐷 ',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _maxCattleCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Max Cattle / Day',
-                            prefixText: '🐄 ',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _maxCarabaoCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Max Carabao / Day',
-                            prefixText: '🐃 ',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _maxGoatCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Max Goats / Day',
-                            prefixText: '🐐 ',
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextField(
+                    controller: _maxHeadsCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Total Maximum Heads / Day',
+                      helperText: 'Unified daily handling capacity across all livestock species (default: 300 heads).',
+                      prefixIcon: Icon(Icons.inventory_outlined),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   TextField(

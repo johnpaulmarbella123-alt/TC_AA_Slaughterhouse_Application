@@ -82,6 +82,14 @@ class _DashboardPageState extends State<DashboardPage> {
   int _inspectionConfinedNow = 0;
   int _inspectionCondemnedToday = 0;
 
+  // Live Resource Capacity & Workforce Utilization stats (SOP Q4)
+  int _todayCapTotal = 0;
+  int _todayCapHog = 0;
+  int _todayCapCattle = 0;
+  int _todayCapCarabao = 0;
+  int _todayCapGoat = 0;
+  List<({String name, String role, int actions})> _todayWorkforceActivity = [];
+
   // Recent activity list
   List<Map<String, dynamic>> _recentActivities = [];
 
@@ -386,9 +394,81 @@ class _DashboardPageState extends State<DashboardPage> {
       _loadIllegalReportsData(),
       _loadRecentActivities(),
     ]);
+    await _loadWorkforceAndResourceStats();
 
     if (mounted) {
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadWorkforceAndResourceStats() async {
+    final now = DateTime.now();
+    final todayIso = DateFormat('yyyy-MM-dd').format(now);
+    int total = 0, hog = 0, cattle = 0, carabao = 0, goat = 0;
+
+    for (final r in _allRequests) {
+      final st = (r['status'] ?? '').toString().toLowerCase();
+      if (st == 'cancelled' || st == 'rejected') continue;
+
+      final pref = (r['preferred_date'] ?? '').toString().trim();
+      final created = (r['created_at'] ?? '').toString().trim();
+      final String targetDate = pref.length >= 10
+          ? pref.substring(0, 10)
+          : (DateTime.tryParse(created) != null
+              ? DateFormat('yyyy-MM-dd').format(DateTime.parse(created).toLocal())
+              : '');
+      if (targetDate != todayIso) continue;
+
+      final count = int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1;
+      final species = (r['livestock_type'] ?? '').toString().toLowerCase();
+      total += count;
+      if (species.contains('cattle') || species.contains('cow') || species.contains('bovine')) {
+        cattle += count;
+      } else if (species.contains('cara') || species.contains('buffalo')) {
+        carabao += count;
+      } else if (species.contains('goat') || species.contains('sheep') || species.contains('caprine')) {
+        goat += count;
+      } else {
+        hog += count;
+      }
+    }
+
+    final staffCounts = <String, ({String name, String role, int actions})>{};
+    try {
+      final todayStartUtc = DateTime(now.year, now.month, now.day).toUtc().toIso8601String();
+      final logs = await supabase
+          .from('audit_logs')
+          .select('actor_name, actor_role')
+          .gte('created_at', todayStartUtc)
+          .limit(300);
+      for (final row in (logs as List)) {
+        final role = (row['actor_role'] ?? '').toString().trim();
+        if (role.toLowerCase() == 'customer' || role.isEmpty) continue;
+        final name = (row['actor_name'] ?? 'Staff').toString().trim();
+        final key = '${name.toUpperCase()}|${role.toUpperCase()}';
+        final prev = staffCounts[key];
+        staffCounts[key] = (
+          name: name.isEmpty ? 'Staff' : name,
+          role: role,
+          actions: (prev?.actions ?? 0) + 1,
+        );
+      }
+    } catch (e) {
+      debugPrint('Dashboard workforce activity notice: $e');
+    }
+
+    final sortedStaff = staffCounts.values.toList()
+      ..sort((a, b) => b.actions.compareTo(a.actions));
+
+    if (mounted) {
+      setState(() {
+        _todayCapTotal = total;
+        _todayCapHog = hog;
+        _todayCapCattle = cattle;
+        _todayCapCarabao = carabao;
+        _todayCapGoat = goat;
+        _todayWorkforceActivity = sortedStaff.take(5).toList();
+      });
     }
   }
 
@@ -1224,6 +1304,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 _buildOperationalStrip(),
                 const SizedBox(height: 20),
 
+                // ─── 5B. WORKFORCE MANAGEMENT & RESOURCE CAPACITY UTILIZATION (SOP Q4) ───
+                _buildWorkforceAndResourceSection(),
+                const SizedBox(height: 20),
+
                 // ─── 6. BOTTOM LIVE OPERATIONS: SLAUGHTER FLOOR QUEUE & SCHEDULE ───
                 _buildLiveFloorQueueCard(),
                 const SizedBox(height: 20),
@@ -2025,6 +2109,339 @@ class _DashboardPageState extends State<DashboardPage> {
   // ═══════════════════════════════════════════════════════════
   // WIDGET 5A: OPERATIONAL STRIP (COLLECTIONS TODAY & INSPECTION OUTCOMES)
   // ═══════════════════════════════════════════════════════════
+  // ═══════════════════════════════════════════════════════════
+  // WIDGET 5B: WORKFORCE MANAGEMENT & RESOURCE UTILIZATION (SOP Q4)
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildWorkforceAndResourceSection() {
+    final settings = AppSettingsService.instance;
+    final cap = settings.scheduleCapacity;
+    final staff = settings.staffAccounts.where((s) => s.isActive).toList();
+    final adminCount = staff
+        .where((s) => ['Admin', 'Super Admin'].contains(StaffAccount.normalizeRole(s.role)))
+        .length;
+    final clerkCount = staff
+        .where((s) => StaffAccount.normalizeRole(s.role) == 'Clerk')
+        .length;
+    final inspectorCount = staff
+        .where((s) => StaffAccount.normalizeRole(s.role) == 'Inspector')
+        .length;
+
+    final maxTotal = cap.maxHeadsPerDay > 0 ? cap.maxHeadsPerDay : 300;
+    final totalPct = (_todayCapTotal / maxTotal).clamp(0.0, 1.0);
+    final totalPctLabel = '${(totalPct * 100).round()}%';
+    final remainingTotal = (maxTotal - _todayCapTotal).clamp(0, maxTotal);
+
+    Color barColorFor(double ratio) {
+      if (ratio >= 0.90) return const Color(0xFFDC2626);
+      if (ratio >= 0.70) return const Color(0xFFD97706);
+      return const Color(0xFF10B981);
+    }
+
+    Widget speciesCountChip(String label, int count, Color accent, Color lightBg) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.badgeBg(lightBg, accent),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.badgeBorder(accent)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$count',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: accent),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget roleBadge(String label, int count, Color accent, Color lightBg) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.badgeBg(lightBg, accent),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.badgeBorder(accent)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$count',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: accent),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final resourceCard = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.speed_rounded, size: 19, color: AppColors.accentEmerald),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Resource Capacity Utilization (Today)',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.badgeBg(const Color(0xFFECFDF5), barColorFor(totalPct)),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.badgeBorder(barColorFor(totalPct))),
+                ),
+                child: Text(
+                  '$_todayCapTotal / $maxTotal • $totalPctLabel',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: barColorFor(totalPct),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            cap.isOperational
+                ? 'Facility Operational • Cutoff ${cap.cutoffTime} • Daily head-count allocation'
+                : 'Facility Paused • New mobile bookings are temporarily locked',
+            style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Total Daily Handling Capacity',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+              ),
+              Text(
+                '$remainingTotal slots remaining',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: barColorFor(totalPct)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: totalPct,
+              minHeight: 11,
+              backgroundColor: AppColors.surfaceBorder,
+              valueColor: AlwaysStoppedAnimation<Color>(barColorFor(totalPct)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Today\'s Species Breakdown (Shared Capacity)',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              speciesCountChip('Hogs', _todayCapHog, const Color(0xFF10B981), const Color(0xFFECFDF5)),
+              speciesCountChip('Cattle', _todayCapCattle, const Color(0xFF3B82F6), const Color(0xFFEFF6FF)),
+              speciesCountChip('Carabao', _todayCapCarabao, const Color(0xFF8B5CF6), const Color(0xFFF5F3FF)),
+              speciesCountChip('Goat / Sheep', _todayCapGoat, const Color(0xFFD97706), const Color(0xFFFFFBEB)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => widget.onNavigate?.call(7, 'schedule'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accentEmeraldSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Configure Capacity →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final workforceCard = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, size: 19, color: AppColors.accentEmerald),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Workforce Overview & Today\'s Activity',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                ),
+              ),
+              Text(
+                '${staff.length} Active Staff',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.accentEmeraldSoft),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Role-based staff distribution and live operational activity logged today',
+            style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              roleBadge('Admins', adminCount, const Color(0xFF10B981), const Color(0xFFECFDF5)),
+              roleBadge('Clerks', clerkCount, const Color(0xFF8B5CF6), const Color(0xFFF5F3FF)),
+              roleBadge('Inspectors', inspectorCount, const Color(0xFF3B82F6), const Color(0xFFEFF6FF)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: AppColors.surfaceBorder),
+          const SizedBox(height: 10),
+          if (_todayWorkforceActivity.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Text(
+                'No staff actions logged yet today.',
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontStyle: FontStyle.italic),
+              ),
+            )
+          else
+            ..._todayWorkforceActivity.map((item) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
+                        child: Text(
+                          item.name.isNotEmpty ? item.name[0].toUpperCase() : 'S',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accentEmerald),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              item.role,
+                              style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.surfaceBorder),
+                        ),
+                        child: Text(
+                          '${item.actions} action${item.actions == 1 ? '' : 's'}',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => widget.onNavigate?.call(7, 'staff'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accentEmeraldSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Manage Staff & Roles →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 860) {
+          return Column(
+            children: [
+              resourceCard,
+              const SizedBox(height: 16),
+              workforceCard,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: resourceCard),
+            const SizedBox(width: 18),
+            Expanded(child: workforceCard),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildOperationalStrip() {
     return LayoutBuilder(
       builder: (context, constraints) {

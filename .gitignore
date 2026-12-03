@@ -1,3 +1,6 @@
 *.apk
 backups/
 scripts/.backup.env
+
+# Local Supabase database backups (keep private, do not push to Git)
+backups/

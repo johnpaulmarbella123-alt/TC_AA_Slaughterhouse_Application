@@ -302,6 +302,14 @@ class NmicReportPdfGenerator {
       } catch (_) {}
     }
 
+    // Exact shared column widths matching NMIS_Slaughtered_Animals_Data_Report.docx Table #1:
+    // A4 printable width with 32pt margins = 595.28 - 64 = 531.28pt.
+    // Total table width = 64 + 4 * (50 + 66) = 528pt (zero overflow, pixel-perfect 2-col span).
+    const double wWeek = 64;
+    const double wHeads = 50;
+    const double wWt = 66;
+    const double wSpeciesGroup = wHeads + wWt; // 116pt
+
     pdf.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
@@ -319,31 +327,61 @@ class NmicReportPdfGenerator {
               ),
             ),
             pw.SizedBox(height: 20),
+            // Row 1: True 2-column merged species super-header (HOG | CATTLE | CARABAO | GOAT)
             pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.black, width: 0.5),
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.black, width: 0.5),
+                left: pw.BorderSide(color: PdfColors.black, width: 0.5),
+                right: pw.BorderSide(color: PdfColors.black, width: 0.5),
+                verticalInside: pw.BorderSide(color: PdfColors.black, width: 0.5),
+              ),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(wWeek),
+                1: pw.FixedColumnWidth(wSpeciesGroup),
+                2: pw.FixedColumnWidth(wSpeciesGroup),
+                3: pw.FixedColumnWidth(wSpeciesGroup),
+                4: pw.FixedColumnWidth(wSpeciesGroup),
+              },
               children: [
                 pw.TableRow(
                   decoration: const pw.BoxDecoration(color: PdfColors.grey200),
                   children: [
-                    _th('', flex: 1),
-                    _th('HOG', flex: 2, colSpan: 2),
-                    _th('CATTLE', flex: 2, colSpan: 2),
-                    _th('CARABAO', flex: 2, colSpan: 2),
-                    _th('GOAT', flex: 2, colSpan: 2),
+                    _th(''),
+                    _th('HOG'),
+                    _th('CATTLE'),
+                    _th('CARABAO'),
+                    _th('GOAT'),
                   ],
                 ),
+              ],
+            ),
+            // Rows 2-8: Sub-headers + Week 1..5 + TOTAL (exact matching 9-column grid)
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.black, width: 0.5),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(wWeek),
+                1: pw.FixedColumnWidth(wHeads),
+                2: pw.FixedColumnWidth(wWt),
+                3: pw.FixedColumnWidth(wHeads),
+                4: pw.FixedColumnWidth(wWt),
+                5: pw.FixedColumnWidth(wHeads),
+                6: pw.FixedColumnWidth(wWt),
+                7: pw.FixedColumnWidth(wHeads),
+                8: pw.FixedColumnWidth(wWt),
+              },
+              children: [
                 pw.TableRow(
                   decoration: const pw.BoxDecoration(color: PdfColors.grey100),
                   children: [
                     _th('WEEKS'),
-                    _th('No. of Heads'),
-                    _th('Dress Wt (kg)'),
-                    _th('No. of Heads'),
-                    _th('Dress Wt (kg)'),
-                    _th('No. of Heads'),
-                    _th('Dress Wt (kg)'),
-                    _th('No. of Heads'),
-                    _th('Dress Wt (kg)'),
+                    _th('No. of Heads', fontSize: 7.5),
+                    _th('Dress Weight (kg)', fontSize: 7.5),
+                    _th('No. of Heads', fontSize: 7.5),
+                    _th('Dress Weight (kg)', fontSize: 7.5),
+                    _th('No. of Heads', fontSize: 7.5),
+                    _th('Dress Weight (kg)', fontSize: 7.5),
+                    _th('No. of Heads', fontSize: 7.5),
+                    _th('Dress Weight (kg)', fontSize: 7.5),
                   ],
                 ),
                 ...List.generate(5, (i) {
@@ -518,7 +556,7 @@ class NmicReportPdfGenerator {
                 children: [
                   _th('Date'),
                   _th('Number of Heads'),
-                  _th('Carcass Dressed Wt (Kg)'),
+                  _th('Carcass Dressed Weight (Kg)'),
                   _th('Ante-Mortem Fee'),
                   _th('Post-Mortem Fee'),
                   _th('Total (AM Fee + PM Fee)'),
@@ -986,7 +1024,7 @@ class NmicReportPdfGenerator {
     );
   }
 
-  static pw.Widget _th(String text, {double fontSize = 7.5, int flex = 1, int? colSpan}) {
+  static pw.Widget _th(String text, {double fontSize = 7.5}) {
     return pw.Padding(
       padding: const pw.EdgeInsets.all(2.5),
       child: pw.Center(

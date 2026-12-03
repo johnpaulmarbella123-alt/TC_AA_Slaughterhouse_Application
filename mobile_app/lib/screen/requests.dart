@@ -126,6 +126,9 @@ class _RequestsContentState extends State<RequestsContent>
   String? _subscribedRoleChangeUserId;
   Timer? _pendingRoleChangePollTimer;
   bool _isFacilityOperational = true;
+  int _maxHeadsPerDay = 300;
+  Map<String, int>? _selectedDateUsage;
+  bool _isLoadingDateCapacity = false;
   RealtimeChannel? _facilityStatusChannel;
 
   String? selectedLivestock;
@@ -192,15 +195,69 @@ class _RequestsContentState extends State<RequestsContent>
           .maybeSingle();
       if (!mounted) return;
       final val = row?['value'];
-      if (val is Map && val.containsKey('isOperational')) {
-        final operational = val['isOperational'] != false;
-        if (_isFacilityOperational != operational) {
-          setState(() => _isFacilityOperational = operational);
-        }
+      if (val is Map) {
+        final operational = val.containsKey('isOperational') ? val['isOperational'] != false : true;
+        final maxTotal = (val['maxHeadsPerDay'] as num?)?.toInt() ?? 300;
+        setState(() {
+          _isFacilityOperational = operational;
+          _maxHeadsPerDay = maxTotal > 0 ? maxTotal : 300;
+        });
       }
     } catch (e) {
       debugPrint('Facility operational status load notice: $e');
     }
+  }
+
+  DateTime? _parseSelectedDateText() {
+    final parts = _dateController.text.trim().split('/');
+    if (parts.length != 3) return null;
+    final d = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final y = int.tryParse(parts[2]);
+    if (d == null || m == null || y == null) return null;
+    return DateTime(y, m, d);
+  }
+
+  Future<Map<String, int>?> _loadCapacityForDate(DateTime date) async {
+    final iso =
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    if (mounted) setState(() => _isLoadingDateCapacity = true);
+    try {
+      final res = await supabase.rpc(
+        'get_daily_capacity_usage',
+        params: {'p_date': iso},
+      );
+      if (res is Map) {
+        final parsed = <String, int>{
+          'total': (res['total_booked'] as num?)?.toInt() ?? 0,
+          'hog': (res['hog_booked'] as num?)?.toInt() ?? 0,
+          'cattle': (res['cattle_booked'] as num?)?.toInt() ?? 0,
+          'carabao': (res['carabao_booked'] as num?)?.toInt() ?? 0,
+          'goat': (res['goat_booked'] as num?)?.toInt() ?? 0,
+        };
+        if (mounted) {
+          setState(() {
+            _selectedDateUsage = parsed;
+            _isLoadingDateCapacity = false;
+          });
+        }
+        return parsed;
+      }
+    } catch (e) {
+      debugPrint('Daily capacity RPC notice: $e');
+    }
+    if (mounted) setState(() => _isLoadingDateCapacity = false);
+    return null;
+  }
+
+  ({int booked, int max, int remaining}) _computeRemainingSlots(Map<String, int> usage) {
+    final totalBooked = usage['total'] ?? 0;
+    final maxCap = _maxHeadsPerDay > 0 ? _maxHeadsPerDay : 300;
+    return (
+      booked: totalBooked,
+      max: maxCap,
+      remaining: (maxCap - totalBooked).clamp(0, maxCap),
+    );
   }
 
   void _subscribeFacilityStatusRealtime() {
@@ -847,6 +904,30 @@ class _RequestsContentState extends State<RequestsContent>
         const SnackBar(content: Text("Please upload all required documents")),
       );
       return;
+    }
+
+    // Live Daily Capacity Quota Enforcement (SOP Q4 — Resources Utilization)
+    final parsedDate = _parseSelectedDateText();
+    if (parsedDate != null) {
+      final freshUsage = await _loadCapacityForDate(parsedDate);
+      if (!mounted) return;
+      if (freshUsage != null) {
+        final slots = _computeRemainingSlots(freshUsage);
+        final requestedHeads = _animalLotEntries.length;
+        if (requestedHeads > slots.remaining) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                slots.remaining == 0
+                    ? 'Daily handling capacity (${slots.max} heads) is full for ${_dateController.text}. Please select another date.'
+                    : 'Only ${slots.remaining} slot(s) remaining out of ${slots.max} heads on ${_dateController.text} (you requested $requestedHeads).',
+              ),
+              backgroundColor: Colors.red.shade700,
+            ),
+          );
+          return;
+        }
+      }
     }
 
     // Confirmation warning prompt before finalizing submission
@@ -3423,6 +3504,7 @@ class _RequestsContentState extends State<RequestsContent>
               setState(() {
                 _dateController.text = formattedDate;
               });
+              _loadCapacityForDate(pickedDate);
             }
           },
           decoration: InputDecoration(
@@ -3443,6 +3525,68 @@ class _RequestsContentState extends State<RequestsContent>
           "You can book up to 7 days in advance.",
           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
         ),
+        if (_isLoadingDateCapacity) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 1.8, color: Color(0xFF1E855A)),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Checking daily slaughter capacity...',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ] else if (_selectedDateUsage != null && _dateController.text.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Builder(builder: (_) {
+            final slots = _computeRemainingSlots(_selectedDateUsage!);
+            final effectiveLeft = slots.remaining;
+            final isFull = effectiveLeft <= 0;
+            final isLow = !isFull && effectiveLeft <= 30;
+            final bg = isFull
+                ? const Color(0xFFFEF2F2)
+                : (isLow ? const Color(0xFFFFFBEB) : const Color(0xFFF0FDF4));
+            final border = isFull
+                ? const Color(0xFFFCA5A5)
+                : (isLow ? const Color(0xFFFCD34D) : const Color(0xFF86EFAC));
+            final fg = isFull
+                ? const Color(0xFFB91C1C)
+                : (isLow ? const Color(0xFFB45309) : const Color(0xFF15803D));
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: border),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isFull
+                        ? Icons.event_busy_outlined
+                        : (isLow ? Icons.warning_amber_rounded : Icons.event_available_outlined),
+                    size: 15,
+                    color: fg,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      isFull
+                          ? 'Daily handling capacity full on ${_dateController.text} — please pick another date.'
+                          : 'Available slots on ${_dateController.text}: $effectiveLeft / ${slots.max} heads left',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ],
     );
   }

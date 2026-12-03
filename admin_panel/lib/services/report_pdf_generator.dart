@@ -561,52 +561,80 @@ class ReportPdfGenerator {
   }
 
   static pw.Widget _buildDataRowsTable(List<Map<String, dynamic>> list, pw.TextStyle style) {
-    final rows = <pw.TableRow>[];
-    for (int i = 0; i < list.length; i++) {
-      final req = list[i];
-      final name = req['customer_name']?.toString() ?? '\u2014';
-      final markings = (req['marking'] ?? req['customer_marking'] ?? '').toString();
+    // Aggregate by Customer Name (case-insensitive) so each customer appears
+    // strictly ONCE per section (matching Meat_Dealer_Licensing.docx layout).
+    final grouped = <String, _AggregatedCustomerRow>{};
+    for (final req in list) {
+      final rawName = (req['customer_name']?.toString() ?? '').trim();
+      final displayName = rawName.isEmpty ? '\u2014' : rawName;
+      final key = displayName.toUpperCase();
+
+      final entry = grouped.putIfAbsent(
+        key,
+        () => _AggregatedCustomerRow(displayName: displayName),
+      );
+
+      final marking = (req['marking'] ?? req['customer_marking'] ?? '').toString().trim();
+      if (marking.isNotEmpty && marking.toUpperCase() != 'NULL') {
+        entry.markings.add(marking.toUpperCase());
+      }
+
       final livestockType = (req['livestock_type']?.toString() ?? '').toLowerCase();
       final animalCount = int.tryParse((req['animal_count'] ?? 1).toString()) ?? 1;
       final carcassWeight = double.tryParse((req['carcass_weight'] ?? 0).toString()) ?? 0;
 
-      String hogsHeads = '', cowHeads = '', caraHeads = '', goatHeads = '';
-      String hogsWeight = '', cowWeight = '', caraWeight = '', goatWeight = '';
-
       if (_isGoat(livestockType)) {
-        goatHeads = animalCount.toString();
-        if (carcassWeight > 0) goatWeight = carcassWeight.toStringAsFixed(1);
+        entry.goatHeads += animalCount;
+        entry.goatWeight += carcassWeight;
       } else if (_isCow(livestockType)) {
-        cowHeads = animalCount.toString();
-        if (carcassWeight > 0) cowWeight = carcassWeight.toStringAsFixed(1);
+        entry.cowHeads += animalCount;
+        entry.cowWeight += carcassWeight;
       } else if (_isCara(livestockType)) {
-        caraHeads = animalCount.toString();
-        if (carcassWeight > 0) caraWeight = carcassWeight.toStringAsFixed(1);
+        entry.caraHeads += animalCount;
+        entry.caraWeight += carcassWeight;
       } else {
-        hogsHeads = animalCount.toString();
-        if (carcassWeight > 0) hogsWeight = carcassWeight.toStringAsFixed(1);
+        entry.hogsHeads += animalCount;
+        entry.hogsWeight += carcassWeight;
       }
 
-      final fee = _extractFee(req, carcassWeight);
-      final feeStr = fee > 0 ? NumberFormat('#,##0.00').format(fee) : '\u2014';
-      final remarks = _sanitizeNotes(req['process_notes']?.toString() ?? '');
+      entry.totalFee += _extractFee(req, carcassWeight);
+
+      final cleanNote = _sanitizeNotes(req['process_notes']?.toString() ?? '', fallback: '');
+      if (cleanNote.isNotEmpty) {
+        entry.remarks.add(cleanNote);
+      }
+    }
+
+    final entries = grouped.values.toList();
+    final rows = <pw.TableRow>[];
+    for (int i = 0; i < entries.length; i++) {
+      final e = entries[i];
+
+      // Prefer real markings over 'PENDING' when the customer has both
+      final realMarkings = e.markings.where((m) => m != 'PENDING').toList();
+      final markingsStr = realMarkings.isNotEmpty
+          ? realMarkings.join(', ')
+          : (e.markings.isNotEmpty ? e.markings.join(', ') : '');
+
+      final feeStr = e.totalFee > 0 ? NumberFormat('#,##0.00').format(e.totalFee) : '\u2014';
+      final remarksStr = e.remarks.isEmpty ? 'Passed Inspection' : e.remarks.join('; ');
 
       rows.add(
         pw.TableRow(
           children: [
             _tableCellCenter('${i + 1}', style),
-            _tableCell(name, style),
-            _tableCellCenter(markings, style),
-            _tableCellCenter(hogsHeads, style),
-            _tableCellCenter(cowHeads, style),
-            _tableCellCenter(caraHeads, style),
-            _tableCellCenter(goatHeads, style),
-            _tableCellCenter(hogsWeight, style),
-            _tableCellCenter(cowWeight, style),
-            _tableCellCenter(caraWeight, style),
-            _tableCellCenter(goatWeight, style),
+            _tableCell(e.displayName, style),
+            _tableCellCenter(markingsStr, style),
+            _tableCellCenter(e.hogsHeads > 0 ? '${e.hogsHeads}' : '', style),
+            _tableCellCenter(e.cowHeads > 0 ? '${e.cowHeads}' : '', style),
+            _tableCellCenter(e.caraHeads > 0 ? '${e.caraHeads}' : '', style),
+            _tableCellCenter(e.goatHeads > 0 ? '${e.goatHeads}' : '', style),
+            _tableCellCenter(e.hogsWeight > 0 ? e.hogsWeight.toStringAsFixed(1) : '', style),
+            _tableCellCenter(e.cowWeight > 0 ? e.cowWeight.toStringAsFixed(1) : '', style),
+            _tableCellCenter(e.caraWeight > 0 ? e.caraWeight.toStringAsFixed(1) : '', style),
+            _tableCellCenter(e.goatWeight > 0 ? e.goatWeight.toStringAsFixed(1) : '', style),
             _tableCellCenter(feeStr, style),
-            _tableCell(remarks, style),
+            _tableCell(remarksStr, style),
           ],
         ),
       );
@@ -1207,8 +1235,11 @@ class ReportPdfGenerator {
 
   static String _sanitizeNotes(String raw, {String fallback = 'Passed Inspection'}) {
     final cleaned = raw
+        .replaceAll(RegExp(r'\[COMPLETED_AT:[^\]]+\]\s*\|?\s*'), '')
         .replaceAll(RegExp(r'\[AM_PASSED_AT:[^\]]+\]\s*\|?\s*'), '')
         .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+        .replaceAll(RegExp(r'^\s*\|\s*|\s*\|\s*$'), '')
+        .replaceAll(RegExp(r'\s*\|\s*\|\s*'), ' | ')
         .trim();
     if (cleaned.isEmpty || cleaned.toLowerCase() == 'null') {
       return fallback;
@@ -1238,4 +1269,21 @@ class ReportPdfGenerator {
       child: pw.Center(child: pw.Text(text, style: style, textAlign: pw.TextAlign.center)),
     );
   }
+}
+
+class _AggregatedCustomerRow {
+  final String displayName;
+  final Set<String> markings = {};
+  final Set<String> remarks = {};
+  int hogsHeads = 0;
+  int cowHeads = 0;
+  int caraHeads = 0;
+  int goatHeads = 0;
+  double hogsWeight = 0;
+  double cowWeight = 0;
+  double caraWeight = 0;
+  double goatWeight = 0;
+  double totalFee = 0;
+
+  _AggregatedCustomerRow({required this.displayName});
 }
