@@ -9,6 +9,7 @@ import 'dashed_line.dart';
 import 'payment.dart' show kMintHeader;
 import 'select_payment_screen.dart';
 import '../services/livestock_fee_service.dart';
+import '../utils/cold_storage_calculator.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
 
@@ -38,6 +39,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
   double _postMortemRatePerKg = 5.0;
   bool _isWarningOnly = false;
   bool _hasPickupReadyNotice = false;
+  int _coldStorageNights = 0;
+  String _paidAtLabel = '';
 
   @override
   void initState() {
@@ -353,47 +356,27 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           } catch (_) {}
         }
 
-        bool isColdStorageOverdue = penaltyTracking?['cold_storage_billed_on_receipt'] == true ||
-            penaltyTracking?['cold_storage_collected_at_release'] == true ||
-            notes.contains('Cold storage fee of ₱150.00 collected') ||
-            notes.contains('Cold storage fee of \u20b1150.00 collected');
-        if (!isColdStorageOverdue && isBarangay && requestData['status'] != 'released') {
-          final hasPickupNotice = hasPickupReadyNotice;
-          if (hasPickupNotice) {
-            final explicitDeadlineStr = penaltyTracking?['pickup_deadline'] ?? requestData['pickup_deadline'];
-            if (explicitDeadlineStr != null) {
-              final parsedDeadline = DateTime.tryParse(explicitDeadlineStr.toString());
-              if (parsedDeadline != null) {
-                isColdStorageOverdue = DateTime.now().isAfter(parsedDeadline.toLocal());
-              }
-            } else {
-              DateTime pickupBase = DateTime.now();
-              final notifiedStr = penaltyTracking?['pickup_notified_at'];
-              if (notifiedStr != null) {
-                final parsed = DateTime.tryParse(notifiedStr.toString());
-                if (parsed != null) pickupBase = parsed.toLocal();
-              } else {
-                final match = RegExp(r'Notified ready for collection at ([0-9T:\.\-\+Z]+)').firstMatch(notes);
-                if (match != null) {
-                  final parsed = DateTime.tryParse(match.group(1)!);
-                  if (parsed != null) pickupBase = parsed.toLocal();
-                }
-              }
-              DateTime pickupDeadline = DateTime(pickupBase.year, pickupBase.month, pickupBase.day, 17, 0, 0);
-              if (!pickupBase.isBefore(pickupDeadline)) {
-                pickupDeadline = pickupDeadline.add(const Duration(days: 1));
-              }
-              isColdStorageOverdue = DateTime.now().isAfter(pickupDeadline);
-            }
+        // Compute per-night Cold Storage fees via shared calculator
+        final effectiveTracking = Map<String, dynamic>.from(penaltyTracking ?? const {});
+        if (hasPickupReadyNotice &&
+            effectiveTracking['pickup_notified_at'] == null &&
+            effectiveTracking['pickup_deadline'] == null &&
+            (requestData['pickup_deadline'] == null || requestData['pickup_deadline'].toString().isEmpty)) {
+          final fallbackNotice = paymentData?['updated_at'] ?? paymentData?['created_at'] ?? requestData['updated_at'];
+          if (fallbackNotice != null) {
+            effectiveTracking['pickup_notified_at'] = fallbackNotice.toString();
           }
         }
-        final coldStoragePenalty = isColdStorageOverdue ? 150.0 : 0.0;
-        final isColdStorageSettled = (isPaid && penaltyTracking?['cold_storage_billed_on_receipt'] == true) ||
-            penaltyTracking?['cold_storage_collected_at_release'] == true ||
-            notes.contains('Cold storage fee of ₱150.00 collected') ||
-            notes.contains('Cold storage fee of \u20b1150.00 collected') ||
-            requestData['status'] == 'released';
-        final coldStorageUnpaidOnPaidOrder = isPaid && isColdStorageOverdue && !isColdStorageSettled;
+        final cs = ColdStorageCalculator.compute(requestData, effectiveTracking);
+        final coldStoragePenalty = cs.totalFee;
+        final coldStorageUnpaidOnPaidOrder = isPaid && cs.hasUnpaidBalance;
+
+        final paidAtRaw = paymentData?['updated_at'] ?? paymentData?['created_at'];
+        String paidAtLabel = '';
+        if (isPaid && paidAtRaw != null) {
+          final dt = DateTime.tryParse(paidAtRaw.toString())?.toLocal();
+          if (dt != null) paidAtLabel = DateFormat('MMM d, yyyy').format(dt);
+        }
 
         final subtotal = schedule.vetHealthCertFee +
             schedule.permitToSlaughterFee +
@@ -409,6 +392,9 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
         final totalFromPay = paymentData?['total_amount'] != null
             ? double.tryParse(paymentData!['total_amount'].toString())
             : null;
+        final storedBalanceFromPay = paymentData?['balance'] != null
+            ? double.tryParse(paymentData!['balance'].toString()) ?? 0.0
+            : 0.0;
 
         setState(() {
           _request = requestData;
@@ -417,12 +403,15 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           _postMortemRatePerKg = schedule.postMortemRatePerKg;
           _isWarningOnly = isWarningOnly;
           _hasPickupReadyNotice = hasPickupReadyNotice;
+          _coldStorageNights = cs.nightsTotal;
+          _paidAtLabel = paidAtLabel;
           if (isPaid && paymentData != null && totalFromPay != null) {
-            // Preserve historical paid receipt amounts frozen
+            // Preserve historical amount actually paid, and reflect any unpaid per-night cold storage balance
             final vanFee = double.tryParse((paymentData['delivery_van_fee'] ?? deliveryFee).toString()) ?? deliveryFee;
-            final resolvedTotal = totalFromPay;
-            final balanceDue = coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0;
-            final amountPaid = resolvedTotal - balanceDue;
+            final balanceDue = coldStorageUnpaidOnPaidOrder ? cs.balanceFee : 0.0;
+            final basePaidAmount = (totalFromPay - storedBalanceFromPay).clamp(0.0, double.infinity);
+            final resolvedTotal = basePaidAmount + balanceDue;
+            final amountPaid = basePaidAmount;
             _fees = {
               'vet_health_cert': double.tryParse((paymentData['vet_health_cert_fee'] ?? schedule.vetHealthCertFee).toString()) ?? schedule.vetHealthCertFee,
               'permit_to_slaughter': double.tryParse((paymentData['permit_fee'] ?? schedule.permitToSlaughterFee).toString()) ?? schedule.permitToSlaughterFee,
@@ -444,10 +433,10 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
             // Unpaid receipt: always compute dynamically from live LivestockFeeService
             final resolvedTotal = subtotal + deliveryFee;
             final balanceDue = isPaid
-                ? (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0)
+                ? (coldStorageUnpaidOnPaidOrder ? cs.balanceFee : 0.0)
                 : resolvedTotal;
             final amountPaid = isPaid
-                ? (resolvedTotal - (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0))
+                ? (resolvedTotal - balanceDue).clamp(0.0, resolvedTotal)
                 : 0.0;
             _fees = {
               'vet_health_cert': schedule.vetHealthCertFee,
@@ -652,8 +641,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                               Expanded(
                                 child: Text(
                                   balanceDue > 0
-                                      ? 'COLD STORAGE FEE (\u20b1150.00): Carcass was not picked up by 5:00 PM after collection notice. Base slaughter fees are paid ($paymentMethodLabel); \u20b1150.00 Cold Storage fee is due upon carcass pickup.'
-                                      : 'COLD STORAGE FEE SETTLED: \u20b1150.00 Cold Storage penalty fee was collected upon carcass handover.',
+                                      ? 'Your meat has been in cold storage for $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'}. \u20b1150 is added every 5:00 PM until pickup. Base fees are paid ($paymentMethodLabel); \u20b1${balanceDue.toStringAsFixed(2)} Cold Storage balance is due in cash upon pickup.'
+                                      : 'COLD STORAGE FEE SETTLED (\u20b1${(_fees['cold_storage_penalty'] ?? 150.0).toStringAsFixed(2)} • $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'}): Settled upon handover.',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
@@ -730,13 +719,13 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                                 Expanded(
                                   child: Text(
                                     (isOverdue && isColdStorageOverdue)
-                                        ? 'OVERDUE: 5:00 PM deadline expired. An Overdue Payment penalty (\u20b1100.00) and Cold Storage fee (\u20b1150.00) have been applied.'
+                                        ? 'Your meat has been in cold storage for $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'} (\u20b1${(_fees['cold_storage_penalty'] ?? 150.0).toStringAsFixed(2)}). \u20b1150 is added every 5:00 PM until pickup, plus the one-time \u20b1100.00 Overdue Payment penalty.'
                                         : isOverdue
                                             ? 'OVERDUE: Payment deadline expired at 5:00 PM. An automatic penalty of \u20b1100.00 has been applied.'
                                             : isColdStorageOverdue
-                                                ? 'COLD STORAGE OVERDUE: Meat was not picked up by 5:00 PM after collection notice. A \u20b1150.00 Cold Storage fee has been applied.'
+                                                ? 'Your meat has been in cold storage for $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'} (\u20b1${(_fees['cold_storage_penalty'] ?? 150.0).toStringAsFixed(2)}). \u20b1150 is added every 5:00 PM until pickup.'
                                                 : isBarangay
-                                                    ? 'Reminder: Payment must be made on or before 5:00 PM or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs a \u20b1150.00 Cold Storage fee.'
+                                                    ? 'Reminder: Payment must be made on or before 5:00 PM or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs \u20b1150.00 per night in Cold Storage.'
                                                     : 'Reminder: Payment must be made immediately on or before 5:00 PM today. If the due date passes without payment, an automatic overdue penalty of \u20b1100.00 will be added.',
                                     style: TextStyle(
                                       fontSize: 10,
@@ -829,7 +818,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   ),
                 if (((_fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0) > 0)
                   _lineItem(
-                    "Cold Storage Penalty Fee (Past 5:00 PM):",
+                    "${ColdStorageCalculator.formatLineLabel(_coldStorageNights)}:",
                     "\u20b1${((_fees['cold_storage_penalty'] as num?)?.toDouble() ?? 150.0).toStringAsFixed(2)}",
                   ),
                 if (((_fees['penalty_fee'] as num?)?.toDouble() ?? 0.0) > 0)
@@ -868,7 +857,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Text("AMOUNT PAID ($paymentMethodLabel):",
+                          child: Text(
+                              "AMOUNT PAID ($paymentMethodLabel${_paidAtLabel.isNotEmpty ? ', $_paidAtLabel' : ''}):",
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D))),
                         ),
                         const SizedBox(width: 8),
@@ -881,7 +871,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Expanded(
-                          child: Text("BALANCE (COLD STORAGE FEE DUE AT PICKUP):",
+                          child: Text("BALANCE DUE — CASH AT PICKUP:",
                               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFC53030))),
                         ),
                         Text("\u20b1${balanceDue.toStringAsFixed(2)}",

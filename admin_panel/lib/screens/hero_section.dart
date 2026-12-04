@@ -42,15 +42,15 @@ class HeroSection extends StatelessWidget {
                           vertical: isPhone ? 12 : 24,
                         ),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 760),
+                          constraints: const BoxConstraints(maxWidth: 1120),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
                                 isPhone
-                                    ? 'Tabaco City Slaughterhouse\nSafe, clean, and quality livestock processing for all community "AA".'
-                                    : 'Tabaco City Slaughterhouse\nSafe, clean, and quality livestock processing\nfor all community "AA".',
+                                    ? 'Tabaco City Slaughterhouse\nSafe, clean, and quality livestock processing for all community “AA”.'
+                                    : 'Tabaco City Slaughterhouse\nSafe, clean, and quality livestock processing\nfor all community “AA”.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.white,

@@ -6,6 +6,7 @@ import '../services/notification_service.dart';
 import '../services/app_settings_service.dart';
 import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
+import '../services/cold_storage_calculator.dart';
 import '../services/regular_dealers_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/daily_queue_filter.dart';
@@ -229,10 +230,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     return DateTime.now().isAfter(deadline);
   }
 
-  bool _isColdStorageBilledOnReceipt(Map<String, dynamic> req) {
+  ColdStorageResult _coldStorageFor(Map<String, dynamic> req) {
     final reqIdStr = req['id'].toString();
     final tracking = (req['penalty_tracking'] ?? _penaltyTrackingMap[reqIdStr]) as Map<String, dynamic>?;
-    return tracking?['cold_storage_billed_on_receipt'] == true;
+    return ColdStorageCalculator.compute(req, tracking);
   }
 
   Future<void> _checkAndTriggerColdStoragePenaltyNotifications(
@@ -242,24 +243,35 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     bool trackingChanged = false;
     for (final req in requests) {
       if (req['request_type'] != 'barangay' || req['status'] == 'released') continue;
-      if (!_isPickupOverdue(req)) continue;
 
       final reqId = req['id'];
       final reqIdStr = reqId.toString();
       final existingEntry = (trackingMap[reqIdStr] is Map)
           ? Map<String, dynamic>.from(trackingMap[reqIdStr] as Map)
           : <String, dynamic>{};
+
+      final cs = ColdStorageCalculator.compute(req, existingEntry);
+      if (!cs.isOverdue) continue;
+
       final notes = (req['release_notes'] ?? '').toString();
+      int notifiedNights = (existingEntry['cold_storage_notified_nights'] as num?)?.toInt() ?? 0;
+      if (notifiedNights == 0 &&
+          (existingEntry['cold_storage_penalty_notif_sent'] == true ||
+              notes.contains('Cold storage penalty notification sent'))) {
+        notifiedNights = 1;
+      }
 
-      final alreadySentPost5PmNotif = _sentColdStoragePenaltyNotifIds.contains(reqIdStr) ||
-          existingEntry['cold_storage_penalty_notif_sent'] == true ||
-          notes.contains('Cold storage penalty notification sent');
+      final memKey = '${reqIdStr}_n${cs.nightsTotal}';
+      final alreadySentForThisNight =
+          _sentColdStoragePenaltyNotifIds.contains(memKey) || notifiedNights >= cs.nightsTotal;
 
-      if (alreadySentPost5PmNotif) continue;
+      if (alreadySentForThisNight) continue;
 
-      _sentColdStoragePenaltyNotifIds.add(reqIdStr);
+      _sentColdStoragePenaltyNotifIds.add(memKey);
       existingEntry['cold_storage_penalty_notif_sent'] = true;
-      existingEntry['cold_storage_penalty_incurred_at'] = DateTime.now().toIso8601String();
+      existingEntry['cold_storage_notified_nights'] = cs.nightsTotal;
+      existingEntry['cold_storage_penalty_incurred_at'] ??= DateTime.now().toIso8601String();
+      existingEntry['cold_storage_last_notified_at'] = DateTime.now().toIso8601String();
       trackingMap[reqIdStr] = existingEntry;
       req['penalty_tracking'] = existingEntry;
       trackingChanged = true;
@@ -267,49 +279,57 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       final userId = req['user_id'];
       final ref = _refNo(req);
       final isPaid = _isPaid(req);
+      final csTotalStr = cs.totalFee.toStringAsFixed(2);
+      final csBalStr = cs.balanceFee.toStringAsFixed(2);
+      final nightWord = cs.nightsTotal == 1 ? 'night' : 'nights';
 
       // Update release_notes as well so it persists even without system_settings
-      final updatedNotes = notes.isEmpty
-          ? 'Cold storage penalty notification sent'
-          : '$notes | Cold storage penalty notification sent';
-      try {
-        await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
-      } catch (_) {}
+      if (!notes.contains('Cold storage penalty notification sent')) {
+        final updatedNotes = notes.isEmpty
+            ? 'Cold storage penalty notification sent'
+            : '$notes | Cold storage penalty notification sent';
+        try {
+          await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
+        } catch (_) {}
+      }
 
-      // If already paid online (e.g., GCash), reflect the ₱150.00 Cold Storage fee on the payment record
+      // If already paid online (e.g., GCash), reflect the cumulative Cold Storage balance on the payment record
       if (isPaid) {
         final payment = req['payment'] as Map<String, dynamic>?;
         if (payment != null && payment['id'] != null) {
           final currentBal = double.tryParse((payment['balance'] ?? 0).toString()) ?? 0.0;
           final currentTotal = double.tryParse((payment['total_amount'] ?? 0).toString()) ?? 0.0;
-          if (currentBal < 150.0) {
-            final newTotal = currentTotal + 150.0;
+          if (cs.balanceFee > currentBal) {
+            final delta = cs.balanceFee - currentBal;
+            final newTotal = currentTotal + delta;
             try {
               await supabase.from('payments').update({
                 'total_amount': newTotal,
-                'balance': 150.0,
+                'balance': cs.balanceFee,
               }).eq('id', payment['id']);
               payment['total_amount'] = newTotal;
-              payment['balance'] = 150.0;
+              payment['balance'] = cs.balanceFee;
             } catch (_) {}
           }
         }
       }
 
-      // Even if a pre-5:00 PM reminder was already sent, trigger the post-5:00 PM penalty notification
+      // Notify the customer each time a new night is added
       await NotificationService.sendNotificationSafely(
         supabase,
         userId: userId,
-        title: 'Cold Storage Penalty Incurred (\u20b1150.00)',
+        title: 'Cold Storage Fee — Night ${cs.nightsTotal} (\u20b1$csTotalStr total)',
         message: isPaid
-            ? 'Your meat order (Ref: $ref) was not picked up by the 5:00 PM deadline after collection notification. Your carcass is preserved in abattoir cold storage and an automatic \u20b1150.00 Cold Storage penalty fee has been incurred and reflected on your Receipt (Balance Due at Pickup: \u20b1150.00).'
-            : 'Your meat order (Ref: $ref) was not picked up by the 5:00 PM deadline after collection notification. An automatic \u20b1150.00 Cold Storage penalty fee has been incurred and added to your Receipt bill.',
+            ? 'Your meat order (Ref: $ref) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night). Reflected on your Receipt (Balance Due in Cash at Pickup: \u20b1$csBalStr).'
+            : 'Your meat order (Ref: $ref) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night) and has been added to your Receipt bill.',
         type: 'cold_storage_penalty',
         data: {
           'request_id': reqId,
           'reference_no': ref,
           'release_type': 'pickup',
-          'cold_storage_fee': 150,
+          'cold_storage_nights': cs.nightsTotal,
+          'cold_storage_fee': cs.totalFee,
+          'balance_due': cs.balanceFee,
           'payment_status': isPaid ? 'paid' : 'unpaid',
         },
       );
@@ -414,6 +434,8 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     required String claimantType,
     required String claimantIdRef,
     required bool coldStorageFeeCollected,
+    int coldStorageNightsCollected = 0,
+    double coldStorageAmountCollected = 0.0,
     required String releaseType,
     String? driverName,
     String? notes,
@@ -423,10 +445,19 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       final userId = req['user_id'];
       final ref = _refNo(req);
 
+      final collectedAmt = coldStorageFeeCollected
+          ? (coldStorageAmountCollected > 0 ? coldStorageAmountCollected : 150.0)
+          : 0.0;
+      final collectedNights = coldStorageFeeCollected
+          ? (coldStorageNightsCollected > 0 ? coldStorageNightsCollected : 1)
+          : 0;
+      final nightUnit = collectedNights == 1 ? 'night' : 'nights';
+
       final fullNotes = [
         'Claimant: $claimantName ($claimantType${claimantType == "Customer" ? " - Owner Direct" : " | ID: ${claimantIdRef.isNotEmpty ? claimantIdRef : 'Verified'}"})',
         'Dispatcher/Clerk: $releasedBy (Staff ID: ${dispatcherStaffId.isNotEmpty ? dispatcherStaffId : "EMP-01"})',
-        if (coldStorageFeeCollected) 'Cold storage fee of \u20b1150.00 collected by clerk ($releasedBy).',
+        if (coldStorageFeeCollected)
+          'Cold storage fee of \u20b1${collectedAmt.toStringAsFixed(2)} ($collectedNights $nightUnit) collected by clerk ($releasedBy).',
         if (notes != null && notes.isNotEmpty) notes,
       ].join(' | ');
 
@@ -476,8 +507,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
         },
       );
 
-      // If the ₱150.00 Cold Storage fee was collected upon handover (e.g., for an online-paid / GCash order),
-      // persist 'cold_storage_collected_at_release' in system_settings and update payments so the receipt reflects ₱150.00 paid & 0 balance.
+      // If Cold Storage balance was collected in cash upon handover, persist nights collected & zero balance
       if (coldStorageFeeCollected) {
         final reqIdStr = reqId.toString();
         try {
@@ -493,7 +523,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           final existingEntry = trackingMap[reqIdStr] is Map
               ? Map<String, dynamic>.from(trackingMap[reqIdStr] as Map)
               : <String, dynamic>{};
+          final prevCollected = (existingEntry['cold_storage_nights_collected_at_release'] as num?)?.toInt() ?? 0;
           existingEntry['cold_storage_collected_at_release'] = true;
+          existingEntry['cold_storage_nights_collected_at_release'] = prevCollected + collectedNights;
           existingEntry['cold_storage_collected_at'] = DateTime.now().toIso8601String();
           trackingMap[reqIdStr] = existingEntry;
           _penaltyTrackingMap = trackingMap;
@@ -507,8 +539,8 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
         if (payment != null && payment['id'] != null) {
           final currentBal = double.tryParse((payment['balance'] ?? 0).toString()) ?? 0.0;
           final currentTotal = double.tryParse((payment['total_amount'] ?? 0).toString()) ?? 0.0;
-          final alreadyIncluded = currentBal >= 150.0 || _isColdStorageBilledOnReceipt(req);
-          final updatedTotal = alreadyIncluded ? currentTotal : (currentTotal + 150.0);
+          final unreflected = (collectedAmt - currentBal).clamp(0.0, double.infinity);
+          final updatedTotal = currentTotal + unreflected;
           try {
             await supabase.from('payments').update({
               'total_amount': updatedTotal,
@@ -539,7 +571,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           'released_by': releasedBy,
           'dispatcher_staff_id': dispatcherStaffId,
           'release_type': releaseType,
-          'cold_storage_fee': coldStorageFeeCollected ? 150 : 0,
+          'cold_storage_fee': coldStorageFeeCollected ? collectedAmt : 0,
           'verified_at': formattedTime,
         },
       );
@@ -966,7 +998,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  _buildStatusBadge(status, isOverdue: _isPickupOverdue(req)),
+                                  _buildStatusBadge(status, isOverdue: _isPickupOverdue(req), coldStorage: _coldStorageFor(req)),
                                 ],
                               ),
                               const SizedBox(height: 6),
@@ -1130,7 +1162,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
-                                  child: _buildStatusBadge(status, isOverdue: _isPickupOverdue(req)),
+                                  child: _buildStatusBadge(status, isOverdue: _isPickupOverdue(req), coldStorage: _coldStorageFor(req)),
                                 ),
                               ),
                             ),
@@ -1201,7 +1233,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
-                                child: _buildStatusBadge(status, isOverdue: _isPickupOverdue(req)),
+                                child: _buildStatusBadge(status, isOverdue: _isPickupOverdue(req), coldStorage: _coldStorageFor(req)),
                               ),
                             ),
                           ),
@@ -1239,11 +1271,14 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
   // ════════════════════════════════════════════
   //  STATUS BADGE
   // ════════════════════════════════════════════
-  Widget _buildStatusBadge(String status, {bool isOverdue = false}) {
+  Widget _buildStatusBadge(String status, {bool isOverdue = false, ColdStorageResult? coldStorage}) {
     Color bgColor = const Color(0xFFE6F9F0);
     Color borderColor = const Color(0xFF2D6A4F).withValues(alpha: 0.3);
     Color textColor = const Color(0xFF2D6A4F);
     String label = status;
+    final csNights = coldStorage?.nightsTotal ?? 1;
+    final csFeeInt = (coldStorage?.balanceFee ?? coldStorage?.totalFee ?? 150.0).toInt();
+    final csUnit = csNights == 1 ? 'night' : 'nights';
 
     if (status == 'Released') {
       bgColor = Colors.orange.shade50;
@@ -1261,7 +1296,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       bgColor = const Color(0xFFFFF5F5);
       borderColor = const Color(0xFFFEB2B2);
       textColor = const Color(0xFFC53030);
-      label = 'Unpaid • Cold Storage +\u20b1150';
+      label = 'Unpaid • Cold Storage ($csNights $csUnit +\u20b1$csFeeInt)';
     } else if (status == 'Waiting for Cashier Payment' || status == 'Awaiting Cashier Payment' || status == 'Awaiting Payment Verification') {
       bgColor = const Color(0xFFFEF3C7);
       borderColor = const Color(0xFFFCD34D);
@@ -1271,7 +1306,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       bgColor = const Color(0xFFFFF5F5);
       borderColor = const Color(0xFFFEB2B2);
       textColor = const Color(0xFFC53030);
-      label = 'Overdue (Cold Storage +\u20b1150)';
+      label = csFeeInt > 0
+          ? 'Overdue (Cold Storage $csNights $csUnit +\u20b1$csFeeInt)'
+          : 'Cold Storage Settled ($csNights $csUnit)';
     }
 
     return Container(
@@ -2288,9 +2325,15 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     final claimantIdRefCtrl = TextEditingController();
     final driverNameCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
-    final isOverdue = _isPickupOverdue(req);
-    final alreadyBilledOnReceipt = _isColdStorageBilledOnReceipt(req);
-    bool coldStorageFeeCollected = isOverdue;
+    final cs = _coldStorageFor(req);
+    final isOverdue = cs.isOverdue;
+    final needsColdStorageCollection = !isDelivery && cs.hasUnpaidBalance;
+    final alreadyBilledOnReceipt = isOverdue && !cs.hasUnpaidBalance;
+    bool coldStorageFeeCollected = false;
+    final csBalFeeStr = cs.balanceFee.toStringAsFixed(2);
+    final csTotalFeeStr = cs.totalFee.toStringAsFixed(2);
+    final csBalUnit = cs.balanceNights == 1 ? 'night' : 'nights';
+    final csTotalUnit = cs.nightsTotal == 1 ? 'night' : 'nights';
     final weight = _carcassWeight(req);
     final ref = _refNo(req);
     final livestock = req['livestock_type']?.toString() ?? '\u2014';
@@ -2359,14 +2402,16 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     size: 18,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    alreadyBilledOnReceipt
-                                        ? 'Cold Storage Fee (\u20b1150.00) — Settled on Cashier Receipt'
-                                        : 'Cold Storage Fee Applicable (\u20b1150.00)',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: alreadyBilledOnReceipt ? const Color(0xFF166534) : const Color(0xFF9B2C2C),
+                                  Expanded(
+                                    child: Text(
+                                      alreadyBilledOnReceipt
+                                          ? 'Cold Storage Fee (\u20b1$csTotalFeeStr • ${cs.nightsTotal} $csTotalUnit) — Settled on Cashier Receipt'
+                                          : 'Cold Storage Balance: ${cs.balanceNights} $csBalUnit × \u20b1150 = \u20b1$csBalFeeStr',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: alreadyBilledOnReceipt ? const Color(0xFF166534) : const Color(0xFF9B2C2C),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2374,14 +2419,14 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                               const SizedBox(height: 4),
                               Text(
                                 alreadyBilledOnReceipt
-                                    ? 'The \u20b1150.00 Cold Storage penalty fee was already included and paid on the customer\'s Cashier Receipt.'
-                                    : 'The 5:00 PM pickup deadline has passed after the collection notification was sent. Collect \u20b1150.00 from the claimant upon release.',
+                                    ? 'All ${cs.nightsTotal} $csTotalUnit of Cold Storage fees (\u20b1$csTotalFeeStr) were already settled on the customer\'s Cashier Receipt.'
+                                    : 'The meat has been in cold storage for ${cs.nightsTotal} $csTotalUnit (${cs.balanceNights} unpaid $csBalUnit). Collect \u20b1$csBalFeeStr in cash from the claimant before releasing.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: alreadyBilledOnReceipt ? const Color(0xFF166534) : const Color(0xFF9B2C2C),
                                 ),
                               ),
-                              if (!alreadyBilledOnReceipt) ...[
+                              if (needsColdStorageCollection) ...[
                                 const SizedBox(height: 8),
                                 InkWell(
                                   onTap: () => setDialogState(() => coldStorageFeeCollected = !coldStorageFeeCollected),
@@ -2392,10 +2437,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                         activeColor: const Color(0xFFC53030),
                                         onChanged: (val) => setDialogState(() => coldStorageFeeCollected = val ?? false),
                                       ),
-                                      const Expanded(
+                                      Expanded(
                                         child: Text(
-                                          'Collected \u20b1150.00 Cold Storage Fee from Claimant',
-                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF9B2C2C)),
+                                          'Collected \u20b1$csBalFeeStr Cold Storage Fee (${cs.balanceNights} $csBalUnit) in Cash from Claimant',
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF9B2C2C)),
                                         ),
                                       ),
                                     ],
@@ -2815,7 +2860,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           const SizedBox(width: 12),
                           ElevatedButton.icon(
                             icon: const Icon(Icons.verified, size: 16),
-                            onPressed: () {
+                            onPressed: (needsColdStorageCollection && !coldStorageFeeCollected)
+                                ? null
+                                : () {
                               if (releaseByCtrl.text.trim().isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(content: Text('Please enter staff name in "Releasing Staff"'), backgroundColor: Colors.redAccent),
@@ -2871,7 +2918,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 claimantIdRef: claimantType == 'Customer'
                                     ? 'Owner Direct'
                                     : claimantIdRefCtrl.text.trim(),
-                                coldStorageFeeCollected: coldStorageFeeCollected,
+                                coldStorageFeeCollected: needsColdStorageCollection && coldStorageFeeCollected,
+                                coldStorageNightsCollected: needsColdStorageCollection ? cs.balanceNights : 0,
+                                coldStorageAmountCollected: needsColdStorageCollection ? cs.balanceFee : 0.0,
                                 releaseType: isDelivery ? 'delivery' : 'pickup',
                                 driverName: isDelivery ? driverNameCtrl.text.trim() : null,
                                 notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null,

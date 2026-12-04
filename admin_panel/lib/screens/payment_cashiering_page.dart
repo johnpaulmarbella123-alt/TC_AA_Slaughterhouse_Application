@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import '../services/app_settings_service.dart';
 import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
+import '../services/cold_storage_calculator.dart';
 import '../services/notification_service.dart';
 import '../services/receipt_pdf_generator.dart';
 import '../services/regular_dealers_service.dart';
@@ -319,53 +320,6 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     return DateTime.now().isAfter(dueDate);
   }
 
-  static bool _isColdStorageOverdueForBill(Map<String, dynamic> req) {
-    if (req['request_type'] != 'barangay') return false;
-    final reqIdStr = req['id'].toString();
-    final tracking = (req['penalty_tracking'] ?? _penaltyTrackingMap[reqIdStr]) as Map<String, dynamic>?;
-    final notes = (req['release_notes'] ?? '').toString();
-
-    if (tracking?['cold_storage_billed_on_receipt'] == true ||
-        tracking?['cold_storage_collected_at_release'] == true ||
-        notes.contains('Cold storage fee of \u20b1150.00 collected')) {
-      return true;
-    }
-
-    // If already released without cold storage fee, do not mark overdue
-    if (req['status'] == 'released') return false;
-
-    final hasPickupNotice = (tracking != null && tracking['pickup_notified_at'] != null) ||
-        notes.contains('Notified ready for collection') ||
-        (req['pickup_deadline'] != null && req['pickup_deadline'].toString().isNotEmpty);
-    if (!hasPickupNotice) return false;
-
-    final explicitDeadlineStr = tracking?['pickup_deadline'] ?? req['pickup_deadline'];
-    if (explicitDeadlineStr != null) {
-      final parsedDeadline = DateTime.tryParse(explicitDeadlineStr.toString());
-      if (parsedDeadline != null) {
-        return DateTime.now().isAfter(parsedDeadline.toLocal());
-      }
-    }
-
-    DateTime baseDate = DateTime.now();
-    final notifiedAtStr = tracking?['pickup_notified_at'];
-    if (notifiedAtStr != null) {
-      final parsed = DateTime.tryParse(notifiedAtStr.toString());
-      if (parsed != null) baseDate = parsed.toLocal();
-    } else {
-      final match = RegExp(r'Notified ready for collection at ([0-9T:\.\-\+Z]+)').firstMatch(notes);
-      if (match != null) {
-        final parsed = DateTime.tryParse(match.group(1)!);
-        if (parsed != null) baseDate = parsed.toLocal();
-      }
-    }
-    DateTime pickupDeadline = DateTime(baseDate.year, baseDate.month, baseDate.day, 17, 0, 0);
-    if (!baseDate.isBefore(pickupDeadline)) {
-      pickupDeadline = pickupDeadline.add(const Duration(days: 1));
-    }
-    return DateTime.now().isAfter(pickupDeadline);
-  }
-
   static Map<String, dynamic> _calcFees(Map<String, dynamic> req) {
     final animalType = (req['livestock_type'] ?? 'hog').toString();
     final rates = AppSettingsService.instance.getFeeRatesForAnimal(animalType);
@@ -394,16 +348,12 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         : (tracking?['overdue_payment_billed_on_receipt'] == true ? 100.0 : null);
     final overduePenalty = storedOverdue ?? (isOverdue ? 100.0 : 0.0);
 
-    final isColdStorageOverdue = _isColdStorageOverdueForBill(req);
-    final coldStoragePenalty = isColdStorageOverdue ? 150.0 : 0.0;
+    final cs = ColdStorageCalculator.compute(req, tracking);
+    final isColdStorageOverdue = cs.isOverdue;
+    final coldStoragePenalty = cs.totalFee;
 
     final isPaid = (payment?['status'] == 'paid') || (req['status'] == 'paid') || (req['status'] == 'released');
-    final notes = (req['release_notes'] ?? '').toString();
-    final isColdStorageSettled = (tracking?['cold_storage_billed_on_receipt'] == true) ||
-        (tracking?['cold_storage_collected_at_release'] == true) ||
-        notes.contains('Cold storage fee of \u20b1150.00 collected') ||
-        req['status'] == 'released';
-    final coldStorageUnpaidOnPaidOrder = isPaid && isColdStorageOverdue && !isColdStorageSettled;
+    final coldStorageUnpaidOnPaidOrder = isPaid && cs.hasUnpaidBalance;
 
     final subtotal = rates.vetHealthCertFee +
         rates.permitToSlaughterFee +
@@ -418,8 +368,15 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     final isBarangay = req['request_type'] == 'barangay';
     final deliveryFee = isBarangay ? 0.0 : rates.deliveryVanFee;
     final total = subtotal + deliveryFee;
-    final balanceDue = isPaid ? (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0) : total;
-    final amountPaid = isPaid ? (total - balanceDue) : 0.0;
+    final balanceDue = isPaid ? (coldStorageUnpaidOnPaidOrder ? cs.balanceFee : 0.0) : total;
+    final amountPaid = isPaid ? (total - balanceDue).clamp(0.0, total) : 0.0;
+
+    final paidAtRaw = payment?['updated_at'] ?? payment?['created_at'];
+    String paidAtLabel = '';
+    if (isPaid && paidAtRaw != null) {
+      final dt = DateTime.tryParse(paidAtRaw.toString())?.toLocal();
+      if (dt != null) paidAtLabel = DateFormat('MMM d, yyyy').format(dt);
+    }
 
     return {
       'vet_health_cert': rates.vetHealthCertFee,
@@ -433,11 +390,16 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       'penalty_fee': penaltyFee,
       'overdue_penalty': overduePenalty,
       'cold_storage_penalty': coldStoragePenalty,
+      'cold_storage_nights': cs.nightsTotal,
+      'cold_storage_balance_nights': cs.balanceNights,
+      'cold_storage_balance_fee': cs.balanceFee,
+      'cold_storage_label': cs.lineLabel,
       'is_overdue': isOverdue,
       'is_cold_storage_overdue': isColdStorageOverdue,
       'cold_storage_unpaid_on_paid_order': coldStorageUnpaidOnPaidOrder,
       'balance_due': balanceDue,
       'amount_paid': amountPaid,
+      'paid_at_label': paidAtLabel,
       'due_date': dueDate,
       'is_delayed': isDelayed,
       'subtotal': subtotal,
@@ -504,61 +466,77 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         }
       }
 
-      // 2. Cold Storage Penalty (₱150.00) check (applies to both Online-Paid/GCash and Cash-on-Pickup orders unclaimed past 5:00 PM)
-      if (req['request_type'] == 'barangay' &&
-          req['status'] != 'released' &&
-          _isColdStorageOverdueForBill(req)) {
-        final notes = (req['release_notes'] ?? '').toString();
-        final alreadySentColdStorageNotif = _sentColdStoragePenaltyNotifIds.contains(reqIdStr) ||
-            existingEntry['cold_storage_penalty_notif_sent'] == true ||
-            notes.contains('Cold storage penalty notification sent');
+      // 2. Cold Storage Penalty (₱150.00 per night) check — notifies each time a new night is added
+      if (req['request_type'] == 'barangay' && req['status'] != 'released') {
+        final cs = ColdStorageCalculator.compute(req, existingEntry);
+        if (cs.isOverdue) {
+          final notes = (req['release_notes'] ?? '').toString();
+          int notifiedNights = (existingEntry['cold_storage_notified_nights'] as num?)?.toInt() ?? 0;
+          if (notifiedNights == 0 &&
+              (existingEntry['cold_storage_penalty_notif_sent'] == true ||
+                  notes.contains('Cold storage penalty notification sent'))) {
+            notifiedNights = 1;
+          }
+          final memKey = '${reqIdStr}_n${cs.nightsTotal}';
+          final alreadySentForThisNight =
+              _sentColdStoragePenaltyNotifIds.contains(memKey) || notifiedNights >= cs.nightsTotal;
 
-        if (!alreadySentColdStorageNotif) {
-          _sentColdStoragePenaltyNotifIds.add(reqIdStr);
-          existingEntry['cold_storage_penalty_notif_sent'] = true;
-          existingEntry['cold_storage_penalty_incurred_at'] = DateTime.now().toIso8601String();
-          trackingMap[reqIdStr] = existingEntry;
-          req['penalty_tracking'] = existingEntry;
-          trackingChanged = true;
+          if (!alreadySentForThisNight) {
+            _sentColdStoragePenaltyNotifIds.add(memKey);
+            existingEntry['cold_storage_penalty_notif_sent'] = true;
+            existingEntry['cold_storage_notified_nights'] = cs.nightsTotal;
+            existingEntry['cold_storage_penalty_incurred_at'] ??= DateTime.now().toIso8601String();
+            existingEntry['cold_storage_last_notified_at'] = DateTime.now().toIso8601String();
+            trackingMap[reqIdStr] = existingEntry;
+            req['penalty_tracking'] = existingEntry;
+            trackingChanged = true;
 
-          final fees = _calcFees(req);
-          final userId = req['user_id'];
-          final refNo = _refNo(req);
-          final receiptNo = _receiptNo(req);
-          final isPaid = (req['payment']?['status'] == 'paid') || (req['status'] == 'paid');
+            final fees = _calcFees(req);
+            final userId = req['user_id'];
+            final refNo = _refNo(req);
+            final receiptNo = _receiptNo(req);
+            final isPaid = (req['payment']?['status'] == 'paid') || (req['status'] == 'paid');
+            final csTotalStr = cs.totalFee.toStringAsFixed(2);
+            final balStr = ((fees['balance_due'] as num?)?.toDouble() ?? cs.balanceFee).toStringAsFixed(2);
+            final nightWord = cs.nightsTotal == 1 ? 'night' : 'nights';
 
-          try {
-            await supabase.from('payments').update({
-              'total_amount': fees['total'],
-              'balance': fees['balance_due'],
-            }).eq('request_id', reqId);
-          } catch (_) {}
+            try {
+              await supabase.from('payments').update({
+                'total_amount': fees['total'],
+                'balance': fees['balance_due'],
+              }).eq('request_id', reqId);
+            } catch (_) {}
 
-          final updatedNotes = notes.isEmpty
-              ? 'Cold storage penalty notification sent'
-              : '$notes | Cold storage penalty notification sent';
-          try {
-            await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
-          } catch (_) {}
+            if (!notes.contains('Cold storage penalty notification sent')) {
+              final updatedNotes = notes.isEmpty
+                  ? 'Cold storage penalty notification sent'
+                  : '$notes | Cold storage penalty notification sent';
+              try {
+                await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
+              } catch (_) {}
+            }
 
-          await NotificationService.sendNotificationSafely(
-            supabase,
-            userId: userId,
-            title: 'Cold Storage Penalty Incurred (\u20b1150.00)',
-            message: isPaid
-                ? 'Your meat order (Ref: $refNo) was not collected by the 5:00 PM deadline after collection notification. An automatic \u20b1150.00 Cold Storage penalty fee has been incurred and reflected on Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)} | Balance Due at Pickup: \u20b1150.00).'
-                : 'Your meat order (Ref: $refNo) was not collected by the 5:00 PM deadline after collection notification. An automatic \u20b1150.00 Cold Storage penalty fee has been incurred and added to Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)}).',
-            type: 'cold_storage_penalty',
-            data: {
-              'request_id': reqId,
-              'reference_no': refNo,
-              'receipt_no': receiptNo,
-              'release_type': 'pickup',
-              'cold_storage_fee': 150,
-              'amount': fees['total'],
-              'payment_status': isPaid ? 'paid' : 'unpaid',
-            },
-          );
+            await NotificationService.sendNotificationSafely(
+              supabase,
+              userId: userId,
+              title: 'Cold Storage Fee — Night ${cs.nightsTotal} (\u20b1$csTotalStr total)',
+              message: isPaid
+                  ? 'Your meat order (Ref: $refNo) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night). Reflected on Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)} | Balance Due in Cash at Pickup: \u20b1$balStr).'
+                  : 'Your meat order (Ref: $refNo) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night). Automatically added to Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)}).',
+              type: 'cold_storage_penalty',
+              data: {
+                'request_id': reqId,
+                'reference_no': refNo,
+                'receipt_no': receiptNo,
+                'release_type': 'pickup',
+                'cold_storage_nights': cs.nightsTotal,
+                'cold_storage_fee': cs.totalFee,
+                'balance_due': fees['balance_due'],
+                'amount': fees['total'],
+                'payment_status': isPaid ? 'paid' : 'unpaid',
+              },
+            );
+          }
         }
       }
     }
@@ -986,6 +964,169 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
   }
 
   // ════════════════════════════════════════════
+  //  ONLINE PAYMENT GATEWAY GUARDS
+  // ════════════════════════════════════════════
+  /// Returns {'status': 'paid' | 'unpaid' | 'archived' | 'not_found', 'detected_method': ...}
+  Future<Map<String, String?>> _checkOnlineGatewayStatus(dynamic reqId) async {
+    try {
+      final payRow = await supabase
+          .from('payments')
+          .select('transaction_ref')
+          .eq('request_id', reqId)
+          .maybeSingle();
+      final linkId = (payRow?['transaction_ref'] ?? '').toString().trim();
+      if (linkId.isEmpty) return {'status': 'not_found'};
+
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final res = await supabase.functions.invoke(
+        'create-gcash-payment',
+        body: {'action': 'check', 'link_id': linkId, 'request_id': reqId},
+      ).timeout(const Duration(seconds: 20));
+      final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null;
+      final st = (data?['status'] ?? '').toString().trim().toLowerCase();
+      if (st.isEmpty) return {'status': 'not_found'};
+      return {
+        'status': st,
+        'detected_method': data?['detected_method']?.toString(),
+      };
+    } catch (e) {
+      debugPrint('Gateway status check notice: $e');
+      return {'status': 'not_found'};
+    }
+  }
+
+  Future<bool?> _showGatewayUnpaidDialog({
+    required String refNo,
+    required String gatewayStatus,
+  }) {
+    final label = gatewayStatus == 'archived' ? 'EXPIRED' : gatewayStatus.toUpperCase();
+    return showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
+        title: Row(
+          children: [
+            const Icon(Icons.block, color: Color(0xFFDC2626)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Cannot Verify — Not Paid',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+            ),
+          ],
+        ),
+        content: Text(
+          'The payment gateway reports this online payment for $refNo as $label. '
+          'No money has been received, so it cannot be marked as paid.\n\n'
+          'If the online checkout was cancelled, click "Reset to Unpaid" to clear the online payment method '
+          'so the customer can pay again (Cash or a new online checkout).',
+          style: TextStyle(fontSize: 13.5, color: AppColors.inkSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Close', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(dCtx, true),
+            icon: const Icon(Icons.restart_alt, size: 16, color: Colors.white),
+            label: const Text('Reset to Unpaid',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFB45309)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _showManualOnlineConfirmDialog({
+    required String refNo,
+    required String method,
+    required double totalDue,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Confirm Manual Verification',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+            ),
+          ],
+        ),
+        content: Text(
+          'No online checkout record was found for $refNo, so the system cannot confirm this payment automatically.\n\n'
+          'Only continue if you have personally confirmed that \u20b1${totalDue.toStringAsFixed(2)} '
+          'was received via $method (e.g., checked the GCash / merchant account).',
+          style: TextStyle(fontSize: 13.5, color: AppColors.inkSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(dCtx, true),
+            icon: const Icon(Icons.check_circle_outline, size: 16, color: Colors.white),
+            label: const Text('I Confirmed the Funds',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F5132)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _resetOnlinePaymentToUnpaid(dynamic reqId, String refNo) async {
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final live = await supabase
+          .from('payments')
+          .select('status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+      if ((live?['status'] ?? '').toString().trim().toLowerCase() == 'paid') {
+        await _loadRequests(silent: true);
+        return; // Never undo a real, completed payment
+      }
+      await supabase.from('payments').update({
+        'payment_method': null,
+        'cashier_name': null,
+        'transaction_ref': null,
+      }).eq('request_id', reqId);
+
+      AuditLogService.instance.log(
+        action: 'online_payment_reset',
+        module: 'Payment & Cashiering',
+        targetId: reqId?.toString(),
+        targetRef: refNo,
+        details: {'reason': 'Gateway reported unpaid/expired; online method cleared'},
+      );
+
+      await _loadRequests(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$refNo reset to Awaiting Payment. The customer can now pay again.'),
+            backgroundColor: const Color(0xFF2D6A4F),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not reset payment: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
+  // ════════════════════════════════════════════
   //  VERIFY AND CONFIRM PAYMENT (Online/Manual)
   // ════════════════════════════════════════════
   Future<void> _verifyAndConfirmPayment(Map<String, dynamic> req) async {
@@ -1024,7 +1165,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       final fees = _calcFees(req);
       final receiptNo = _receiptNo(req);
       final method = _paymentMethod(req);
-      final resolvedMethod = (method != '—' && method.isNotEmpty) ? method : 'GCash';
+      String resolvedMethod = (method != '—' && method.isNotEmpty) ? method : 'GCash';
       final totalDue = (fees['total'] as num?)?.toDouble() ?? 0.0;
 
       double tenderedAmount = totalDue;
@@ -1038,6 +1179,34 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         if (cashResult == null) return;
         tenderedAmount = cashResult['amount_tendered'] ?? totalDue;
         changeAmount = cashResult['change_amount'] ?? 0.0;
+      } else {
+        // ── Online payment: confirm with the payment gateway BEFORE marking as paid ──
+        if (mounted) setState(() => _verifyingPaymentIds.add(reqIdStr));
+        final gateway = await _checkOnlineGatewayStatus(reqId);
+        if (mounted) setState(() => _verifyingPaymentIds.remove(reqIdStr));
+        final gwStatus = gateway['status'] ?? 'not_found';
+
+        if (gwStatus == 'paid') {
+          final det = gateway['detected_method'];
+          if (det != null && det.isNotEmpty) resolvedMethod = det;
+        } else if (gwStatus == 'not_found') {
+          final confirmed = await _showManualOnlineConfirmDialog(
+            refNo: refNo,
+            method: resolvedMethod,
+            totalDue: totalDue,
+          );
+          if (confirmed != true) return;
+        } else {
+          // Gateway says unpaid / expired — block verification
+          final reset = await _showGatewayUnpaidDialog(
+            refNo: refNo,
+            gatewayStatus: gwStatus,
+          );
+          if (reset == true) {
+            await _resetOnlinePaymentToUnpaid(reqId, refNo);
+          }
+          return;
+        }
       }
 
       if (mounted) {
@@ -1117,14 +1286,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
 
       // Persist whether overdue_penalty or cold_storage_penalty was settled on this receipt
       final hasOverdue = ((fees['overdue_penalty'] as num?)?.toDouble() ?? 0.0) > 0;
-      final hasColdStorage = ((fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0) > 0;
+      final csNightsBilled = (fees['cold_storage_nights'] as num?)?.toInt() ?? 0;
+      final hasColdStorage = csNightsBilled > 0;
       if (hasOverdue || hasColdStorage) {
         try {
           final existingEntry = (_penaltyTrackingMap[reqIdStr] is Map)
               ? Map<String, dynamic>.from(_penaltyTrackingMap[reqIdStr] as Map)
               : <String, dynamic>{};
           if (hasOverdue) existingEntry['overdue_payment_billed_on_receipt'] = true;
-          if (hasColdStorage) existingEntry['cold_storage_billed_on_receipt'] = true;
+          if (hasColdStorage) {
+            existingEntry['cold_storage_billed_on_receipt'] = true;
+            existingEntry['cold_storage_nights_billed_on_receipt'] = csNightsBilled;
+          }
           _penaltyTrackingMap[reqIdStr] = existingEntry;
           req['penalty_tracking'] = existingEntry;
           await supabase.from('system_settings').upsert({
@@ -1976,7 +2149,10 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                           ),
                         if (((fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0) > 0)
                           _orFeeLine(
-                            'Cold Storage Penalty Fee (1)',
+                            (fees['cold_storage_label']?.toString() ??
+                                ColdStorageCalculator.formatLineLabel(
+                                  (fees['cold_storage_nights'] as num?)?.toInt() ?? 1,
+                                )),
                             fmtPhp(fees['cold_storage_penalty'] as num?),
                             bold: true,
                           ),
@@ -2001,21 +2177,44 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         const SizedBox(height: 10),
 
                         // 4. Totals & Payment Summary
-                        _orFeeLine(
-                          status == 'Verified' ? 'TOTAL PAID:' : 'TOTAL DUE:',
-                          fmtPhp(totalAmount),
-                          bold: true,
-                          fontSize: 14,
-                        ),
-                        const SizedBox(height: 2),
-                        _orFeeLine(
-                          'Tendered ($methodUpper):',
-                          fmtPhp(status == 'Verified' ? tenderedAmount : 0.0),
-                        ),
-                        _orFeeLine(
-                          'Change:',
-                          fmtPhp(status == 'Verified' ? changeAmount : 0.0),
-                        ),
+                        if (status == 'Verified' &&
+                            ((fees['balance_due'] as num?)?.toDouble() ?? 0.0) > 0) ...[
+                          _orFeeLine(
+                            'TOTAL CHARGES:',
+                            fmtPhp(totalAmount),
+                            bold: true,
+                            fontSize: 13.5,
+                          ),
+                          const SizedBox(height: 2),
+                          _orFeeLine(
+                            'AMOUNT PAID ($methodUpper${(fees['paid_at_label']?.toString().isNotEmpty ?? false) ? ', ${fees['paid_at_label']}' : ''}):',
+                            fmtPhp((fees['amount_paid'] as num?)?.toDouble() ?? 0.0),
+                            color: const Color(0xFF047857),
+                          ),
+                          _orFeeLine(
+                            'BALANCE DUE (Cash at Pickup):',
+                            fmtPhp((fees['balance_due'] as num?)?.toDouble() ?? 0.0),
+                            bold: true,
+                            fontSize: 13.5,
+                            color: const Color(0xFFB91C1C),
+                          ),
+                        ] else ...[
+                          _orFeeLine(
+                            status == 'Verified' ? 'TOTAL PAID:' : 'TOTAL DUE:',
+                            fmtPhp(totalAmount),
+                            bold: true,
+                            fontSize: 14,
+                          ),
+                          const SizedBox(height: 2),
+                          _orFeeLine(
+                            'Tendered ($methodUpper):',
+                            fmtPhp(status == 'Verified' ? tenderedAmount : 0.0),
+                          ),
+                          _orFeeLine(
+                            'Change:',
+                            fmtPhp(status == 'Verified' ? changeAmount : 0.0),
+                          ),
+                        ],
 
                         const SizedBox(height: 8),
                         _buildDashedDivider(AppColors.surfaceBorderInput),
@@ -2103,13 +2302,13 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Expanded(
                           child: Text(
                             (fees['is_overdue'] == true && fees['is_cold_storage_overdue'] == true)
-                                ? 'PENALTIES INCURRED: 5:00 PM deadline expired. An automatic Overdue Payment Penalty (\u20b1100.00) and Cold Storage Penalty (\u20b1150.00) have been added to the balance.'
+                                ? 'PENALTIES INCURRED: 5:00 PM deadline expired. An Overdue Payment Penalty (\u20b1100.00) and ${fees['cold_storage_label'] ?? 'Cold Storage Fee'} (${fmtPhp(fees['cold_storage_penalty'] as num?)}) have been added to the balance.'
                                 : (fees['is_overdue'] == true)
                                     ? 'PAYMENT OVERDUE: 5:00 PM due date expired. An automatic penalty of \u20b1100.00 has been added to the balance.'
                                     : (fees['is_cold_storage_overdue'] == true)
-                                        ? 'COLD STORAGE OVERDUE: Meat was not picked up by 5:00 PM after collection notice. An automatic Cold Storage fee of \u20b1150.00 has been added to the balance.'
+                                        ? 'COLD STORAGE OVERDUE: Meat was not picked up by 5:00 PM after collection notice. ${fees['cold_storage_label'] ?? 'Cold Storage Fee'} (${fmtPhp(fees['cold_storage_penalty'] as num?)}) has been added to the balance.'
                                         : isBarangay
-                                            ? 'REMINDER: Payment must be made on or before 5:00 PM today or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs a \u20b1150.00 Cold Storage fee.'
+                                            ? 'REMINDER: Payment must be made on or before 5:00 PM today or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs \u20b1150.00 per night in Cold Storage.'
                                             : 'REMINDER: Payment must be made immediately on or before 5:00 PM today. If the due date passes without payment, an automatic overdue penalty of \u20b1100.00 will be applied.',
                             style: TextStyle(
                               fontSize: 11,
@@ -2153,8 +2352,8 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Expanded(
                           child: Text(
                             (fees['cold_storage_unpaid_on_paid_order'] == true)
-                                ? 'COLD STORAGE PENALTY INCURRED (\u20b1150.00): Carcass was not collected by 5:00 PM after collection notice. Base slaughter fees were paid via ${method.toUpperCase()}, and an additional \u20b1150.00 Cold Storage fee is due upon pickup.'
-                                : 'COLD STORAGE FEE (\u20b1150.00): Settled and included in this receipt.',
+                                ? 'COLD STORAGE BALANCE DUE (${fmtPhp(fees['balance_due'] as num?)}): Carcass has been in cold storage for ${fees['cold_storage_nights'] ?? 1} night(s) (\u20b1150/night). Base fees were paid via ${method.toUpperCase()}; collect ${fmtPhp(fees['balance_due'] as num?)} in cash upon pickup.'
+                                : 'COLD STORAGE FEE (${fmtPhp(fees['cold_storage_penalty'] as num?)}, ${fees['cold_storage_nights'] ?? 1} night(s)): Settled and included in this receipt.',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -2743,6 +2942,13 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
   RealtimeChannel? _realtimeChannel;
   String? _checkoutUrl;
   String? _onlinePaymentLinkId;
+  int _onlineAttemptToken = 0;
+  dynamic _onlineAttemptRequestId;
+  bool _onlineAttemptExistedBefore = false;
+  String? _prevPaymentMethod;
+  String? _prevCashierName;
+  String? _prevTransactionRef;
+  bool _isCancellingOnline = false;
   Map<String, dynamic>? _foundRequest;
   Map<String, dynamic> _fees = {};
   late final String _yearPrefix;
@@ -2977,6 +3183,28 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
 
       await widget.supabase.from('requests').update({'status': 'paid'}).eq('id', reqId);
 
+      // Persist billed penalty counts so later nights only charge the remaining balance
+      final hasOverdue = ((_fees['overdue_penalty'] as num?)?.toDouble() ?? 0.0) > 0;
+      final csNightsBilled = (_fees['cold_storage_nights'] as num?)?.toInt() ?? 0;
+      if (hasOverdue || csNightsBilled > 0) {
+        try {
+          final reqIdStr = reqId.toString();
+          final existingEntry = (_PaymentCashieringPageState._penaltyTrackingMap[reqIdStr] is Map)
+              ? Map<String, dynamic>.from(_PaymentCashieringPageState._penaltyTrackingMap[reqIdStr] as Map)
+              : <String, dynamic>{};
+          if (hasOverdue) existingEntry['overdue_payment_billed_on_receipt'] = true;
+          if (csNightsBilled > 0) {
+            existingEntry['cold_storage_billed_on_receipt'] = true;
+            existingEntry['cold_storage_nights_billed_on_receipt'] = csNightsBilled;
+          }
+          _PaymentCashieringPageState._penaltyTrackingMap[reqIdStr] = existingEntry;
+          await widget.supabase.from('system_settings').upsert({
+            'key': 'pickup_penalty_tracking',
+            'value': _PaymentCashieringPageState._penaltyTrackingMap,
+          });
+        } catch (_) {}
+      }
+
       AuditLogService.instance.log(
         action: 'payment_verified',
         module: 'Payment & Cashiering',
@@ -3076,18 +3304,75 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
     }
   }
 
+  Future<void> _revertUnpaidOnlinePaymentAttempt(dynamic reqId) async {
+    if (_paymentCompletedSuccessfully || reqId == null) return;
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final current = await widget.supabase
+          .from('payments')
+          .select('id, status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+
+      // Safety guard: never overwrite a payment that actually completed
+      if (current != null &&
+          current['status']?.toString().trim().toLowerCase() == 'paid') {
+        return;
+      }
+
+      if (current != null) {
+        if (_onlineAttemptExistedBefore) {
+          await widget.supabase.from('payments').update({
+            'payment_method': _prevPaymentMethod,
+            'cashier_name': _prevCashierName,
+            'transaction_ref': _prevTransactionRef,
+          }).eq('request_id', reqId);
+        } else {
+          try {
+            await widget.supabase.from('payments').delete().eq('request_id', reqId);
+          } catch (_) {
+            // Fallback if RLS disallows delete: clear method, cashier, and transaction_ref
+            await widget.supabase.from('payments').update({
+              'payment_method': null,
+              'cashier_name': null,
+              'transaction_ref': null,
+            }).eq('request_id', reqId);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Revert unpaid online payment notice: $e');
+    } finally {
+      widget.onDone();
+    }
+  }
+
   Future<void> _initiateOnlinePayment() async {
     if (_foundRequest == null) return;
+    final attemptToken = ++_onlineAttemptToken;
     setState(() => _isProcessing = true);
+    dynamic reqId;
     try {
       final req = _foundRequest!;
-      final reqId = req['id'];
+      reqId = req['id'];
       final userId = req['user_id'];
       final receiptNo = 'RCP-${DateTime.now().year}-${reqId.toString().padLeft(3, '0')}';
       final double total = (_fees['total'] as num?)?.toDouble() ?? _totalAmount;
 
+      // Snapshot pre-attempt payment row so we can cleanly revert on cancel/timeout/error
+      final existing = await widget.supabase
+          .from('payments')
+          .select('id, payment_method, cashier_name, transaction_ref, status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+
+      _onlineAttemptRequestId = reqId;
+      _onlineAttemptExistedBefore = existing != null;
+      _prevPaymentMethod = existing?['payment_method']?.toString();
+      _prevCashierName = existing?['cashier_name']?.toString();
+      _prevTransactionRef = existing?['transaction_ref']?.toString();
+
       // Upsert pending payment row so the server-side fee verification in Edge function matches
-      final existing = await widget.supabase.from('payments').select('id').eq('request_id', reqId).maybeSingle();
       final paymentData = {
         'request_id': reqId,
         'user_id': userId,
@@ -3117,16 +3402,24 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
       // Ensure active staff/admin auth session before invoking Edge Function
       await AppSettingsService.instance.ensureAdminAuthSession();
 
-      // Invoke create-gcash-payment edge function
-      final res = await widget.supabase.functions.invoke(
-        'create-gcash-payment',
-        body: {
-          'request_id': reqId,
-          'amount': total,
-          'customerName': _customerName.isNotEmpty ? _customerName : 'Walk-in Customer',
-          'description': 'Slaughter Service Online Payment - Walk-in Customer ($receiptNo)',
-        },
-      );
+      // Invoke create-gcash-payment edge function with 25-second timeout
+      final res = await widget.supabase.functions
+          .invoke(
+            'create-gcash-payment',
+            body: {
+              'request_id': reqId,
+              'amount': total,
+              'customerName': _customerName.isNotEmpty ? _customerName : 'Walk-in Customer',
+              'description': 'Slaughter Service Online Payment - Walk-in Customer ($receiptNo)',
+            },
+          )
+          .timeout(const Duration(seconds: 25));
+
+      // Guard against late Edge Function response after admin already cancelled or closed modal
+      if (attemptToken != _onlineAttemptToken || !mounted) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        return;
+      }
 
       final resData = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null;
       final checkoutUrl = resData?['checkout_url']?.toString();
@@ -3144,22 +3437,45 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
 
+      if (attemptToken != _onlineAttemptToken || !mounted) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        return;
+      }
+
       setState(() {
         _isProcessing = false;
         _isWaitingOnlinePayment = true;
       });
 
       _startOnlinePaymentPolling(reqId, receiptNo);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error generating online payment checkout: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+    } on TimeoutException {
+      if (attemptToken == _onlineAttemptToken) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        _onlineAttemptRequestId = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Online payment checkout timed out after 25 seconds. Please try again or switch to Cash.'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+          setState(() => _isProcessing = false);
+        }
       }
-      setState(() => _isProcessing = false);
+    } catch (e) {
+      if (attemptToken == _onlineAttemptToken) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        _onlineAttemptRequestId = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error generating online payment checkout: $e'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+          setState(() => _isProcessing = false);
+        }
+      }
     }
   }
 
@@ -3491,15 +3807,32 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   TextButton(
-                    onPressed: () {
-                      _pollTimer?.cancel();
-                      if (_realtimeChannel != null) {
-                        widget.supabase.removeChannel(_realtimeChannel!);
-                        _realtimeChannel = null;
-                      }
-                      setState(() => _isWaitingOnlinePayment = false);
-                    },
-                    child: const Text('Cancel & Return', style: TextStyle(color: Colors.grey)),
+                    onPressed: _isCancellingOnline
+                        ? null
+                        : () async {
+                            _onlineAttemptToken++;
+                            _pollTimer?.cancel();
+                            if (_realtimeChannel != null) {
+                              widget.supabase.removeChannel(_realtimeChannel!);
+                              _realtimeChannel = null;
+                            }
+                            setState(() => _isCancellingOnline = true);
+                            final reqIdToRevert = _onlineAttemptRequestId ?? _foundRequest?['id'];
+                            await _revertUnpaidOnlinePaymentAttempt(reqIdToRevert);
+                            _onlineAttemptRequestId = null;
+                            if (!mounted) return;
+                            setState(() {
+                              _isCancellingOnline = false;
+                              _isWaitingOnlinePayment = false;
+                              _checkoutUrl = null;
+                              _onlinePaymentLinkId = null;
+                              _selectedMethod = 'Cash';
+                            });
+                          },
+                    child: Text(
+                      _isCancellingOnline ? 'Cancelling...' : 'Cancel & Return',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                   Row(
                     children: [
@@ -3971,8 +4304,27 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                    onPressed: _isCancellingOnline
+                        ? null
+                        : () async {
+                            if (_isProcessing || _onlineAttemptRequestId != null) {
+                              _onlineAttemptToken++;
+                              setState(() => _isCancellingOnline = true);
+                              final reqIdToRevert = _onlineAttemptRequestId ?? _foundRequest?['id'];
+                              await _revertUnpaidOnlinePaymentAttempt(reqIdToRevert);
+                              _onlineAttemptRequestId = null;
+                              if (!mounted) return;
+                              setState(() {
+                                _isCancellingOnline = false;
+                                _isProcessing = false;
+                              });
+                            }
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                    child: Text(
+                      _isCancellingOnline ? 'Cancelling...' : 'Cancel',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   if (_selectedMethod.contains('Online') || _selectedMethod.contains('PayMongo')) ...[
