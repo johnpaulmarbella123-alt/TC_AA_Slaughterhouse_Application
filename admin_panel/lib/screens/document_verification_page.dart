@@ -743,6 +743,19 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
       final refNo = 'MI-${DateTime.now().year}-${req['id'].toString().padLeft(3, '0')}';
       final notes = _notesCtrl.text.trim();
       await widget.supabase.from('requests').update({'status': 'doc_verified'}).eq('id', req['id']);
+
+      // Mark customer's profile as document-verified so 2nd+ bookings fast-track straight to Inspection
+      final reqUserId = req['user_id']?.toString().trim();
+      if (reqUserId != null && reqUserId.isNotEmpty) {
+        try {
+          await widget.supabase.from('profiles').update({
+            'documents_verified': true,
+            'documents_verified_at': DateTime.now().toUtc().toIso8601String(),
+          }).eq('id', reqUserId);
+        } catch (profErr) {
+          debugPrint('Profile documents_verified update notice: $profErr');
+        }
+      }
       AuditLogService.instance.log(
         action: 'documents_verified',
         module: 'Document Verification',

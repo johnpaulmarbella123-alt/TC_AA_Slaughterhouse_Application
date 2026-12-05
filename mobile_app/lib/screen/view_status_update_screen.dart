@@ -151,8 +151,11 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
     final paySt = (pay?['status'] ?? pay?['payment_status'] ?? '')
         .toString()
         .toLowerCase();
-    if (st == 'released') return 'Meat Released';
-    if (st == 'out_for_delivery') return 'Out for Delivery';
+    final releaseNotes = (req?['release_notes'] ?? '').toString();
+    final hasReadyForReleaseNotice = releaseNotes.contains('Notified ready for collection');
+    if (st == 'released') return 'Meat Released / Dispatched';
+    if (st == 'out_for_delivery') return 'Dispatching — Out for Delivery';
+    if (hasReadyForReleaseNotice) return 'Ready for Release / Dispatch';
     if (st == 'paid' || paySt == 'paid') return 'Payment Confirmed';
     if (st == 'payment_pending') return 'Ready for Payment';
     if (st == 'releasable' || st == 'completed') return 'Processing Complete';
@@ -1318,22 +1321,31 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
          (_payment!['payment_status'] ?? '').toString().toLowerCase() == 'paid');
     final isMarket = (_request?['request_type'] ?? '').toString().toLowerCase() == 'market';
 
+    final releaseNotes = (_request?['release_notes'] ?? '').toString();
+    final hasReadyForReleaseNotice = releaseNotes.contains('Notified ready for collection');
+    final noticeMatch = RegExp(r'Notified ready for collection at ([0-9T:\.\-\+Z]+)').firstMatch(releaseNotes);
+    final noticeTimeStr = noticeMatch != null ? _formatDateTime(noticeMatch.group(1)) : '';
+    final releasedTimeStr = _formatDateTime(_request?['released_at']);
+
     // Map status into stage completion level:
     // 0: Request Received
     // 1: Document Verified
     // 2: Slaughter Inspection
     // 3: Slaughter Operation
     // 4: Processing Complete
-    // 5: Ready for Delivery / Ready for Pickup
+    // 5: Ready for Release / Ready for Dispatch
+    // 6: Dispatching / Meat Released
     int currentStageIndex = 0;
     if (['doc_verified', 'doc_approved'].contains(status)) {
       currentStageIndex = 1;
     } else if (status == 'slaughter_started' || status == 'in_progress') {
       currentStageIndex = 3;
     } else if (status == 'releasable') {
-      currentStageIndex = 4;
-    } else if (['payment_pending', 'paid', 'out_for_delivery', 'released', 'completed'].contains(status)) {
+      currentStageIndex = hasReadyForReleaseNotice ? 5 : 4;
+    } else if (['payment_pending', 'paid'].contains(status)) {
       currentStageIndex = 5;
+    } else if (['out_for_delivery', 'released', 'completed'].contains(status)) {
+      currentStageIndex = 6;
     } else if (['post_mortem_failed', 'condemned'].contains(status)) {
       currentStageIndex = 3;
     } else if (_inspection != null) {
@@ -1344,21 +1356,41 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
 
     String step5Title;
     bool step5Completed;
+    String step6Title;
+    bool step6Completed;
 
     if (isMarket) {
+      step5Title = (isPaid || hasReadyForReleaseNotice || status == 'out_for_delivery' || status == 'released')
+          ? 'Ready for Dispatch'
+          : 'Waiting for Payment (Dispatch)';
+      step5Completed = isPaid || hasReadyForReleaseNotice || status == 'out_for_delivery' || status == 'released';
+
       if (status == 'released') {
-        step5Title = 'Delivered to Market Stall';
-        step5Completed = true;
+        step6Title = 'Dispatched & Delivered to Market Stall';
+        step6Completed = true;
       } else if (status == 'out_for_delivery') {
-        step5Title = 'Out for Delivery';
-        step5Completed = true;
+        step6Title = 'Dispatching — Out for Delivery';
+        step6Completed = true;
       } else {
-        step5Title = 'Ready for Delivery';
-        step5Completed = currentStageIndex >= 5 && isPaid;
+        step6Title = 'Dispatching / Delivery';
+        step6Completed = false;
       }
     } else {
-      step5Title = isPaid ? 'Ready for Pickup' : 'Waiting for Cashier Payment';
-      step5Completed = currentStageIndex >= 5 && isPaid;
+      step5Title = hasReadyForReleaseNotice
+          ? 'Ready for Release (Notified)'
+          : (isPaid ? 'Ready for Release / Pickup' : 'Waiting for Cashier Payment');
+      step5Completed = hasReadyForReleaseNotice || (currentStageIndex >= 5 && isPaid) || status == 'released';
+
+      if (status == 'released') {
+        step6Title = 'Meat Released / Dispatched';
+        step6Completed = true;
+      } else if (hasReadyForReleaseNotice) {
+        step6Title = 'Dispatching — Ready at Releasing Bay';
+        step6Completed = true;
+      } else {
+        step6Title = 'Dispatching / Meat Release';
+        step6Completed = false;
+      }
     }
 
     final reqTimeStr = _formatDateTime(createdAt);
@@ -1373,7 +1405,7 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
         time: reqTimeStr.isNotEmpty
             ? reqTimeStr
             : DateFormat('yyyy-MM-dd  hh:mm a').format(baseDate),
-        isCompleted: true, // If approved, request is received
+        isCompleted: true,
       ),
       _ProcessStep(
         title: isSeparateFacility ? 'Document Verification (Bypassed — Emergency)' : 'Document Verified',
@@ -1409,11 +1441,21 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
       ),
       _ProcessStep(
         title: step5Title,
-        time: currentStageIndex >= 5
-            ? DateFormat('yyyy-MM-dd  hh:mm a')
-                .format(baseDate.add(const Duration(hours: 42)))
+        time: step5Completed
+            ? (noticeTimeStr.isNotEmpty
+                ? noticeTimeStr
+                : _formatDateTime(_payment?['updated_at'] ?? _payment?['created_at']))
             : '',
         isCompleted: step5Completed,
+      ),
+      _ProcessStep(
+        title: step6Title,
+        time: step6Completed
+            ? (releasedTimeStr.isNotEmpty
+                ? releasedTimeStr
+                : (noticeTimeStr.isNotEmpty ? noticeTimeStr : _formatDateTime(_request?['updated_at'])))
+            : '',
+        isCompleted: step6Completed,
       ),
     ];
 

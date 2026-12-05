@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/notification_service.dart';
 import '../services/staff_notification_service.dart';
 import '../services/inspection_documents_pdf_generator.dart';
@@ -3384,28 +3385,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     'Other Non-Infectious Cause',
   ];
 
-  (double min, double max) _getAcceptableWeightRange(String? type, int count) {
-    final t = (type ?? '').toLowerCase();
-    final heads = count > 0 ? count : 1;
-    if (t.contains('cattle') || t.contains('cow') || t.contains('carabao')) {
-      return (100.0 * heads, 500.0 * heads);
-    } else if (t.contains('goat') || t.contains('sheep')) {
-      return (10.0 * heads, 40.0 * heads);
-    } else if (t.contains('poultry') || t.contains('chicken')) {
-      return (0.8 * heads, 5.0 * heads);
-    }
-    // Default to Hog / Swine / Pig
-    return (40.0 * heads, 160.0 * heads);
-  }
-
-  bool _isWeightInRange(double weight, String? type, int count) {
-    final range = _getAcceptableWeightRange(type, count);
-    return weight >= range.$1 && weight <= range.$2;
-  }
-
   void _checkAutoDetermination() {
-    final count = _effectivePassedCount > 0 ? _effectivePassedCount : _totalHeads;
-    final type = widget.request['livestock_type']?.toString();
     final weight = double.tryParse(_carcassCtrl.text.trim());
 
     // 0. While Ante-Mortem is Pending, lock process stage at Ante-Mortem
@@ -3427,13 +3407,13 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
       }
     }
 
-    // 2. Early override / completion: auto-mark Complete if weight is entered & within acceptable range AND (Post-Mortem passes, Partial Part Condemnation, or partial batch has healthy heads)
+    // 2. Early override / completion: auto-mark Complete if a positive weight is entered AND (Post-Mortem passes, Partial Part Condemnation, or partial batch has healthy heads)
     if (weight != null &&
-        _isWeightInRange(weight, type, count) &&
+        weight > 0 &&
         (_postMortem == 'Passed' || _isPartialPartCondemnation || _isPartialBatch)) {
       _processStage = 'Complete';
-    } else if (_processStage == 'Complete' && (weight == null || !_isWeightInRange(weight, type, count))) {
-      // Revert if weight is removed or not acceptable
+    } else if (_processStage == 'Complete' && (weight == null || weight <= 0)) {
+      // Revert if weight is removed or non-positive
       _processStage = _antiMortem == 'Separate Facility' ? 'Separate Facility (Weighing)' : 'Weighing';
     }
   }
@@ -4412,11 +4392,193 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     }
   }
 
+  String? _vetCertificateUrl() {
+    final s = widget.request['vet_certificate']?.toString().trim() ?? '';
+    return s.isNotEmpty ? s : null;
+  }
+
+  void _showVetCertificateDialog(BuildContext context, String refNo, String url) {
+    final isHardCopy = url.startsWith('hard_copy://');
+    final canAutoPassAnteMortem = _antiMortem == 'Pending';
+    final alreadyPassed = _antiMortem == 'Passed';
+
+    showDialog(
+      context: context,
+      builder: (dCtx) => Dialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: Container(
+          width: 560,
+          constraints: const BoxConstraints(maxHeight: 620),
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.medical_services_outlined, color: Color(0xFF047857), size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Veterinary Health Certificate — $refNo',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(dCtx),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.surfaceBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Submitted Veterinary Health Certificate',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkPrimary,
+                                ),
+                              ),
+                            ),
+                            if (!isHardCopy)
+                              TextButton.icon(
+                                onPressed: () async {
+                                  final uri = Uri.tryParse(url);
+                                  if (uri != null && await canLaunchUrl(uri)) {
+                                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                  }
+                                },
+                                icon: const Icon(Icons.open_in_new, size: 14),
+                                label: const Text('Open Full Size', style: TextStyle(fontSize: 12)),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        if (isHardCopy)
+                          Text(
+                            'Physical hard copy Veterinary Health Certificate presented on-site.',
+                            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
+                          )
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              url,
+                              height: 300,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Container(
+                                height: 80,
+                                alignment: Alignment.center,
+                                color: Colors.grey.shade200,
+                                child: const Text(
+                                  'Preview unavailable — click Open Full Size to view',
+                                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (alreadyPassed) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF6EE7B7)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle, size: 15, color: Color(0xFF047857)),
+                          SizedBox(width: 6),
+                          Text(
+                            'Ante-Mortem Already Passed',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                  ],
+                  TextButton(
+                    onPressed: () => Navigator.pop(dCtx),
+                    child: const Text('Close', style: TextStyle(color: Colors.grey)),
+                  ),
+                  if (canAutoPassAnteMortem) ...[
+                    const SizedBox(width: 10),
+                    ElevatedButton.icon(
+                      onPressed: _isLoading
+                          ? null
+                          : () {
+                              Navigator.pop(dCtx);
+                              const autoNote = 'Verified Veterinary Health Certificate — Ante-Mortem auto-passed.';
+                              setState(() {
+                                _antiMortem = 'Passed';
+                                _healthIssueDetected = false;
+                                if (_processStage == 'Ante-Mortem' || _processStage == 'Pending') {
+                                  _processStage = 'Slaughtering';
+                                }
+                                final existing = _notesCtrl.text.trim();
+                                if (!existing.contains(autoNote)) {
+                                  _notesCtrl.text = existing.isEmpty ? autoNote : '$existing\n$autoNote';
+                                }
+                              });
+                              _updateProcess();
+                            },
+                      icon: const Icon(Icons.verified_rounded, size: 16, color: Colors.white),
+                      label: const Text(
+                        'Verify Vet Cert & Pass Ante-Mortem',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12.5),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F5132),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ref = 'MI-${DateTime.now().year}-${widget.request['id'].toString().padLeft(3, '0')}';
     final cust = widget.request['customer_name']?.toString() ?? 'Unknown';
     final type = widget.request['request_type'] == 'market' ? 'Market' : 'Barangay';
+    final vetCertUrl = _vetCertificateUrl();
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -4428,9 +4590,32 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Update Slaughter Process', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              const Text('Update the process stage and inspection results.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Update Slaughter Process', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        SizedBox(height: 4),
+                        Text('Update the process stage and inspection results.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  if (vetCertUrl != null)
+                    OutlinedButton.icon(
+                      onPressed: () => _showVetCertificateDialog(context, ref, vetCertUrl),
+                      icon: const Icon(Icons.medical_services_outlined, size: 16),
+                      label: const Text('View Vet Certificate', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF047857),
+                        side: const BorderSide(color: Color(0xFF6EE7B7)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                    ),
+                ],
+              ),
               if (widget.request['animals_in_lot'] is List &&
                   (widget.request['animals_in_lot'] as List).isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -4710,36 +4895,10 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           builder: (context) {
                             final count = _effectivePassedCount > 0 ? _effectivePassedCount : _totalHeads;
                             final type = widget.request['livestock_type']?.toString() ?? 'Livestock';
-                            final range = _getAcceptableWeightRange(type, count);
-                            final w = double.tryParse(_carcassCtrl.text.trim());
-                            if (w == null) {
-                              return Text(
-                                'Acceptable range: ${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg ($count head $type)',
-                                style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
-                              );
-                            }
-                            final inRange = _isWeightInRange(w, type, count);
-                            return Row(
-                              children: [
-                                Icon(
-                                  inRange ? Icons.check_circle_outline : Icons.info_outline,
-                                  size: 13,
-                                  color: inRange ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    inRange
-                                        ? 'Within acceptable range (${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg)'
-                                        : 'Outside typical range (${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg)',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      color: inRange ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            final unit = count == 1 ? 'head' : 'heads';
+                            return Text(
+                              '$count $unit $type',
+                              style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                             );
                           },
                         ),

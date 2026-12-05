@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'animated_select_dropdown.dart';
+import '../utils/text_capitalization_formatters.dart';
 import '../theme.dart';
 
 /// Represents one animal head inside a slaughter request's `animals_in_lot` JSONB list.
@@ -332,10 +333,11 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextFormField(
-                          initialValue: item.earTag,
+                          initialValue: item.earTag.toUpperCase(),
                           textCapitalization: TextCapitalization.characters,
+                          inputFormatters: const [UpperCaseTextFormatter()],
                           onChanged: (v) {
-                            item.earTag = v;
+                            item.earTag = v.toUpperCase();
                             setState(() {});
                             widget.onChanged(widget.items);
                           },
@@ -392,10 +394,11 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        initialValue: item.earTag,
+                        initialValue: item.earTag.toUpperCase(),
                         textCapitalization: TextCapitalization.characters,
+                        inputFormatters: const [UpperCaseTextFormatter()],
                         onChanged: (v) {
-                          item.earTag = v;
+                          item.earTag = v.toUpperCase();
                           setState(() {});
                           widget.onChanged(widget.items);
                         },

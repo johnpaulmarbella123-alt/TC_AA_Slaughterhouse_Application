@@ -196,6 +196,15 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         'reviewed_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', id);
 
+      if (approve && userId != null && userId.toString().trim().isNotEmpty) {
+        try {
+          await supabase.from('profiles').update({
+            'documents_verified': false,
+            'documents_verified_at': null,
+          }).eq('id', userId);
+        } catch (_) {}
+      }
+
       await NotificationService.sendNotificationSafely(
         supabase,
         userId: userId,

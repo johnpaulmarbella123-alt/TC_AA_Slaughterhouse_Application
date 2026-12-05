@@ -534,12 +534,35 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         (i) => assignedLot[i].toJson(i),
       );
 
+      // Check if this customer's role documents are already verified on file (2nd+ transaction fast-track)
+      bool fastTrackToInspection = false;
+      final reqUserId = request['user_id']?.toString().trim();
+      if (reqUserId != null && reqUserId.isNotEmpty) {
+        try {
+          final prof = await supabase
+              .from('profiles')
+              .select('documents_verified, role_document_url')
+              .eq('id', reqUserId)
+              .maybeSingle();
+          final isDocsVerified = prof?['documents_verified'] == true ||
+              prof?['documents_verified']?.toString() == 'true';
+          final hasRoleDoc = (prof?['role_document_url'] ?? '').toString().trim().isNotEmpty ||
+              (request['barangay_certificate'] ?? '').toString().trim().isNotEmpty ||
+              (request['business_permit'] ?? '').toString().trim().isNotEmpty;
+          fastTrackToInspection = isDocsVerified && hasRoleDoc;
+        } catch (ftErr) {
+          debugPrint('Fast-track profile check notice: $ftErr');
+        }
+      }
+
+      final targetStatus = fastTrackToInspection ? 'doc_verified' : 'approved';
+
       // 1. Update request status, locked marking, animal_count, and ear-tagged animals_in_lot
       try {
         await supabase
             .from('requests')
             .update({
-              'status': 'approved',
+              'status': targetStatus,
               'marking': existingMarking,
               'animal_count': assignedLot.length,
               'animals_in_lot': serializedLot,
@@ -550,7 +573,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         await supabase
             .from('requests')
             .update({
-              'status': 'approved',
+              'status': targetStatus,
               'marking': existingMarking,
               'animal_count': assignedLot.length,
             })
@@ -558,13 +581,14 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
       }
 
       AuditLogService.instance.log(
-        action: 'request_approved',
+        action: fastTrackToInspection ? 'request_approved_fast_tracked' : 'request_approved',
         module: 'Receiving',
         targetId: request['id']?.toString(),
         targetRef: (request['reference_no'] ?? 'REQ-${request['id']}').toString(),
         details: {
           'customer': request['customer_name'] ?? '',
           'marking': existingMarking,
+          'fast_tracked_to_inspection': fastTrackToInspection,
         },
       );
 
@@ -580,23 +604,44 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
       }
 
       // 3. Send notification to customer safely
+      final refNo = 'MI-${DateTime.now().year}-${request['id'].toString().padLeft(3, '0')}';
       await NotificationService.sendNotificationSafely(
         supabase,
         userId: request['user_id'],
-        title: 'Approved Request',
-        message:
-            'Your slaughter request has been approved for $dateStr to bring your animals',
-        type: 'request_approved',
+        title: fastTrackToInspection ? 'Approved & Fast-Tracked to Inspection' : 'Approved Request',
+        message: fastTrackToInspection
+            ? 'Your slaughter request ($refNo) has been approved for $dateStr and fast-tracked directly to Ante-Mortem Inspection (account documents already verified on file).'
+            : 'Your slaughter request has been approved for $dateStr to bring your animals',
+        type: fastTrackToInspection ? 'doc_verified' : 'request_approved',
+        referenceNo: refNo,
       );
+
+      if (fastTrackToInspection) {
+        await StaffNotificationService.sendStaffNotification(
+          targetRole: 'Inspector',
+          type: 'doc_verified',
+          title: 'Ready for Ante-Mortem (Fast-Tracked)',
+          message: '$refNo ($customerName) approved & fast-tracked (verified repeat account) — ready for inspection.',
+          requestId: (request['id'] as num).toInt(),
+          referenceNo: refNo,
+          dedupKey: 'req_${request['id']}_doc_verified',
+        );
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Row(
+            content: Row(
               children: [
-                Icon(Icons.check_circle, color: Colors.white, size: 20),
-                SizedBox(width: 8),
-                Text('Request approved — notification sent to customer'),
+                const Icon(Icons.check_circle, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    fastTrackToInspection
+                        ? 'Approved & Fast-Tracked to Inspection (Verified Account)'
+                        : 'Request approved — notification sent to customer',
+                  ),
+                ),
               ],
             ),
             backgroundColor: const Color(0xFF38A169),
