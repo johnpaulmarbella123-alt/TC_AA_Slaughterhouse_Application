@@ -507,6 +507,7 @@ class _VerifyDocumentsDialog extends StatefulWidget {
 class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
   final _notesCtrl = TextEditingController();
   final Map<String, bool> _verifiedMap = {};
+  bool _permanentRoleDocVerified = false;
   final Map<String, String> _docUrls = {};
   final Map<String, bool> _uploadingMap = {};
   bool _isSaving = false;
@@ -530,6 +531,34 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
     _isOnlineCustomer = hasPermit && hasOwnership;
 
     _buildDocMap();
+    _loadPermanentRoleDocStatus();
+  }
+
+  Future<void> _loadPermanentRoleDocStatus() async {
+    final userId = widget.request['user_id']?.toString().trim();
+    if (userId == null || userId.isEmpty) return;
+    try {
+      final prof = await widget.supabase
+          .from('profiles')
+          .select('documents_verified, role_doc_renewal_required')
+          .eq('id', userId)
+          .maybeSingle();
+      final isDocsVerified = prof?['documents_verified'] == true ||
+          prof?['documents_verified']?.toString() == 'true';
+      final renewalRequired = prof?['role_doc_renewal_required'] == true ||
+          prof?['role_doc_renewal_required']?.toString() == 'true';
+      if (isDocsVerified && !renewalRequired && mounted) {
+        final roleDocLabel = widget.request['request_type'] == 'barangay'
+            ? 'Barangay Certificate'
+            : 'Business Permit';
+        if ((_docUrls[roleDocLabel] ?? '').isNotEmpty) {
+          setState(() {
+            _permanentRoleDocVerified = true;
+            _verifiedMap[roleDocLabel] = true;
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -744,13 +773,15 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
       final notes = _notesCtrl.text.trim();
       await widget.supabase.from('requests').update({'status': 'doc_verified'}).eq('id', req['id']);
 
-      // Mark customer's profile as document-verified so 2nd+ bookings fast-track straight to Inspection
+      // Mark customer's permanent Role Document as verified and clear any pending renewal flag
       final reqUserId = req['user_id']?.toString().trim();
       if (reqUserId != null && reqUserId.isNotEmpty) {
         try {
           await widget.supabase.from('profiles').update({
             'documents_verified': true,
             'documents_verified_at': DateTime.now().toUtc().toIso8601String(),
+            'role_doc_renewal_required': false,
+            'role_doc_renewal_reason': null,
           }).eq('id', reqUserId);
         } catch (profErr) {
           debugPrint('Profile documents_verified update notice: $profErr');
@@ -956,14 +987,36 @@ class _VerifyDocumentsDialogState extends State<_VerifyDocumentsDialog> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  docLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isVerified ? const Color(0xFF276749) : AppColors.inkPrimary,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        docLabel,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: isVerified ? const Color(0xFF276749) : AppColors.inkPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (_permanentRoleDocVerified &&
+                        (docLabel == 'Barangay Certificate' || docLabel == 'Business Permit')) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF86EFAC)),
+                        ),
+                        child: const Text(
+                          'Permanent on File ✓',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF166534)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (!isOnline) ...[

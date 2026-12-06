@@ -77,6 +77,8 @@ class _SettingsPageState extends State<SettingsPage>
 
   // ─── 5. CUSTOMER ACCOUNTS STATE ───
   List<Map<String, dynamic>>? _customerAccounts = [];
+  DateTime? _globalDocRenewalAt;
+  String _globalDocRenewalReason = '';
   List<Map<String, dynamic>> _deletedCustomerAccounts = [];
   bool _loadingCustomers = false;
   String _customerSearchQuery = '';
@@ -2822,10 +2824,30 @@ class _SettingsPageState extends State<SettingsPage>
         debugPrint('Deleted customer archive query notice: $e');
       }
 
+      DateTime? globalRenewalAt;
+      String globalRenewalReason = '';
+      try {
+        final docReqRow = await client
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'document_requirements')
+            .maybeSingle();
+        final val = docReqRow?['value'];
+        if (val is Map) {
+          final rawAt = val['renewal_mandated_at']?.toString().trim();
+          if (rawAt != null && rawAt.isNotEmpty) {
+            globalRenewalAt = DateTime.tryParse(rawAt)?.toLocal();
+          }
+          globalRenewalReason = (val['renewal_reason'] ?? '').toString().trim();
+        }
+      } catch (_) {}
+
       if (mounted) {
         setState(() {
           _customerAccounts = customers;
           _deletedCustomerAccounts = deletedArchive;
+          _globalDocRenewalAt = globalRenewalAt;
+          _globalDocRenewalReason = globalRenewalReason;
           _loadingCustomers = false;
         });
       }
@@ -2892,7 +2914,7 @@ class _SettingsPageState extends State<SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Send an official warning notifying $name that their account will be deactivated if the issue persists. (Current warnings: $currentWarnings)',
+                  'Step 1 of 2 (Warning): Send an official warning notifying $name that their account will be deactivated if the issue persists. Clicking Deactivate a 2nd time will deactivate the account.',
                   style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
                 ),
                 const SizedBox(height: 12),
@@ -2996,37 +3018,9 @@ class _SettingsPageState extends State<SettingsPage>
     final name = (customer['display_name'] ?? customer['phone'] ?? customer['email'] ?? 'this customer').toString();
     final warningCount = (customer['warning_count'] as num?)?.toInt() ?? 0;
 
-    // Enforce mandatory Warn-Before-Deactivate policy
+    // Merged 2-step Deactivate flow: 1st click sends an official warning; 2nd click deactivates the account.
     if (currentlyActive && warningCount < 1) {
-      final sendWarn = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Row(
-            children: [
-              Icon(Icons.shield_outlined, color: Color(0xFFD97706), size: 22),
-              SizedBox(width: 8),
-              Expanded(child: Text('Warning Required First', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
-            ],
-          ),
-          content: Text(
-            'Before deactivating $name, you must first issue at least one official warning so the customer is informed and given a chance to resolve the issue.',
-            style: const TextStyle(fontSize: 13.5),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD97706), foregroundColor: Colors.white),
-              onPressed: () => Navigator.pop(ctx, true),
-              icon: const Icon(Icons.warning_amber_rounded, size: 16),
-              label: const Text('Issue Warning First'),
-            ),
-          ],
-        ),
-      );
-      if (sendWarn == true && mounted) {
-        await _issueCustomerWarning(customer);
-      }
+      await _issueCustomerWarning(customer);
       return;
     }
 
@@ -3337,6 +3331,243 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
+  Future<void> _requireCustomerDocRenewal(Map<String, dynamic> customer) async {
+    final uid = customer['id']?.toString();
+    if (uid == null || uid.isEmpty) return;
+    final name = (customer['display_name'] ?? 'Customer').toString().trim();
+    final isMarket = _resolveDealerRoleLabel(customer).toLowerCase().contains('market');
+    final docName = isMarket ? 'Business Permit' : 'Barangay Certificate';
+    final reasonCtrl = TextEditingController(
+      text: 'Please upload an updated copy of your $docName before your next booking.',
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.update_rounded, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Require $docName Renewal')),
+          ],
+        ),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Customer: $name\n\nThis will require the customer to upload a fresh $docName on their next slaughter booking and route it through Document Verification once.',
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Reason / Instruction for Customer',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Require Renewal'),
+          ),
+        ],
+      ),
+    );
+
+    final reason = reasonCtrl.text.trim().isNotEmpty
+        ? reasonCtrl.text.trim()
+        : 'Please upload an updated copy of your $docName.';
+    reasonCtrl.dispose();
+    if (confirmed != true) return;
+
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final client = Supabase.instance.client;
+      await client.from('profiles').update({
+        'role_doc_renewal_required': true,
+        'role_doc_renewal_reason': reason,
+        'documents_verified': false,
+        'documents_verified_at': null,
+      }).eq('id', uid);
+
+      await NotificationService.sendNotificationSafely(
+        client,
+        userId: uid,
+        title: '$docName Renewal Required',
+        message: reason,
+        type: 'doc_renewal_required',
+      );
+
+      AuditLogService.instance.log(
+        action: 'customer_doc_renewal_mandated',
+        module: 'Settings',
+        targetId: uid,
+        targetRef: name,
+        details: {'document': docName, 'reason': reason},
+      );
+
+      await _loadCustomerAccounts();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$name is now required to renew their $docName on their next booking.'),
+            backgroundColor: const Color(0xFFD97706),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to mandate renewal: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _mandateGlobalDocRenewal() async {
+    final reasonCtrl = TextEditingController(
+      text: _globalDocRenewalReason.isNotEmpty
+          ? _globalDocRenewalReason
+          : 'Annual permit renewal / updated LGU document requirements. Please upload your latest Barangay Certificate or Business Permit.',
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.campaign_outlined, color: Color(0xFFD97706)),
+            SizedBox(width: 8),
+            Expanded(child: Text('Mandate Global Document Renewal')),
+          ],
+        ),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'All registered customers whose Barangay Certificate or Business Permit was uploaded before now will be required to upload an updated copy once before their next booking.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Notice / Requirement Reason',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Mandate for All Customers'),
+          ),
+        ],
+      ),
+    );
+
+    final reason = reasonCtrl.text.trim().isNotEmpty
+        ? reasonCtrl.text.trim()
+        : 'Updated document requirements mandated by Admin.';
+    reasonCtrl.dispose();
+    if (confirmed != true) return;
+
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final client = Supabase.instance.client;
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      await client.from('system_settings').upsert({
+        'key': 'document_requirements',
+        'value': {
+          'renewal_mandated_at': nowIso,
+          'renewal_reason': reason,
+          'mandated_by': _settingsService.profileName.isNotEmpty ? _settingsService.profileName : 'Admin',
+        },
+      });
+
+      AuditLogService.instance.log(
+        action: 'global_doc_renewal_mandated',
+        module: 'Settings',
+        targetRef: 'All Customers',
+        details: {'renewal_mandated_at': nowIso, 'reason': reason},
+      );
+
+      await _loadCustomerAccounts();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Global Role Document renewal mandate is now active.'),
+            backgroundColor: Color(0xFFD97706),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to set global mandate: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _clearGlobalDocRenewal() async {
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      await Supabase.instance.client.from('system_settings').upsert({
+        'key': 'document_requirements',
+        'value': {
+          'renewal_mandated_at': null,
+          'renewal_reason': '',
+        },
+      });
+      await _loadCustomerAccounts();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Global document renewal mandate cleared.'),
+            backgroundColor: Color(0xFF16A34A),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to clear mandate: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   Widget _buildCustomerAccountsTab(bool isDark) {
     final all = _customerAccounts ?? <Map<String, dynamic>>[];
     final activeCount = all.where((c) => c['is_active'] != false).length;
@@ -3388,17 +3619,64 @@ class _SettingsPageState extends State<SettingsPage>
                   ],
                 ),
               ),
-              ElevatedButton.icon(
-                onPressed: _loadingCustomers ? null : _loadCustomerAccounts,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Refresh'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF16A34A),
-                  foregroundColor: Colors.white,
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _mandateGlobalDocRenewal,
+                    icon: const Icon(Icons.campaign_outlined, size: 17),
+                    label: const Text('Mandate Global Doc Renewal'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFD97706),
+                      side: const BorderSide(color: Color(0xFFF59E0B)),
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: _loadingCustomers ? null : _loadCustomerAccounts,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Refresh'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF16A34A),
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
+          if (_globalDocRenewalAt != null) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF2B2214) : const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFF59E0B)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Active Global Renewal Mandate (${DateFormat('MMM d, yyyy • h:mm a').format(_globalDocRenewalAt!)}): $_globalDocRenewalReason',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _clearGlobalDocRenewal,
+                    child: const Text('Clear', style: TextStyle(color: Color(0xFFD97706), fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           Wrap(
             spacing: 12,
@@ -3741,12 +4019,14 @@ class _SettingsPageState extends State<SettingsPage>
                       ),
                     if (isActive)
                       OutlinedButton.icon(
-                        onPressed: () => _issueCustomerWarning(c),
-                        icon: const Icon(Icons.warning_amber_rounded, size: 16),
-                        label: const Text('Warn'),
+                        onPressed: () => _requireCustomerDocRenewal(c),
+                        icon: const Icon(Icons.update_rounded, size: 16),
+                        label: Text(
+                          c['role_doc_renewal_required'] == true ? 'Renewal Pending' : 'Require Renewal',
+                        ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFC2410C),
-                          side: const BorderSide(color: Color(0xFFFB923C)),
+                          foregroundColor: const Color(0xFFD97706),
+                          side: const BorderSide(color: Color(0xFFF59E0B)),
                         ),
                       ),
                     OutlinedButton.icon(

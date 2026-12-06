@@ -16,6 +16,22 @@ class DocumentVerificationResult {
   });
 }
 
+class AutoDetectedDocument {
+  final String? detectedType;
+  final bool isValid;
+  final String message;
+  final List<String> detectedKeywords;
+  final String extractedSnippet;
+
+  AutoDetectedDocument({
+    required this.detectedType,
+    required this.isValid,
+    required this.message,
+    this.detectedKeywords = const [],
+    this.extractedSnippet = '',
+  });
+}
+
 class DocumentVerifier {
   /// Verifies whether an image is a legitimate certificate or scanned document
   /// matching the specified [documentType].
@@ -538,5 +554,109 @@ class DocumentVerifier {
       detectedKeywords: markers,
       extractedSnippet: snippet(120),
     );
+  }
+
+  /// Automatically identifies which certificate type in [allowedTypes] an OCR
+  /// text belongs to, using strict 4-way mutual exclusion.
+  @visibleForTesting
+  static AutoDetectedDocument autoClassifyOcrText(
+    String rawText,
+    List<String> allowedTypes,
+  ) {
+    final fullText = rawText.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    final words = fullText.split(' ').where((w) => w.trim().length > 1).toList();
+    if (words.length < 5) {
+      return AutoDetectedDocument(
+        detectedType: null,
+        isValid: false,
+        message:
+            'Image does not contain readable document text. Please upload a clear photo of the certificate.',
+        extractedSnippet: fullText,
+      );
+    }
+
+    for (final candidate in allowedTypes) {
+      final res = classifyOcrText(rawText, candidate);
+      if (res.isValid) {
+        return AutoDetectedDocument(
+          detectedType: candidate,
+          isValid: true,
+          message: res.message,
+          detectedKeywords: res.detectedKeywords,
+          extractedSnippet: res.extractedSnippet,
+        );
+      }
+    }
+
+    // Check if it matched a DIFFERENT known certificate type outside allowedTypes for a helpful error
+    const allKnown = [
+      'Barangay Certificate',
+      'Business Permit',
+      'Proof of Ownership',
+      'Health certificate from veterinarian(optional)',
+    ];
+    for (final other in allKnown) {
+      if (allowedTypes.contains(other)) continue;
+      final res = classifyOcrText(rawText, other);
+      if (res.isValid) {
+        final shortOther = other.startsWith('Health certificate')
+            ? 'Veterinary Health Certificate'
+            : other;
+        return AutoDetectedDocument(
+          detectedType: null,
+          isValid: false,
+          message:
+              'Detected as $shortOther, which is not required for this upload (already saved on file or not applicable).',
+          detectedKeywords: res.detectedKeywords,
+          extractedSnippet: res.extractedSnippet,
+        );
+      }
+    }
+
+    return AutoDetectedDocument(
+      detectedType: null,
+      isValid: false,
+      message:
+          'Could not recognize this image as a valid ${allowedTypes.map((t) => t.startsWith('Health certificate') ? 'Veterinary Health Certificate' : t).join(' or ')}.',
+      extractedSnippet: fullText.length > 120 ? fullText.substring(0, 120) : fullText,
+    );
+  }
+
+  /// Runs ML Kit OCR once on [imageFile] and automatically classifies which
+  /// document slot in [allowedTypes] it matches.
+  static Future<AutoDetectedDocument> autoDetectCertificate({
+    File? imageFile,
+    Uint8List? imageBytes,
+    required List<String> allowedTypes,
+  }) async {
+    if (kIsWeb || imageFile == null) {
+      final fallbackType = allowedTypes.isNotEmpty ? allowedTypes.first : null;
+      return AutoDetectedDocument(
+        detectedType: fallbackType,
+        isValid: fallbackType != null,
+        message: fallbackType != null
+            ? 'Document loaded as $fallbackType.'
+            : 'No document slot available.',
+      );
+    }
+    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final inputImage = InputImage.fromFile(imageFile);
+      final RecognizedText recognizedText = await textRecognizer
+          .processImage(inputImage)
+          .timeout(const Duration(seconds: 4));
+      return autoClassifyOcrText(recognizedText.text, allowedTypes);
+    } catch (e) {
+      debugPrint('Error auto-detecting document via OCR: $e');
+      return AutoDetectedDocument(
+        detectedType: null,
+        isValid: false,
+        message: 'OCR scan failed. Please retake a clearer photo.',
+      );
+    } finally {
+      try {
+        await textRecognizer.close();
+      } catch (_) {}
+    }
   }
 }

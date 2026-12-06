@@ -168,5 +168,29 @@ void main() {
         expect(DocumentVerifier.classifyOcrText(randomPhotoText, slot).isValid, isFalse);
       }
     });
+
+    test('autoClassifyOcrText distinguishes Proof of Ownership vs Veterinary Health Certificate', () {
+      const bookingAllowed = [
+        'Proof of Ownership',
+        'Health certificate from veterinarian(optional)',
+      ];
+      final ownRes = DocumentVerifier.autoClassifyOcrText(proofOfOwnershipText, bookingAllowed);
+      expect(ownRes.isValid, isTrue);
+      expect(ownRes.detectedType, 'Proof of Ownership');
+
+      final vetRes = DocumentVerifier.autoClassifyOcrText(vetHealthCertText, bookingAllowed);
+      expect(vetRes.isValid, isTrue);
+      expect(vetRes.detectedType, 'Health certificate from veterinarian(optional)');
+
+      // Barangay Certificate is NOT in bookingAllowed (already permanent on file) -> rejected cleanly
+      final brgyRes = DocumentVerifier.autoClassifyOcrText(barangayCertText, bookingAllowed);
+      expect(brgyRes.isValid, isFalse);
+      expect(brgyRes.detectedType, isNull);
+
+      // Random photo -> rejected cleanly
+      final randRes = DocumentVerifier.autoClassifyOcrText(randomPhotoText, bookingAllowed);
+      expect(randRes.isValid, isFalse);
+      expect(randRes.detectedType, isNull);
+    });
   });
 }

@@ -150,7 +150,37 @@ class _RequestsContentState extends State<RequestsContent>
   String? vetCertificateUrl;
   String? _savedRoleDocumentUrl;
   bool _documentsVerified = false;
-  String selectedDocType = "Barangay Certificate";
+  bool _roleDocRenewalRequired = false;
+  String? _roleDocRenewalReason;
+  DateTime? _roleDocumentUpdatedAt;
+  DateTime? _globalDocRenewalMandatedAt;
+  String? _globalDocRenewalReason;
+  String selectedDocType = "Proof of Ownership";
+
+  bool get _needsRoleDocRenewal {
+    final activeDocUrl = isBarangay ? barangayCertificateUrl : businessPermitUrl;
+    final hasSaved = (_savedRoleDocumentUrl ?? '').trim().isNotEmpty ||
+        (activeDocUrl ?? '').trim().isNotEmpty;
+    if (!hasSaved) return true;
+    if (_roleDocRenewalRequired) return true;
+    if (_globalDocRenewalMandatedAt != null) {
+      if (_roleDocumentUpdatedAt == null ||
+          _roleDocumentUpdatedAt!.isBefore(_globalDocRenewalMandatedAt!)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String get _effectiveRenewalReason {
+    if (_roleDocRenewalRequired && (_roleDocRenewalReason ?? '').trim().isNotEmpty) {
+      return _roleDocRenewalReason!.trim();
+    }
+    if ((_globalDocRenewalReason ?? '').trim().isNotEmpty) {
+      return _globalDocRenewalReason!.trim();
+    }
+    return 'The administrator requires an updated copy of your certificate before your next booking.';
+  }
 
   @override
   void initState() {
@@ -360,12 +390,12 @@ class _RequestsContentState extends State<RequestsContent>
         resolvedRole = metaRole;
       }
 
-      // 2. Fetch latest profile from DB first so we also know display_name / address / dealer_category
+      // 2. Fetch latest profile from DB using actual public.profiles columns
       Map<String, dynamic>? profile;
       try {
         final res = await supabase
             .from('profiles')
-            .select('display_name, address, assigned_marking, marking_locked, official_dealer_name, customer_type, dealer_category, role_confirmed, municipality, barangay, market_name, stall_number, role_document_url, documents_verified')
+            .select('display_name, address, assigned_marking, marking_locked, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url, documents_verified, role_doc_renewal_required, role_doc_renewal_reason, role_document_updated_at')
             .eq('id', user.id)
             .maybeSingle();
         if (res != null) profile = Map<String, dynamic>.from(res);
@@ -373,7 +403,7 @@ class _RequestsContentState extends State<RequestsContent>
         try {
           final res = await supabase
               .from('profiles')
-              .select('display_name, address, assigned_marking, marking_locked, official_dealer_name, customer_type, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url, documents_verified')
+              .select('display_name, address, assigned_marking, marking_locked, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url')
               .eq('id', user.id)
               .maybeSingle();
           if (res != null) profile = Map<String, dynamic>.from(res);
@@ -381,22 +411,29 @@ class _RequestsContentState extends State<RequestsContent>
           try {
             final res = await supabase
                 .from('profiles')
-                .select('display_name, address, assigned_marking, marking_locked, official_dealer_name, customer_type, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url')
+                .select('display_name, address')
                 .eq('id', user.id)
                 .maybeSingle();
             if (res != null) profile = Map<String, dynamic>.from(res);
-          } catch (_) {
-            try {
-              final res = await supabase
-                  .from('profiles')
-                  .select('display_name, address')
-                  .eq('id', user.id)
-                  .maybeSingle();
-              if (res != null) profile = Map<String, dynamic>.from(res);
-            } catch (_) {}
-          }
+          } catch (_) {}
         }
       }
+
+      // Fetch global document requirement / renewal mandate from system_settings
+      try {
+        final docReqRow = await supabase
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'document_requirements')
+            .maybeSingle();
+        final val = docReqRow?['value'];
+        if (val is Map) {
+          final mandatedRaw = val['renewal_mandated_at']?.toString().trim();
+          _globalDocRenewalMandatedAt =
+              (mandatedRaw != null && mandatedRaw.isNotEmpty) ? DateTime.tryParse(mandatedRaw)?.toUtc() : null;
+          _globalDocRenewalReason = val['renewal_reason']?.toString().trim();
+        }
+      } catch (_) {}
 
       if (profile != null) {
         if (profile['display_name'] != null && profile['display_name'].toString().trim().isNotEmpty) {
@@ -471,13 +508,25 @@ class _RequestsContentState extends State<RequestsContent>
         final profDocUrl = profile['role_document_url']?.toString().trim();
         final profDocsVerified = profile['documents_verified'] == true ||
             profile['documents_verified']?.toString() == 'true';
+        final profRenewalReq = profile['role_doc_renewal_required'] == true ||
+            profile['role_doc_renewal_required']?.toString() == 'true';
+        final profRenewalReason = profile['role_doc_renewal_reason']?.toString().trim();
+        final profDocUpdatedRaw = profile['role_document_updated_at']?.toString().trim();
         _documentsVerified = profDocsVerified;
+        _roleDocRenewalRequired = profRenewalReq;
+        _roleDocRenewalReason = profRenewalReason;
+        _roleDocumentUpdatedAt = (profDocUpdatedRaw != null && profDocUpdatedRaw.isNotEmpty)
+            ? DateTime.tryParse(profDocUpdatedRaw)?.toUtc()
+            : null;
         if (profDocUrl != null && profDocUrl.isNotEmpty) {
           _savedRoleDocumentUrl = profDocUrl;
-          if (profCategory == 'market') {
-            businessPermitUrl ??= profDocUrl;
-          } else if (profCategory == 'barangay') {
-            barangayCertificateUrl ??= profDocUrl;
+          // Only auto-attach the permanent role document when no Admin renewal is required
+          if (!_needsRoleDocRenewal) {
+            if (profCategory == 'market') {
+              businessPermitUrl ??= profDocUrl;
+            } else if (profCategory == 'barangay') {
+              barangayCertificateUrl ??= profDocUrl;
+            }
           }
         }
       }
@@ -904,18 +953,21 @@ class _RequestsContentState extends State<RequestsContent>
     }
 
     final hasRoleDoc = isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null;
-    final needsOwnershipDoc = !_documentsVerified && ownershipUrl == null;
-    if (!hasRoleDoc || needsOwnershipDoc) {
+    if (!hasRoleDoc || _needsRoleDocRenewal) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            !hasRoleDoc
-                ? (isBarangay
-                    ? "Please upload your Barangay Certificate"
-                    : "Please upload your Business Permit")
-                : "Please upload Proof of Ownership for your first booking",
+            isBarangay
+                ? "Please upload an updated Barangay Certificate as required by the administrator"
+                : "Please upload an updated Business Permit as required by the administrator",
           ),
         ),
+      );
+      return;
+    }
+    if (ownershipUrl == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please upload Proof of Livestock Ownership for this booking")),
       );
       return;
     }
@@ -1752,24 +1804,33 @@ class _RequestsContentState extends State<RequestsContent>
         url = supabase.storage.from('request-documents').getPublicUrl(filePath);
       }
 
+      final effectiveIsBarangay = _roleLocked ? isBarangay : (_selectedRoleKey == 'barangay');
       final isRoleDocUpload =
-          (isBarangay && type == "Barangay Certificate") ||
-          (!isBarangay && type == "Business Permit");
+          (effectiveIsBarangay && type == "Barangay Certificate") ||
+          (!effectiveIsBarangay && type == "Business Permit");
       bool replacedVerifiedRoleDoc = false;
 
       if (isRoleDocUpload && _roleLocked) {
+        final nowIso = DateTime.now().toUtc().toIso8601String();
         try {
           await supabase.from('profiles').update({
             'role_document_url': url,
+            'role_document_updated_at': nowIso,
+            'role_doc_renewal_required': false,
+            'role_doc_renewal_reason': null,
             'documents_verified': false,
             'documents_verified_at': null,
           }).eq('id', user.id);
-          replacedVerifiedRoleDoc = _documentsVerified;
+          replacedVerifiedRoleDoc = _documentsVerified || _roleDocRenewalRequired;
           _savedRoleDocumentUrl = url;
+          _roleDocumentUpdatedAt = DateTime.now().toUtc();
+          _roleDocRenewalRequired = false;
+          _roleDocRenewalReason = null;
           _documentsVerified = false;
         } catch (_) {}
       } else if (isRoleDocUpload) {
         _savedRoleDocumentUrl = url;
+        _roleDocumentUpdatedAt = DateTime.now().toUtc();
       }
 
       setState(() {
@@ -2016,9 +2077,15 @@ class _RequestsContentState extends State<RequestsContent>
 
     if (confirmed != true || !mounted) return;
 
+    final chosenDocUrl = isChoosingBarangay ? barangayCertificateUrl : businessPermitUrl;
+    final nowUtc = DateTime.now().toUtc();
     setState(() {
       isBarangay = isChoosingBarangay;
       _isRoleLocked = true;
+      _savedRoleDocumentUrl = chosenDocUrl;
+      _roleDocumentUpdatedAt = nowUtc;
+      _roleDocRenewalRequired = false;
+      _roleDocRenewalReason = null;
       if (isChoosingBarangay) {
         _savedMunicipality = (selectedMunicipality ?? '').trim();
         _savedBarangay = (selectedBarangay ?? '').trim();
@@ -2050,11 +2117,13 @@ class _RequestsContentState extends State<RequestsContent>
         await supabase.from('profiles').update({
           'dealer_category': chosenRole,
           'role_confirmed': true,
-          'municipality': isChoosingBarangay ? _savedMunicipality : null,
           'barangay': isChoosingBarangay ? selectedBarangay : null,
           'market_name': !isChoosingBarangay ? _marketNameController.text.trim() : null,
           'stall_number': !isChoosingBarangay ? _marketStallController.text.trim() : null,
-          'role_document_url': isChoosingBarangay ? barangayCertificateUrl : businessPermitUrl,
+          'role_document_url': chosenDocUrl,
+          'role_document_updated_at': nowUtc.toIso8601String(),
+          'role_doc_renewal_required': false,
+          'role_doc_renewal_reason': null,
         }).eq('id', user.id);
       } catch (_) {
         try {
@@ -2064,7 +2133,7 @@ class _RequestsContentState extends State<RequestsContent>
             'barangay': isChoosingBarangay ? selectedBarangay : null,
             'market_name': !isChoosingBarangay ? _marketNameController.text.trim() : null,
             'stall_number': !isChoosingBarangay ? _marketStallController.text.trim() : null,
-            'role_document_url': isChoosingBarangay ? barangayCertificateUrl : businessPermitUrl,
+            'role_document_url': chosenDocUrl,
           }).eq('id', user.id);
         } catch (_) {}
       }
@@ -3630,20 +3699,380 @@ class _RequestsContentState extends State<RequestsContent>
     );
   }
 
+  String _friendlyDocLabel(String rawType) {
+    if (rawType.startsWith('Health certificate')) return 'Veterinary Health Certificate';
+    return rawType;
+  }
+
+  Future<void> _pickAndAutoDetectDocuments({required bool fromCamera}) async {
+    try {
+      final List<XFile> pickedFiles = [];
+      if (fromCamera) {
+        final XFile? shot = await picker.pickImage(
+          source: ImageSource.camera,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 70,
+        );
+        if (shot != null) pickedFiles.add(shot);
+      } else {
+        final List<XFile> multi = await picker.pickMultiImage(
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 70,
+        );
+        pickedFiles.addAll(multi);
+      }
+
+      if (pickedFiles.isEmpty || !mounted) return;
+
+      final roleDocLabel = isBarangay ? "Barangay Certificate" : "Business Permit";
+      final allowedTypes = <String>[
+        if (_needsRoleDocRenewal) roleDocLabel,
+        "Proof of Ownership",
+        "Health certificate from veterinarian(optional)",
+      ];
+
+      // Show OCR scanning progress dialog
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          content: Row(
+            children: [
+              const CircularProgressIndicator(color: Color(0xFF1E855A)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  pickedFiles.length == 1
+                      ? 'Scanning & detecting document type...'
+                      : 'Scanning & auto-detecting ${pickedFiles.length} documents...',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final List<Map<String, dynamic>> scanned = [];
+      final Set<String> seenTypes = {};
+
+      try {
+        for (final xf in pickedFiles) {
+          final bytes = await xf.readAsBytes();
+          final file = kIsWeb ? null : File(xf.path);
+          final res = await DocumentVerifier.autoDetectCertificate(
+            imageFile: file,
+            imageBytes: bytes,
+            allowedTypes: allowedTypes,
+          );
+
+          bool isDuplicate = false;
+          if (res.isValid && res.detectedType != null) {
+            if (seenTypes.contains(res.detectedType)) {
+              isDuplicate = true;
+            } else {
+              seenTypes.add(res.detectedType!);
+            }
+          }
+
+          scanned.add({
+            'xfile': xf,
+            'bytes': bytes,
+            'detectedType': isDuplicate ? null : res.detectedType,
+            'isValid': res.isValid && !isDuplicate,
+            'message': isDuplicate
+                ? 'Duplicate ${_friendlyDocLabel(res.detectedType!)} selected — keeping first one.'
+                : res.message,
+          });
+        }
+      } finally {
+        if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      if (!mounted) return;
+
+      final validItems = scanned.where((e) => e['isValid'] == true).toList();
+
+      // Single confirmation dialog showing all auto-detected documents
+      final bool? proceed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Row(
+            children: [
+              Icon(
+                validItems.isNotEmpty ? Icons.document_scanner_outlined : Icons.error_outline,
+                color: validItems.isNotEmpty ? const Color(0xFF1E855A) : Colors.red.shade700,
+                size: 22,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Auto-Detected Documents',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 340,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: scanned.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, idx) {
+                  final item = scanned[idx];
+                  final isValid = item['isValid'] == true;
+                  final bytes = item['bytes'] as Uint8List;
+                  final label = item['detectedType'] != null
+                      ? _friendlyDocLabel(item['detectedType'].toString())
+                      : 'Not Recognized (Skipped)';
+                  return Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: isValid ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isValid ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(
+                            bytes,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    isValid ? Icons.check_circle : Icons.cancel,
+                                    size: 15,
+                                    color: isValid ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isValid ? const Color(0xFF166534) : const Color(0xFF991B1B),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (!isValid) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  item['message'].toString(),
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF991B1B), height: 1.25),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            if (validItems.isNotEmpty)
+              ElevatedButton.icon(
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.cloud_upload_outlined, size: 16, color: Colors.white),
+                label: Text(
+                  validItems.length == 1 ? 'Upload (1)' : 'Upload All (${validItems.length})',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E855A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+          ],
+        ),
+      );
+
+      if (proceed != true || validItems.isEmpty || !mounted) return;
+
+      final user = supabase.auth.currentUser;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Please login first")),
+        );
+        return;
+      }
+
+      // Upload all valid auto-detected documents
+      final List<String> uploadedLabels = [];
+      for (int i = 0; i < validItems.length; i++) {
+        final item = validItems[i];
+        final type = item['detectedType'].toString();
+        final bytes = item['bytes'] as Uint8List;
+        final fileName = "${DateTime.now().millisecondsSinceEpoch}_$i.jpg";
+        final filePath = "${user.id}/$fileName";
+
+        await supabase.storage.from('request-documents').uploadBinary(
+          filePath,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+        );
+        String url;
+        try {
+          url = await supabase.storage
+              .from('request-documents')
+              .createSignedUrl(filePath, 60 * 60 * 24 * 365);
+        } catch (_) {
+          url = supabase.storage.from('request-documents').getPublicUrl(filePath);
+        }
+
+        final isRoleDocUpload =
+            (isBarangay && type == "Barangay Certificate") ||
+            (!isBarangay && type == "Business Permit");
+        if (isRoleDocUpload) {
+          final nowUtc = DateTime.now().toUtc();
+          try {
+            await supabase.from('profiles').update({
+              'role_document_url': url,
+              'role_document_updated_at': nowUtc.toIso8601String(),
+              'role_doc_renewal_required': false,
+              'role_doc_renewal_reason': null,
+              'documents_verified': false,
+              'documents_verified_at': null,
+            }).eq('id', user.id);
+          } catch (_) {}
+          _savedRoleDocumentUrl = url;
+          _roleDocumentUpdatedAt = nowUtc;
+          _roleDocRenewalRequired = false;
+          _roleDocRenewalReason = null;
+          _documentsVerified = false;
+        }
+
+        setState(() {
+          if (type == "Barangay Certificate") {
+            barangayCertificateUrl = url;
+          } else if (type == "Business Permit") {
+            businessPermitUrl = url;
+          } else if (type == "Proof of Ownership") {
+            ownershipUrl = url;
+          } else if (type == "Health certificate from veterinarian(optional)") {
+            vetCertificateUrl = url;
+          }
+        });
+        uploadedLabels.add(_friendlyDocLabel(type));
+      }
+
+      if (mounted && uploadedLabels.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✓ Auto-detected & uploaded: ${uploadedLabels.join(', ')}'),
+            backgroundColor: const Color(0xFF1E855A),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Upload error: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showAutoDetectSourceChooser() async {
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const Text(
+              "Upload Documents",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+              child: Text(
+                "Please provide a scanned copy or clear photo of the official document.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Color(0xFF1E855A)),
+              title: const Text("Take Photo"),
+              subtitle: const Text("Capture the physical certificate directly"),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Color(0xFF1E855A)),
+              title: const Text("Select from Gallery"),
+              subtitle: const Text("Choose image from your photo album"),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == 'gallery') {
+      await _pickAndAutoDetectDocuments(fromCamera: false);
+    } else if (source == 'camera') {
+      await _pickAndAutoDetectDocuments(fromCamera: true);
+    }
+  }
+
   Widget _buildUploadBox() {
     final roleDocLabel = isBarangay ? "Barangay Certificate" : "Business Permit";
-    final hasSavedRoleDoc = isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null;
-    final docOptions = isBarangay
-        ? ["Barangay Certificate", "Proof of Ownership", "Health certificate from veterinarian(optional)"]
-        : ["Business Permit", "Proof of Ownership", "Health certificate from veterinarian(optional)"];
-
-    if (!docOptions.contains(selectedDocType)) {
-      selectedDocType = hasSavedRoleDoc ? "Proof of Ownership" : docOptions.first;
-    }
+    final hasPermanentRoleDoc = !_needsRoleDocRenewal &&
+        (isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null);
 
     return Column(
       children: [
-        if (hasSavedRoleDoc) ...[
+        if (hasPermanentRoleDoc) ...[
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 12),
@@ -3662,7 +4091,7 @@ class _RequestsContentState extends State<RequestsContent>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "$roleDocLabel — Saved on File ✓",
+                        "$roleDocLabel — Permanent on File ✓",
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -3670,25 +4099,65 @@ class _RequestsContentState extends State<RequestsContent>
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        _documentsVerified
-                            ? "Verified account: future bookings fast-track straight to Inspection. Proof of Ownership & Vet Cert are optional."
-                            : "Auto-attached from your account — no need to re-upload.",
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF15803D), height: 1.3),
+                      const Text(
+                        "Saved permanently on your account — just upload Proof of Ownership (+ optional Vet Cert) below.",
+                        style: TextStyle(fontSize: 11, color: Color(0xFF15803D), height: 1.3),
                       ),
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: () => _pickDocument(roleDocLabel),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text(
-                    "Replace",
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+              ],
+            ),
+          ),
+        ] else ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFF59E0B)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309), size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        "Action Required: Upload Updated $roleDocLabel",
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _effectiveRenewalReason,
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.3),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _pickDocument(roleDocLabel),
+                    icon: const Icon(Icons.upload_file, size: 16, color: Colors.white),
+                    label: Text(
+                      "Upload Updated $roleDocLabel",
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
                   ),
                 ),
               ],
@@ -3699,7 +4168,7 @@ class _RequestsContentState extends State<RequestsContent>
           painter: DashRectPainter(color: Colors.grey.shade400, strokeWidth: 1, gap: 4),
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -3708,45 +4177,15 @@ class _RequestsContentState extends State<RequestsContent>
                 Icon(Icons.cloud_upload_outlined, size: 36, color: Colors.grey.shade400),
                 const SizedBox(height: 10),
                 Text(
-                  _documentsVerified
-                      ? "Optional: upload a fresh Proof of Ownership or Veterinary Health Certificate for this batch"
-                      : "Upload Proof of Ownership and optional Veterinary Health Certificate",
+                  hasPermanentRoleDoc
+                      ? "Upload proof of ownership and optional veterinary health certificate"
+                      : "Upload your updated $roleDocLabel, proof of ownership, and optional veterinary health certificate",
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12, color: Colors.grey),
                 ),
-                const SizedBox(height: 14),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    "Uploading as",
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                AnimatedSelectDropdown<String>(
-                  value: selectedDocType,
-                  items: docOptions,
-                  labelBuilder: (d) {
-                    if (d == roleDocLabel && hasSavedRoleDoc) return "$d (Replace saved)";
-                    if (d == "Proof of Ownership" && _documentsVerified) return "Proof of Ownership (optional)";
-                    return d;
-                  },
-                  isExpanded: true,
-                  openUpward: true,
-                  backgroundColor: Colors.grey.shade100,
-                  borderColor: const Color(0xFFE2E8F0),
-                  textColor: const Color(0xFF1E293B),
-                  iconColor: const Color(0xFF64748B),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  onChanged: (value) {
-                    setState(() => selectedDocType = value);
-                  },
-                ),
                 const SizedBox(height: 12),
                 ElevatedButton(
-                  onPressed: () {
-                    _pickDocument(selectedDocType);
-                  },
+                  onPressed: _showAutoDetectSourceChooser,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: Colors.black87,
@@ -3766,9 +4205,11 @@ class _RequestsContentState extends State<RequestsContent>
 
   Widget _buildRequiredDocsList() {
     final roleDocLabel = isBarangay ? "Barangay Certificate" : "Business Permit";
-    final docs = isBarangay
-        ? ["Barangay Certificate", "Proof of Ownership", "Health certificate from veterinarian(optional)"]
-        : ["Business Permit", "Proof of Ownership", "Health certificate from veterinarian(optional)"];
+    final docs = [
+      roleDocLabel,
+      "Proof of Ownership",
+      "Health certificate from veterinarian(optional)",
+    ];
 
     return Container(
       width: double.infinity,
@@ -3780,25 +4221,33 @@ class _RequestsContentState extends State<RequestsContent>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: docs.map((doc) {
-          final isAttached =
-              (doc == "Barangay Certificate" && barangayCertificateUrl != null) ||
-              (doc == "Business Permit" && businessPermitUrl != null) ||
-              (doc == "Proof of Ownership" && ownershipUrl != null) ||
-              (doc == "Health certificate from veterinarian(optional)" && vetCertificateUrl != null);
+          final isRoleDoc = doc == roleDocLabel;
+          final isAttached = isRoleDoc
+              ? (!_needsRoleDocRenewal && (isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null))
+              : (doc == "Proof of Ownership" && ownershipUrl != null) ||
+                (doc == "Health certificate from veterinarian(optional)" && vetCertificateUrl != null);
           String displayLabel = doc;
-          if (doc == roleDocLabel && isAttached) {
-            displayLabel = "$doc (Saved on file)";
-          } else if (doc == "Proof of Ownership" && _documentsVerified && !isAttached) {
-            displayLabel = "Proof of Ownership (optional — verified account)";
+          if (isRoleDoc) {
+            displayLabel = isAttached
+                ? "$doc (Permanent on file)"
+                : "$doc (Renewal required by Admin)";
+          } else if (doc == "Proof of Ownership") {
+            displayLabel = isAttached
+                ? "Proof of Ownership (Uploaded)"
+                : "Proof of Ownership (Required per booking)";
           }
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
                 Icon(
-                  isAttached ? Icons.check_circle : Icons.info_outline,
+                  isAttached
+                      ? Icons.check_circle
+                      : (isRoleDoc ? Icons.warning_amber_rounded : Icons.info_outline),
                   size: 16,
-                  color: isAttached ? Colors.green : const Color(0xFF1976D2),
+                  color: isAttached
+                      ? Colors.green
+                      : (isRoleDoc ? const Color(0xFFD97706) : const Color(0xFF1976D2)),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -3806,8 +4255,10 @@ class _RequestsContentState extends State<RequestsContent>
                     displayLabel,
                     style: TextStyle(
                       fontSize: 13.5,
-                      color: isAttached ? const Color(0xFF166534) : const Color(0xFF1976D2),
-                      fontWeight: isAttached ? FontWeight.w600 : FontWeight.w400,
+                      color: isAttached
+                          ? const Color(0xFF166534)
+                          : (isRoleDoc ? const Color(0xFF92400E) : const Color(0xFF1976D2)),
+                      fontWeight: isAttached || isRoleDoc ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ),
