@@ -76,7 +76,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         'Customer Records',
         'Meat Dealers Directory',
         'Customer Reviews',
-        if (AppSettingsService.instance.isSuperAdmin) 'Audit Logs',
+        if (AppSettingsService.instance.isAdmin) 'Audit Logs',
       ];
 
   String _normalizeTab(String? tab) {
@@ -905,7 +905,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                     _buildMeatDealersDirectoryTab(),
                                   ] else if (_activeTab == 'Customer Reviews') ...[
                                     const CustomerReviewsView(),
-                                  ] else if (_activeTab == 'Audit Logs' && AppSettingsService.instance.isSuperAdmin) ...[
+                                  ] else if (_activeTab == 'Audit Logs' && AppSettingsService.instance.isAdmin) ...[
                                     AuditLogsTab(activeDateRange: _getActiveDateRange()),
                                   ],
                                 ],

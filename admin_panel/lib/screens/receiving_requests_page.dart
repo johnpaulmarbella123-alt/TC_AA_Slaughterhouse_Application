@@ -2868,9 +2868,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
               'display_name': AppSettingsService.instance.profileName.isNotEmpty
                   ? AppSettingsService.instance.profileName
                   : 'Slaughterhouse Admin',
-              'role': AppSettingsService.instance.isSuperAdmin
-                  ? 'super_admin'
-                  : AppSettingsService.instance.currentRole.toLowerCase(),
+              'role': AppSettingsService.instance.currentRole.toLowerCase(),
             });
             return currentAdminUid;
           } catch (profErr) {
@@ -2882,7 +2880,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
           final anyAdmin = await widget.supabase
               .from('profiles')
               .select('id')
-              .inFilter('role', ['super_admin', 'admin', 'clerk', 'inspector'])
+              .inFilter('role', ['admin', 'clerk', 'inspector'])
               .limit(1)
               .maybeSingle();
           if (anyAdmin != null && anyAdmin['id'] != null) {

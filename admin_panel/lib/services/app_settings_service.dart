@@ -102,7 +102,7 @@ class StaffAccount {
   String? avatarUrl;
   String? password;
 
-  static const List<String> availableRoles = ['Super Admin', 'Admin', 'Clerk', 'Inspector'];
+  static const List<String> availableRoles = ['Admin', 'Clerk', 'Inspector'];
 
   StaffAccount({
     required this.id,
@@ -117,8 +117,7 @@ class StaffAccount {
 
   static String normalizeRole(String rawRole) {
     final r = rawRole.trim().toLowerCase();
-    if (r == 'super admin' || r == 'superadmin' || r == 'super_admin') return 'Super Admin';
-    if (r == 'admin') return 'Admin';
+    if (r == 'super admin' || r == 'superadmin' || r == 'super_admin' || r == 'admin') return 'Admin';
     if (r.contains('inspector')) return 'Inspector';
     if (r == 'clerk' ||
         r == 'receiving clerk' ||
@@ -537,7 +536,7 @@ class AppSettingsService extends ChangeNotifier {
               ? jsonDecode(rawVal) as List
               : (rawVal as List);
           _staffAccounts.clear();
-          bool upgradedPrimary = false;
+          bool normalizedLegacyRoles = false;
           for (var item in decoded) {
             StaffAccount? acct;
             if (item is Map<String, dynamic>) {
@@ -546,22 +545,30 @@ class AppSettingsService extends ChangeNotifier {
               acct = StaffAccount.fromJson(Map<String, dynamic>.from(item));
             }
             if (acct != null) {
+              final rawRole = (item is Map ? (item['role']?.toString() ?? '') : acct.role);
+              final normalized = StaffAccount.normalizeRole(acct.role);
               if (acct.email.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com' &&
-                  StaffAccount.normalizeRole(acct.role) != 'Super Admin') {
-                acct.role = 'Super Admin';
-                upgradedPrimary = true;
+                  normalized != 'Admin') {
+                acct.role = 'Admin';
+                normalizedLegacyRoles = true;
+              } else if (rawRole.trim().toLowerCase() == 'super admin' ||
+                  rawRole.trim().toLowerCase() == 'superadmin' ||
+                  rawRole.trim().toLowerCase() == 'super_admin') {
+                acct.role = 'Admin';
+                normalizedLegacyRoles = true;
               }
               _staffAccounts.add(acct);
             }
           }
-          if (_profileEmail.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com' &&
-              StaffAccount.normalizeRole(_currentRole) == 'Admin') {
-            _currentRole = 'Super Admin';
+          if (_profileEmail.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com') {
+            _currentRole = 'Admin';
+          } else {
+            _currentRole = StaffAccount.normalizeRole(_currentRole);
           }
           final prefs = await SharedPreferences.getInstance();
           final list = _staffAccounts.map((s) => s.toJson()).toList();
           await prefs.setString('app_staff_json', jsonEncode(list));
-          if (upgradedPrimary) {
+          if (normalizedLegacyRoles) {
             await _saveStaffToPrefs();
           }
           debugPrint('reloadFromSupabase: Loaded ${_staffAccounts.length} staff accounts.');
@@ -652,7 +659,7 @@ class AppSettingsService extends ChangeNotifier {
       id: '8361ee85-bbb1-43fa-bf73-4b9daa9dcfe6',
       fullName: 'TCAASLAUGHTERHOUSE',
       email: 'tcaaslaughterhouse@gmail.com',
-      role: 'Super Admin',
+      role: 'Admin',
       isActive: true,
       createdAt: DateTime(2026, 11, 8),
       password: 'admin123',
@@ -708,12 +715,11 @@ class AppSettingsService extends ChangeNotifier {
     return ['Dr. Maria Clara Reyes'];
   }
 
-  String _currentRole = 'Super Admin';
-  String get currentRole => _currentRole;
-  bool get isSuperAdmin =>
-      StaffAccount.normalizeRole(_currentRole) == 'Super Admin';
+  String _currentRole = 'Admin';
+  String get currentRole => StaffAccount.normalizeRole(_currentRole);
   bool get isAdmin =>
-      isSuperAdmin || StaffAccount.normalizeRole(_currentRole) == 'Admin';
+      StaffAccount.normalizeRole(_currentRole) == 'Admin';
+  bool get isSuperAdmin => isAdmin;
   bool get isAdminOrSuperAdmin => isAdmin;
 
   void setCurrentRole(String role) {
@@ -732,7 +738,7 @@ class AppSettingsService extends ChangeNotifier {
       _profileName = staff.fullName;
       _profileEmail = staff.email;
       _currentRole = staff.email.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com'
-          ? 'Super Admin'
+          ? 'Admin'
           : StaffAccount.normalizeRole(staff.role);
       await prefs.setString('active_staff_override_email', staff.email);
       await _saveProfileToPrefs();
@@ -890,7 +896,7 @@ class AppSettingsService extends ChangeNotifier {
   /// 8: Illegal Slaughter Reports (Admin only)
   bool isModuleAllowed(int moduleIndex) {
     final normalized = StaffAccount.normalizeRole(_currentRole);
-    if (normalized == 'Super Admin' || normalized == 'Admin') return true;
+    if (normalized == 'Admin') return true;
 
     // All roles can access Dashboard (0) and Settings / My Profile (7)
     if (moduleIndex == 0 || moduleIndex == 7) return true;
@@ -1044,7 +1050,7 @@ class AppSettingsService extends ChangeNotifier {
           _profilePhotoUrl = meta['avatar_url'].toString().trim();
         }
         if (_profileEmail.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com') {
-          _currentRole = 'Super Admin';
+          _currentRole = 'Admin';
         } else if (meta['role'] != null) {
           _currentRole = StaffAccount.normalizeRole(meta['role'].toString());
         }

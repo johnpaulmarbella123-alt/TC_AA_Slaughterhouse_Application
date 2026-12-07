@@ -554,7 +554,7 @@ async function buildDeck() {
     highlights: [
       {
         title: 'Role-Based Workforce Control',
-        desc: 'Dedicated permissions for Super Admin, Admin, Clerk, and Meat Inspector—each staff role only sees their station queue.',
+        desc: 'Dedicated permissions for Admin, Clerk, and Meat Inspector—each staff role only sees their station queue.',
       },
       {
         title: 'Live Activity & Audit Dashboard',

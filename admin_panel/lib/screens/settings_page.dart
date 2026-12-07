@@ -87,8 +87,8 @@ class _SettingsPageState extends State<SettingsPage>
 
   int _currentTabIndex = 0;
 
-  int get _tabCount => _settingsService.isSuperAdmin ? 6 : 5;
-  int get _customersTabIndex => _settingsService.isSuperAdmin ? 5 : 4;
+  int get _tabCount => 6;
+  int get _customersTabIndex => 5;
 
   @override
   void initState() {
@@ -310,8 +310,8 @@ class _SettingsPageState extends State<SettingsPage>
   Widget build(BuildContext context) {
     // Hot-reload & role-switch resilience for Flutter Web
     _customerAccounts ??= [];
-    final isSuperAdmin = _settingsService.isSuperAdmin;
-    final tabCount = isSuperAdmin ? 6 : 5;
+    final isAdmin = _settingsService.isAdmin;
+    const tabCount = 6;
     if (_tabController.length != tabCount) {
       _tabController.dispose();
       _currentTabIndex = _currentTabIndex.clamp(0, tabCount - 1);
@@ -330,7 +330,6 @@ class _SettingsPageState extends State<SettingsPage>
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isAdmin = _settingsService.isAdmin;
 
     if (!isAdmin) {
       return Scaffold(
@@ -378,14 +377,13 @@ class _SettingsPageState extends State<SettingsPage>
                   const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
               unselectedLabelStyle:
                   const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-              tabs: [
-                const Tab(icon: Icon(Icons.payments_outlined, size: 20), text: 'Fees & Rates'),
-                if (isSuperAdmin)
-                  const Tab(icon: Icon(Icons.badge_outlined, size: 20), text: 'Staff Accounts & Roles'),
-                const Tab(icon: Icon(Icons.schedule_outlined, size: 20), text: 'Schedule & Capacity'),
-                const Tab(icon: Icon(Icons.person_outline, size: 20), text: 'My Profile'),
-                const Tab(icon: Icon(Icons.palette_outlined, size: 20), text: 'Appearance'),
-                const Tab(icon: Icon(Icons.people_outline, size: 20), text: 'Customer Accounts'),
+              tabs: const [
+                Tab(icon: Icon(Icons.payments_outlined, size: 20), text: 'Fees & Rates'),
+                Tab(icon: Icon(Icons.badge_outlined, size: 20), text: 'Staff Accounts & Roles'),
+                Tab(icon: Icon(Icons.schedule_outlined, size: 20), text: 'Schedule & Capacity'),
+                Tab(icon: Icon(Icons.person_outline, size: 20), text: 'My Profile'),
+                Tab(icon: Icon(Icons.palette_outlined, size: 20), text: 'Appearance'),
+                Tab(icon: Icon(Icons.people_outline, size: 20), text: 'Customer Accounts'),
               ],
             ),
           ),
@@ -396,7 +394,7 @@ class _SettingsPageState extends State<SettingsPage>
               index: _currentTabIndex.clamp(0, tabCount - 1),
               children: [
                 _buildFeesAndRatesTab(isDark),
-                if (isSuperAdmin) _buildStaffRolesTab(isDark),
+                _buildStaffRolesTab(isDark),
                 _buildScheduleCapacityTab(isDark),
                 _buildMyProfileTab(isDark),
                 _buildAppearanceTab(isDark),
@@ -1058,8 +1056,7 @@ class _SettingsPageState extends State<SettingsPage>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _buildMatrixRow('Super Admin', 'Full Governance: Staff Account Provisioning, Password Resets, Role Access, Audit Logs & All Executive Modules', isDark),
-                  _buildMatrixRow('Admin', 'Executive Dashboard, Operational Modules, Reports (excl. Audit Logs) & Operational Settings', isDark),
+                  _buildMatrixRow('Admin', 'Full System Access: Executive Dashboard, Staff Account Provisioning, Password Resets, Audit Logs, Reports & All Operational Modules', isDark),
                   _buildMatrixRow('Clerk', 'Clerk Pending-Tasks Dashboard, Receiving & New Requests, Document Verification, Payment & Cashiering, Meat Releasing, My Profile', isDark),
                   _buildMatrixRow('Inspector', 'Inspector Pending-Tasks Dashboard, Slaughter & Inspection (Ante/Post-Mortem & MIC), My Profile', isDark),
                 ],
@@ -1073,8 +1070,6 @@ class _SettingsPageState extends State<SettingsPage>
 
   Color _roleColor(String role) {
     switch (StaffAccount.normalizeRole(role)) {
-      case 'Super Admin':
-        return const Color(0xFFB45309);
       case 'Admin':
         return const Color(0xFF2D6A4F);
       case 'Clerk':
@@ -1397,9 +1392,12 @@ class _SettingsPageState extends State<SettingsPage>
 
   Widget _buildStaffRow(StaffAccount staff, bool isDark, List<String> rolesList) {
     final normalizedStaffRole = StaffAccount.normalizeRole(staff.role);
-    final isSuperAdminRow = normalizedStaffRole == 'Super Admin';
-    final assignableRoles =
-        rolesList.where((r) => r != 'Super Admin').toList();
+    final isPrimaryAdminRow =
+        staff.email.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com';
+    final isSelfRow =
+        staff.email.trim().toLowerCase() == _settingsService.profileEmail.trim().toLowerCase();
+    final isProtectedRow = isPrimaryAdminRow || isSelfRow;
+    final assignableRoles = List<String>.from(rolesList);
     final isCompact = MediaQuery.sizeOf(context).width < 700;
 
     final avatarWidget = CircleAvatar(
@@ -1442,28 +1440,28 @@ class _SettingsPageState extends State<SettingsPage>
       ],
     );
 
-    final roleWidget = isSuperAdminRow
+    final roleWidget = isProtectedRow
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: _roleColor('Super Admin').withValues(alpha: 0.14),
+              color: _roleColor('Admin').withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                color: _roleColor('Super Admin').withValues(alpha: 0.35),
+                color: _roleColor('Admin').withValues(alpha: 0.35),
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.shield_outlined,
-                    size: 14, color: _roleColor('Super Admin')),
+                    size: 14, color: _roleColor('Admin')),
                 const SizedBox(width: 6),
                 Text(
-                  'Super Admin',
+                  normalizedStaffRole,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: _roleColor('Super Admin'),
+                    color: _roleColor('Admin'),
                   ),
                 ),
               ],
@@ -1517,7 +1515,7 @@ class _SettingsPageState extends State<SettingsPage>
         Switch(
           value: staff.isActive,
           activeThumbColor: const Color(0xFF2D6A4F),
-          onChanged: isSuperAdminRow
+          onChanged: isProtectedRow
               ? null
               : (_) async {
                   await _settingsService.toggleStaffStatus(staff.id);
@@ -1533,10 +1531,12 @@ class _SettingsPageState extends State<SettingsPage>
       onPressed: () => _showResetStaffPasswordDialog(staff, isDark),
     );
 
-    final deleteOrLockWidget = isSuperAdminRow
-        ? const Tooltip(
-            message: 'Protected Super Admin account',
-            child: Padding(
+    final deleteOrLockWidget = isProtectedRow
+        ? Tooltip(
+            message: isPrimaryAdminRow
+                ? 'Protected primary Admin account'
+                : 'Currently signed-in Admin account',
+            child: const Padding(
               padding: EdgeInsets.all(8.0),
               child: Icon(Icons.lock_outline, color: Colors.grey, size: 18),
             ),
@@ -2080,8 +2080,8 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           const SizedBox(height: 24),
 
-          // Change Password Card — Super Admin ONLY (other staff passwords are managed exclusively by Super Admin)
-          if (_settingsService.isSuperAdmin)
+          // Change Password Card — Admin ONLY (Clerk/Inspector passwords are managed by Admin)
+          if (_settingsService.isAdmin)
             Card(
               color: isDark ? const Color(0xFF19211F) : Colors.white,
               child: Padding(
@@ -2219,7 +2219,7 @@ class _SettingsPageState extends State<SettingsPage>
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Staff password changes are managed exclusively by the Super Admin. Please contact your Super Admin if you need your password updated.',
+                      'Staff password changes are managed exclusively by the Admin. Please contact your Admin if you need your password updated.',
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.4,

@@ -1327,9 +1327,7 @@ class _DashboardPageState extends State<DashboardPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              AppSettingsService.instance.isSuperAdmin
-                  ? 'Welcome back, Super Admin'
-                  : 'Welcome back, Admin',
+              'Welcome back, ${AppSettingsService.instance.currentRole}',
               style: TextStyle(
                 fontSize: 24,
                 height: 32 / 24,
@@ -2117,7 +2115,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final cap = settings.scheduleCapacity;
     final staff = settings.staffAccounts.where((s) => s.isActive).toList();
     final adminCount = staff
-        .where((s) => ['Admin', 'Super Admin'].contains(StaffAccount.normalizeRole(s.role)))
+        .where((s) => StaffAccount.normalizeRole(s.role) == 'Admin')
         .length;
     final clerkCount = staff
         .where((s) => StaffAccount.normalizeRole(s.role) == 'Clerk')

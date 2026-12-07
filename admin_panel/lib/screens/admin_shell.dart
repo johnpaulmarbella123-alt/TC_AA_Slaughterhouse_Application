@@ -104,11 +104,9 @@ class _AdminShellState extends State<AdminShell> {
       case 6:
         return 'Analytics, abattoir records, dealer logs, customer reviews & audit trails';
       case 7:
-        return AppSettingsService.instance.isSuperAdmin
-            ? 'Configure fees, staff accounts & roles, schedule, profile, and appearance'
-            : AppSettingsService.instance.isAdmin
-                ? 'Configure fees, schedule, profile, appearance, and customer accounts'
-                : 'Manage your staff profile and account preferences';
+        return AppSettingsService.instance.isAdmin
+            ? 'Configure fees, staff accounts & roles, schedule, profile, appearance, and customer accounts'
+            : 'Manage your staff profile and account preferences';
       case 8:
         return 'Community whistleblower reports, evidence verification, and enforcement tracking';
       default:
@@ -206,13 +204,13 @@ class _AdminShellState extends State<AdminShell> {
       if (targetIndex == 6 && resolvedTab is String) {
         _reportsInitialTab = resolvedTab;
       } else if (targetIndex == 7 && resolvedTab == 'profile') {
-        _settingsInitialTab = AppSettingsService.instance.isSuperAdmin ? 3 : 2;
+        _settingsInitialTab = AppSettingsService.instance.isAdmin ? 3 : 0;
         _settingsNavVersion++;
       } else if (targetIndex == 7 && resolvedTab == 'customers') {
-        _settingsInitialTab = AppSettingsService.instance.isSuperAdmin ? 5 : 4;
+        _settingsInitialTab = 5;
         _settingsNavVersion++;
       } else if (targetIndex == 7 && resolvedTab is int) {
-        final maxTab = AppSettingsService.instance.isSuperAdmin ? 5 : 4;
+        final maxTab = AppSettingsService.instance.isAdmin ? 5 : 0;
         _settingsInitialTab = resolvedTab.clamp(0, maxTab);
         _settingsNavVersion++;
       } else if (targetIndex == 7) {
