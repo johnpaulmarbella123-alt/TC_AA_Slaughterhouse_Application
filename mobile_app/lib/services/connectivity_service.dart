@@ -56,7 +56,7 @@ class ConnectivityService {
     if (kIsWeb) return true;
 
     const hosts = [
-      'jacgcceaxblwgdxaeaqk.supabase.co',
+      'dptmguxbexqkmgxkrajj.supabase.co',
       'google.com',
       '1.1.1.1',
     ];

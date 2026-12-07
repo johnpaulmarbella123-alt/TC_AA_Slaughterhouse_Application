@@ -17,9 +17,9 @@ void main() async {
     debugPrint("dotenv loading error or file blocked by web server: $e");
   }
 
-  const defaultUrl = 'https://jacgcceaxblwgdxaeaqk.supabase.co';
+  const defaultUrl = 'https://dptmguxbexqkmgxkrajj.supabase.co';
   const defaultAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImphY2djY2VheGJsd2dkeGFlYXFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4MzE4MDMsImV4cCI6MjA5NDQwNzgwM30.UQZJMdhEKQ2KqOmcvqFg8-JWBuR5b9XtjphzAnKeW6c';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwdG1ndXhiZXhxa21neGtyYWpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4Nzc2ODAsImV4cCI6MjA5OTQ1MzY4MH0.2i7dNkVVeqoJg-i1Db4fy_bFV2lOAsDjqgr5YkD2GPQ';
 
   final supabaseUrl = dotenv.env['SUPABASE_URL'] ?? defaultUrl;
   final supabaseKey = dotenv.env['SUPABASE_ANON_KEY'] ?? defaultAnonKey;
