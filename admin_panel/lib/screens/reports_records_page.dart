@@ -299,7 +299,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       }).toList();
 
       try {
-        await RegularDealersService.instance.init();
+        await RegularDealersService.instance.reload();
         await RegularDealersService.instance.syncFromConfirmedProfiles();
         await RegularDealersService.instance.syncCustomersFromRequests(enriched);
       } catch (_) {}

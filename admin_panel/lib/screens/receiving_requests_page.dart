@@ -2112,19 +2112,27 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
       }
 
       // B. Add returning customers from requests who aren't in the default dealers roster
+      //    (skip any dealer explicitly deleted/tombstoned from Meat Dealers Directory)
       historyByName.forEach((upperName, hist) {
         if (!processedNames.contains(upperName)) {
-          processedNames.add(upperName);
           final rawName = hist['customer_name']?.toString() ?? upperName;
-          final mark = (hist['customer_marking'] ?? hist['marking'] ?? '').toString();
           final cat = (hist['request_type'] ?? 'barangay').toString().toLowerCase();
+          final uid = hist['user_id']?.toString();
+          if (dealersService.isDealerTombstoned(
+            userId: uid,
+            name: rawName,
+            category: cat,
+          )) {
+            return;
+          }
+          processedNames.add(upperName);
+          final mark = (hist['customer_marking'] ?? hist['marking'] ?? '').toString();
           final phone = hist['contact_number']?.toString();
           final mun = hist['municipality']?.toString();
           final brgy = hist['barangay']?.toString();
           final stall = hist['market_stall_number']?.toString();
           final store = hist['market_name']?.toString();
           final usualAnimal = hist['livestock_type']?.toString();
-          final uid = hist['user_id']?.toString();
 
           directory.add(_CustomerLookupItem(
             name: rawName,

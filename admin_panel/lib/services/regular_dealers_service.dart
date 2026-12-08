@@ -201,6 +201,9 @@ class RegularDealersService {
     return keys;
   }
 
+  bool isDealerTombstoned({String? userId, String? name, String? category}) =>
+      _isDealerTombstoned(userId: userId, name: name, category: category);
+
   bool _isDealerTombstoned({String? userId, String? name, String? category}) {
     if (_deletedDealerKeys.isEmpty) return false;
     final cleanCat = (category ?? '').trim().toLowerCase();
@@ -326,10 +329,23 @@ class RegularDealersService {
     try {
       final res = await supabase.from('regular_dealers').select();
       fetchedRemote = true;
-      tableDealers = res
-          .map((r) => RegularDealer.fromJson(Map<String, dynamic>.from(r)))
-          .where((d) => !_isDealerTombstoned(userId: d.userId, name: d.name, category: d.category))
-          .toList();
+      bool clearedStaleTombstone = false;
+      for (final raw in res) {
+        final d = RegularDealer.fromJson(Map<String, dynamic>.from(raw));
+        // An active row in public.regular_dealers is authoritative: clear any stale tombstone
+        if (d.isActive &&
+            _isDealerTombstoned(userId: d.userId, name: d.name, category: d.category)) {
+          for (final k in _tombstoneKeysFor(userId: d.userId, name: d.name, category: d.category)) {
+            if (_deletedDealerKeys.remove(k)) {
+              clearedStaleTombstone = true;
+            }
+          }
+        }
+        tableDealers.add(d);
+      }
+      if (clearedStaleTombstone) {
+        await _saveDeletedTombstones();
+      }
     } catch (e) {
       debugPrint('regular_dealers table query fallback: $e');
     }
