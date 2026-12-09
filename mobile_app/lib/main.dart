@@ -63,7 +63,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   void _handleConnectivityChanged() {
     // If the app launched offline and internet just came back, complete bootstrap automatically
-    if (_connectivity.isConnected.value && !_isSupabaseInitialized && !_isBootstrapping) {
+    if (_connectivity.isConnected.value &&
+        !_isSupabaseInitialized &&
+        !_isBootstrapping) {
       _bootstrapApp();
     }
   }
@@ -89,7 +91,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     try {
       if (!_isSupabaseInitialized) {
         if (mounted) {
-          setState(() => _loadingStatus = 'Connecting to Tabaco City Slaughterhouse...');
+          setState(
+            () =>
+                _loadingStatus = 'Connecting to Tabaco City Slaughterhouse...',
+          );
         }
         const fallbackUrl = 'https://jacgcceaxblwgdxaeaqk.supabase.co';
         const fallbackAnonKey =
