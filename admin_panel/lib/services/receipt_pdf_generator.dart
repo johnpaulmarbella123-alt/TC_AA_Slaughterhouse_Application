@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show rootBundle, Uint8List;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'cold_storage_calculator.dart';
 import 'pdf_unicode_fonts.dart';
 
 class ReceiptPdfGenerator {
@@ -84,12 +85,20 @@ class ReceiptPdfGenerator {
     final additionalFee = (fees['additional_fee'] as num?)?.toDouble() ?? 0.0;
     final overduePenalty = (fees['overdue_penalty'] as num?)?.toDouble() ?? 0.0;
     final coldStoragePenalty = (fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0;
+    final coldStorageNights = (fees['cold_storage_nights'] as num?)?.toInt() ??
+        (coldStoragePenalty > 0 ? (coldStoragePenalty / ColdStorageCalculator.ratePerNight).round() : 0);
+    final coldStorageLabel = fees['cold_storage_label']?.toString() ??
+        ColdStorageCalculator.formatLineLabel(coldStorageNights);
     final penaltyFee = (fees['penalty_fee'] as num?)?.toDouble() ?? 0.0;
     final isWarningOnly = tracking?['is_warning_only'] == true ||
         req['is_warning_only'] == true ||
         (req['process_notes'] ?? '').toString().contains('1ST OFFENSE');
 
     final totalAmount = (fees['total'] as num?)?.toDouble() ?? 0.0;
+    final balanceDue = (fees['balance_due'] as num?)?.toDouble() ?? 0.0;
+    final amountPaid = (fees['amount_paid'] as num?)?.toDouble() ??
+        (totalAmount - balanceDue).clamp(0.0, totalAmount);
+    final paidAtLabel = fees['paid_at_label']?.toString() ?? '';
     final rawTendered = (payment?['amount_tendered'] as num?)?.toDouble() ?? totalAmount;
     final tenderedAmount = rawTendered >= totalAmount ? rawTendered : totalAmount;
     final storedChange = (payment?['change_amount'] as num?)?.toDouble();
@@ -265,7 +274,7 @@ class ReceiptPdfGenerator {
           if (overduePenalty > 0)
             feeLine('Overdue Payment Penalty (1)', fmtAmt(overduePenalty), bold: true),
           if (coldStoragePenalty > 0)
-            feeLine('Cold Storage Penalty Fee (1)', fmtAmt(coldStoragePenalty), bold: true),
+            feeLine(coldStorageLabel, fmtAmt(coldStoragePenalty), bold: true),
           if (penaltyFee > 0)
             feeLine('Missed Schedule Penalty (1)', fmtAmt(penaltyFee), bold: true)
           else if (isWarningOnly)
@@ -274,21 +283,41 @@ class ReceiptPdfGenerator {
           dashedDivider(),
 
           // 4. Totals & Payment Summary
-          feeLine(
-            status == 'Verified' ? 'TOTAL PAID:' : 'TOTAL DUE:',
-            fmtAmt(totalAmount),
-            bold: true,
-            fontSize: titleSize,
-          ),
-          pw.SizedBox(height: 2),
-          feeLine(
-            'Tendered ($methodLabel):',
-            fmtAmt(status == 'Verified' ? tenderedAmount : 0.0),
-          ),
-          feeLine(
-            'Change:',
-            fmtAmt(status == 'Verified' ? changeAmount : 0.0),
-          ),
+          if (status == 'Verified' && balanceDue > 0) ...[
+            feeLine(
+              'TOTAL CHARGES:',
+              fmtAmt(totalAmount),
+              bold: true,
+              fontSize: titleSize,
+            ),
+            pw.SizedBox(height: 2),
+            feeLine(
+              'AMOUNT PAID ($methodLabel${paidAtLabel.isNotEmpty ? ', $paidAtLabel' : ''}):',
+              fmtAmt(amountPaid),
+            ),
+            feeLine(
+              'BALANCE DUE (Cash at Pickup):',
+              fmtAmt(balanceDue),
+              bold: true,
+              fontSize: titleSize,
+            ),
+          ] else ...[
+            feeLine(
+              status == 'Verified' ? 'TOTAL PAID:' : 'TOTAL DUE:',
+              fmtAmt(totalAmount),
+              bold: true,
+              fontSize: titleSize,
+            ),
+            pw.SizedBox(height: 2),
+            feeLine(
+              'Tendered ($methodLabel):',
+              fmtAmt(status == 'Verified' ? tenderedAmount : 0.0),
+            ),
+            feeLine(
+              'Change:',
+              fmtAmt(status == 'Verified' ? changeAmount : 0.0),
+            ),
+          ],
 
           dashedDivider(color: PdfColor.fromHex('#CBD5E1')),
 

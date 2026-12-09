@@ -9,14 +9,17 @@ import 'package:printing/printing.dart';
 import '../services/app_settings_service.dart';
 import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
+import '../services/cold_storage_calculator.dart';
 import '../services/notification_service.dart';
 import '../services/receipt_pdf_generator.dart';
 import '../services/regular_dealers_service.dart';
 import '../services/staff_notification_service.dart';
 import '../utils/daily_queue_filter.dart';
-import '../widgets/staff_notification_bell.dart';
+import '../utils/admin_responsive.dart';
 import '../widgets/walk_in_sms_helper.dart';
+import '../widgets/animated_select_dropdown.dart';
 import '../services/walk_in_sms_service.dart';
+import '../theme.dart';
 
 class PaymentCashieringPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -171,6 +174,8 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       target['carcass_weight'] = insp['carcass_weight'];
       target['inspector_name'] = insp['inspector_name'];
       target['process_notes'] = insp['process_notes'];
+      target['condemnation_reason'] = insp['condemnation_reason'];
+      target['post_mortem'] = insp['post_mortem'];
       target['passed_count'] = insp['passed_count'] ?? target['passed_count'];
       target['condemned_count'] = insp['condemned_count'] ?? target['condemned_count'];
     }
@@ -213,6 +218,23 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     final w = req['carcass_weight'];
     if (w == null) return 0;
     return double.tryParse(w.toString()) ?? 0;
+  }
+
+  /// Parses the condemned part weight (kg) from a Partial Condemnation Slip summary
+  /// stored in `condemnation_reason` (e.g. `[Partial Condemnation | Slip: ... | Part: Liver | Weight: 10 kg]`).
+  static double _condemnedPartWeight(Map<String, dynamic> req) {
+    final reason = (req['condemnation_reason'] ?? '').toString();
+    if (!reason.contains('[Partial Condemnation')) return 0.0;
+    final m = RegExp(r'Weight:\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(reason);
+    if (m == null) return 0.0;
+    return double.tryParse(m.group(1) ?? '') ?? 0.0;
+  }
+
+  /// Non-condemned (net billable) carcass weight = total carcass weight minus condemned part weight.
+  static double _billableWeight(Map<String, dynamic> req) {
+    final gross = _carcassWeight(req);
+    final condemned = _condemnedPartWeight(req);
+    return (gross - condemned).clamp(0.0, double.infinity);
   }
 
   static bool hasTechnicalDelay(Map<String, dynamic> req) {
@@ -298,57 +320,12 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     return DateTime.now().isAfter(dueDate);
   }
 
-  static bool _isColdStorageOverdueForBill(Map<String, dynamic> req) {
-    if (req['request_type'] != 'barangay') return false;
-    final reqIdStr = req['id'].toString();
-    final tracking = (req['penalty_tracking'] ?? _penaltyTrackingMap[reqIdStr]) as Map<String, dynamic>?;
-    final notes = (req['release_notes'] ?? '').toString();
-
-    if (tracking?['cold_storage_billed_on_receipt'] == true ||
-        tracking?['cold_storage_collected_at_release'] == true ||
-        notes.contains('Cold storage fee of \u20b1150.00 collected')) {
-      return true;
-    }
-
-    // If already released without cold storage fee, do not mark overdue
-    if (req['status'] == 'released') return false;
-
-    final hasPickupNotice = (tracking != null && tracking['pickup_notified_at'] != null) ||
-        notes.contains('Notified ready for collection') ||
-        (req['pickup_deadline'] != null && req['pickup_deadline'].toString().isNotEmpty);
-    if (!hasPickupNotice) return false;
-
-    final explicitDeadlineStr = tracking?['pickup_deadline'] ?? req['pickup_deadline'];
-    if (explicitDeadlineStr != null) {
-      final parsedDeadline = DateTime.tryParse(explicitDeadlineStr.toString());
-      if (parsedDeadline != null) {
-        return DateTime.now().isAfter(parsedDeadline.toLocal());
-      }
-    }
-
-    DateTime baseDate = DateTime.now();
-    final notifiedAtStr = tracking?['pickup_notified_at'];
-    if (notifiedAtStr != null) {
-      final parsed = DateTime.tryParse(notifiedAtStr.toString());
-      if (parsed != null) baseDate = parsed.toLocal();
-    } else {
-      final match = RegExp(r'Notified ready for collection at ([0-9T:\.\-\+Z]+)').firstMatch(notes);
-      if (match != null) {
-        final parsed = DateTime.tryParse(match.group(1)!);
-        if (parsed != null) baseDate = parsed.toLocal();
-      }
-    }
-    DateTime pickupDeadline = DateTime(baseDate.year, baseDate.month, baseDate.day, 17, 0, 0);
-    if (!baseDate.isBefore(pickupDeadline)) {
-      pickupDeadline = pickupDeadline.add(const Duration(days: 1));
-    }
-    return DateTime.now().isAfter(pickupDeadline);
-  }
-
   static Map<String, dynamic> _calcFees(Map<String, dynamic> req) {
     final animalType = (req['livestock_type'] ?? 'hog').toString();
     final rates = AppSettingsService.instance.getFeeRatesForAnimal(animalType);
-    final weight = _carcassWeight(req);
+    final grossWeight = _carcassWeight(req);
+    final condemnedWeight = _condemnedPartWeight(req);
+    final weight = _billableWeight(req);
     final postMortemFee = weight * rates.postMortemRatePerKg;
     final reqIdStr = req['id'].toString();
     final tracking = (req['penalty_tracking'] ?? _penaltyTrackingMap[reqIdStr]) as Map<String, dynamic>?;
@@ -371,16 +348,12 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         : (tracking?['overdue_payment_billed_on_receipt'] == true ? 100.0 : null);
     final overduePenalty = storedOverdue ?? (isOverdue ? 100.0 : 0.0);
 
-    final isColdStorageOverdue = _isColdStorageOverdueForBill(req);
-    final coldStoragePenalty = isColdStorageOverdue ? 150.0 : 0.0;
+    final cs = ColdStorageCalculator.compute(req, tracking);
+    final isColdStorageOverdue = cs.isOverdue;
+    final coldStoragePenalty = cs.totalFee;
 
     final isPaid = (payment?['status'] == 'paid') || (req['status'] == 'paid') || (req['status'] == 'released');
-    final notes = (req['release_notes'] ?? '').toString();
-    final isColdStorageSettled = (tracking?['cold_storage_billed_on_receipt'] == true) ||
-        (tracking?['cold_storage_collected_at_release'] == true) ||
-        notes.contains('Cold storage fee of \u20b1150.00 collected') ||
-        req['status'] == 'released';
-    final coldStorageUnpaidOnPaidOrder = isPaid && isColdStorageOverdue && !isColdStorageSettled;
+    final coldStorageUnpaidOnPaidOrder = isPaid && cs.hasUnpaidBalance;
 
     final subtotal = rates.vetHealthCertFee +
         rates.permitToSlaughterFee +
@@ -395,8 +368,15 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     final isBarangay = req['request_type'] == 'barangay';
     final deliveryFee = isBarangay ? 0.0 : rates.deliveryVanFee;
     final total = subtotal + deliveryFee;
-    final balanceDue = isPaid ? (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0) : total;
-    final amountPaid = isPaid ? (total - balanceDue) : 0.0;
+    final balanceDue = isPaid ? (coldStorageUnpaidOnPaidOrder ? cs.balanceFee : 0.0) : total;
+    final amountPaid = isPaid ? (total - balanceDue).clamp(0.0, total) : 0.0;
+
+    final paidAtRaw = payment?['updated_at'] ?? payment?['created_at'];
+    String paidAtLabel = '';
+    if (isPaid && paidAtRaw != null) {
+      final dt = DateTime.tryParse(paidAtRaw.toString())?.toLocal();
+      if (dt != null) paidAtLabel = DateFormat('MMM d, yyyy').format(dt);
+    }
 
     return {
       'vet_health_cert': rates.vetHealthCertFee,
@@ -410,17 +390,25 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       'penalty_fee': penaltyFee,
       'overdue_penalty': overduePenalty,
       'cold_storage_penalty': coldStoragePenalty,
+      'cold_storage_nights': cs.nightsTotal,
+      'cold_storage_balance_nights': cs.balanceNights,
+      'cold_storage_balance_fee': cs.balanceFee,
+      'cold_storage_label': cs.lineLabel,
       'is_overdue': isOverdue,
       'is_cold_storage_overdue': isColdStorageOverdue,
       'cold_storage_unpaid_on_paid_order': coldStorageUnpaidOnPaidOrder,
       'balance_due': balanceDue,
       'amount_paid': amountPaid,
+      'paid_at_label': paidAtLabel,
       'due_date': dueDate,
       'is_delayed': isDelayed,
       'subtotal': subtotal,
       'delivery_van': deliveryFee,
       'total': total,
       'rate_per_kg': rates.postMortemRatePerKg,
+      'gross_weight': grossWeight,
+      'condemned_weight': condemnedWeight,
+      'billable_weight': weight,
     };
   }
 
@@ -478,61 +466,77 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         }
       }
 
-      // 2. Cold Storage Penalty (₱150.00) check (applies to both Online-Paid/GCash and Cash-on-Pickup orders unclaimed past 5:00 PM)
-      if (req['request_type'] == 'barangay' &&
-          req['status'] != 'released' &&
-          _isColdStorageOverdueForBill(req)) {
-        final notes = (req['release_notes'] ?? '').toString();
-        final alreadySentColdStorageNotif = _sentColdStoragePenaltyNotifIds.contains(reqIdStr) ||
-            existingEntry['cold_storage_penalty_notif_sent'] == true ||
-            notes.contains('Cold storage penalty notification sent');
+      // 2. Cold Storage Penalty (₱150.00 per night) check — notifies each time a new night is added
+      if (req['request_type'] == 'barangay' && req['status'] != 'released') {
+        final cs = ColdStorageCalculator.compute(req, existingEntry);
+        if (cs.isOverdue) {
+          final notes = (req['release_notes'] ?? '').toString();
+          int notifiedNights = (existingEntry['cold_storage_notified_nights'] as num?)?.toInt() ?? 0;
+          if (notifiedNights == 0 &&
+              (existingEntry['cold_storage_penalty_notif_sent'] == true ||
+                  notes.contains('Cold storage penalty notification sent'))) {
+            notifiedNights = 1;
+          }
+          final memKey = '${reqIdStr}_n${cs.nightsTotal}';
+          final alreadySentForThisNight =
+              _sentColdStoragePenaltyNotifIds.contains(memKey) || notifiedNights >= cs.nightsTotal;
 
-        if (!alreadySentColdStorageNotif) {
-          _sentColdStoragePenaltyNotifIds.add(reqIdStr);
-          existingEntry['cold_storage_penalty_notif_sent'] = true;
-          existingEntry['cold_storage_penalty_incurred_at'] = DateTime.now().toIso8601String();
-          trackingMap[reqIdStr] = existingEntry;
-          req['penalty_tracking'] = existingEntry;
-          trackingChanged = true;
+          if (!alreadySentForThisNight) {
+            _sentColdStoragePenaltyNotifIds.add(memKey);
+            existingEntry['cold_storage_penalty_notif_sent'] = true;
+            existingEntry['cold_storage_notified_nights'] = cs.nightsTotal;
+            existingEntry['cold_storage_penalty_incurred_at'] ??= DateTime.now().toIso8601String();
+            existingEntry['cold_storage_last_notified_at'] = DateTime.now().toIso8601String();
+            trackingMap[reqIdStr] = existingEntry;
+            req['penalty_tracking'] = existingEntry;
+            trackingChanged = true;
 
-          final fees = _calcFees(req);
-          final userId = req['user_id'];
-          final refNo = _refNo(req);
-          final receiptNo = _receiptNo(req);
-          final isPaid = (req['payment']?['status'] == 'paid') || (req['status'] == 'paid');
+            final fees = _calcFees(req);
+            final userId = req['user_id'];
+            final refNo = _refNo(req);
+            final receiptNo = _receiptNo(req);
+            final isPaid = (req['payment']?['status'] == 'paid') || (req['status'] == 'paid');
+            final csTotalStr = cs.totalFee.toStringAsFixed(2);
+            final balStr = ((fees['balance_due'] as num?)?.toDouble() ?? cs.balanceFee).toStringAsFixed(2);
+            final nightWord = cs.nightsTotal == 1 ? 'night' : 'nights';
 
-          try {
-            await supabase.from('payments').update({
-              'total_amount': fees['total'],
-              'balance': fees['balance_due'],
-            }).eq('request_id', reqId);
-          } catch (_) {}
+            try {
+              await supabase.from('payments').update({
+                'total_amount': fees['total'],
+                'balance': fees['balance_due'],
+              }).eq('request_id', reqId);
+            } catch (_) {}
 
-          final updatedNotes = notes.isEmpty
-              ? 'Cold storage penalty notification sent'
-              : '$notes | Cold storage penalty notification sent';
-          try {
-            await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
-          } catch (_) {}
+            if (!notes.contains('Cold storage penalty notification sent')) {
+              final updatedNotes = notes.isEmpty
+                  ? 'Cold storage penalty notification sent'
+                  : '$notes | Cold storage penalty notification sent';
+              try {
+                await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
+              } catch (_) {}
+            }
 
-          await NotificationService.sendNotificationSafely(
-            supabase,
-            userId: userId,
-            title: 'Cold Storage Penalty Incurred (\u20b1150.00)',
-            message: isPaid
-                ? 'Your meat order (Ref: $refNo) was not collected by the 5:00 PM deadline after collection notification. An automatic \u20b1150.00 Cold Storage penalty fee has been incurred and reflected on Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)} | Balance Due at Pickup: \u20b1150.00).'
-                : 'Your meat order (Ref: $refNo) was not collected by the 5:00 PM deadline after collection notification. An automatic \u20b1150.00 Cold Storage penalty fee has been incurred and added to Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)}).',
-            type: 'cold_storage_penalty',
-            data: {
-              'request_id': reqId,
-              'reference_no': refNo,
-              'receipt_no': receiptNo,
-              'release_type': 'pickup',
-              'cold_storage_fee': 150,
-              'amount': fees['total'],
-              'payment_status': isPaid ? 'paid' : 'unpaid',
-            },
-          );
+            await NotificationService.sendNotificationSafely(
+              supabase,
+              userId: userId,
+              title: 'Cold Storage Fee — Night ${cs.nightsTotal} (\u20b1$csTotalStr total)',
+              message: isPaid
+                  ? 'Your meat order (Ref: $refNo) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night). Reflected on Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)} | Balance Due in Cash at Pickup: \u20b1$balStr).'
+                  : 'Your meat order (Ref: $refNo) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night). Automatically added to Receipt $receiptNo (Updated Total: \u20b1${(fees['total'] as num).toStringAsFixed(2)}).',
+              type: 'cold_storage_penalty',
+              data: {
+                'request_id': reqId,
+                'reference_no': refNo,
+                'receipt_no': receiptNo,
+                'release_type': 'pickup',
+                'cold_storage_nights': cs.nightsTotal,
+                'cold_storage_fee': cs.totalFee,
+                'balance_due': fees['balance_due'],
+                'amount': fees['total'],
+                'payment_status': isPaid ? 'paid' : 'unpaid',
+              },
+            );
+          }
         }
       }
     }
@@ -578,7 +582,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     // 2. Has payment method assigned but not yet confirmed as paid
     if (payment != null && payment['payment_method'] != null && payment['payment_method'].toString().trim().isNotEmpty) {
       final m = payment['payment_method'].toString().trim().toLowerCase();
-      if (!m.contains('gcash') && !m.contains('maya') && !m.contains('card') && !m.contains('grabpay') && !m.contains('online') && !m.contains('paymongo') && m.contains('cash')) {
+      if (!m.contains('gcash') && !m.contains('maya') && !m.contains('card') && !m.contains('grabpay') && !m.contains('online') && !m.contains('xendit') && !m.contains('paymongo') && m.contains('cash')) {
         final isMarket = req['dealer_category']?.toString().trim().toLowerCase() == 'market' ||
             (req['market_name']?.toString().trim().isNotEmpty ?? false) ||
             (req['market_stall_number']?.toString().trim().isNotEmpty ?? false) ||
@@ -603,7 +607,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       if (lower == 'gcash') return 'GCash';
       if (lower == 'maya') return 'Maya';
       if (lower == 'card') return 'Debit/Credit Card';
-      if (lower.contains('online') || lower.contains('paymongo')) {
+      if (lower.contains('online') || lower.contains('xendit') || lower.contains('paymongo')) {
         return 'Online Payment';
       }
       return m;
@@ -747,9 +751,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
 
             Widget quickChip(String label, double amount) {
               return ActionChip(
-                label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F5132))),
+                label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald)),
                 backgroundColor: const Color(0xFFECFDF5),
-                side: const BorderSide(color: Color(0xFFA7F3D0)),
+                side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onPressed: () {
@@ -761,7 +765,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
             }
 
             return Dialog(
-              backgroundColor: Colors.white,
+              backgroundColor: AppColors.surfaceCard,
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               child: Container(
@@ -776,18 +780,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFECFDF5),
+                            color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(Icons.payments_outlined, color: Color(0xFF0F5132), size: 20),
+                          child: Icon(Icons.payments_outlined, color: AppColors.accentEmerald, size: 20),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Confirm Cash Payment', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                              Text('Enter cash received from customer to calculate change', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                              Text('Confirm Cash Payment', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                              Text('Enter cash received from customer to calculate change', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                             ],
                           ),
                         ),
@@ -798,30 +802,30 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: AppColors.surfaceAlt,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: AppColors.surfaceBorder),
                       ),
                       child: Column(
                         children: [
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Reference No.', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
-                              Text(refNo, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                              Text('Reference No.', style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted)),
+                              Text(refNo, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Customer', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                              Text('Customer', style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted)),
                               Flexible(
                                 child: Text(
                                   customerName,
                                   textAlign: TextAlign.end,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                                 ),
                               ),
                             ],
@@ -830,8 +834,8 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Total Amount Due', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-                              Text('\u20b1${NumberFormat('#,##0.00').format(totalDue)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F5132))),
+                              Text('Total Amount Due', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary)),
+                              Text('\u20b1${NumberFormat('#,##0.00').format(totalDue)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.accentEmerald)),
                             ],
                           ),
                         ],
@@ -839,9 +843,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     ),
                     const SizedBox(height: 16),
                     RichText(
-                      text: const TextSpan(
+                      text: TextSpan(
                         text: 'Cash Tendered (\u20b1) ',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                         children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                       ),
                     ),
@@ -854,15 +858,15 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       onChanged: (_) => setModalState(() {}),
                       decoration: InputDecoration(
                         prefixText: '\u20b1 ',
-                        prefixStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                        prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                         hintText: '0.00',
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: AppColors.surfaceAlt,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                       ),
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -880,7 +884,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
-                        color: isValid ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                        color: isValid ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isValid ? const Color(0xFF6EE7B7) : const Color(0xFFFCA5A5),
@@ -902,7 +906,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: isValid ? const Color(0xFF065F46) : const Color(0xFF991B1B),
+                                  color: isValid ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
                                 ),
                               ),
                             ],
@@ -960,18 +964,208 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
   }
 
   // ════════════════════════════════════════════
+  //  ONLINE PAYMENT GATEWAY GUARDS
+  // ════════════════════════════════════════════
+  /// Returns {'status': 'paid' | 'unpaid' | 'archived' | 'not_found', 'detected_method': ...}
+  Future<Map<String, String?>> _checkOnlineGatewayStatus(dynamic reqId) async {
+    try {
+      final payRow = await supabase
+          .from('payments')
+          .select('transaction_ref')
+          .eq('request_id', reqId)
+          .maybeSingle();
+      final linkId = (payRow?['transaction_ref'] ?? '').toString().trim();
+      if (linkId.isEmpty) return {'status': 'not_found'};
+
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final res = await supabase.functions.invoke(
+        'create-gcash-payment',
+        body: {'action': 'check', 'link_id': linkId, 'request_id': reqId},
+      ).timeout(const Duration(seconds: 20));
+      final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null;
+      final st = (data?['status'] ?? '').toString().trim().toLowerCase();
+      if (st.isEmpty) return {'status': 'not_found'};
+      return {
+        'status': st,
+        'detected_method': data?['detected_method']?.toString(),
+      };
+    } catch (e) {
+      debugPrint('Gateway status check notice: $e');
+      return {'status': 'not_found'};
+    }
+  }
+
+  Future<bool?> _showGatewayUnpaidDialog({
+    required String refNo,
+    required String gatewayStatus,
+  }) {
+    final label = gatewayStatus == 'archived' ? 'EXPIRED' : gatewayStatus.toUpperCase();
+    return showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
+        title: Row(
+          children: [
+            const Icon(Icons.block, color: Color(0xFFDC2626)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Cannot Verify — Not Paid',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+            ),
+          ],
+        ),
+        content: Text(
+          'The payment gateway reports this online payment for $refNo as $label. '
+          'No money has been received, so it cannot be marked as paid.\n\n'
+          'If the online checkout was cancelled, click "Reset to Unpaid" to clear the online payment method '
+          'so the customer can pay again (Cash or a new online checkout).',
+          style: TextStyle(fontSize: 13.5, color: AppColors.inkSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Close', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(dCtx, true),
+            icon: const Icon(Icons.restart_alt, size: 16, color: Colors.white),
+            label: const Text('Reset to Unpaid',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFB45309)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _showManualOnlineConfirmDialog({
+    required String refNo,
+    required String method,
+    required double totalDue,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Confirm Manual Verification',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+            ),
+          ],
+        ),
+        content: Text(
+          'No online checkout record was found for $refNo, so the system cannot confirm this payment automatically.\n\n'
+          'Only continue if you have personally confirmed that \u20b1${totalDue.toStringAsFixed(2)} '
+          'was received via $method (e.g., checked the GCash / merchant account).',
+          style: TextStyle(fontSize: 13.5, color: AppColors.inkSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(dCtx, true),
+            icon: const Icon(Icons.check_circle_outline, size: 16, color: Colors.white),
+            label: const Text('I Confirmed the Funds',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F5132)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _resetOnlinePaymentToUnpaid(dynamic reqId, String refNo) async {
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final live = await supabase
+          .from('payments')
+          .select('status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+      if ((live?['status'] ?? '').toString().trim().toLowerCase() == 'paid') {
+        await _loadRequests(silent: true);
+        return; // Never undo a real, completed payment
+      }
+      await supabase.from('payments').update({
+        'payment_method': null,
+        'cashier_name': null,
+        'transaction_ref': null,
+      }).eq('request_id', reqId);
+
+      AuditLogService.instance.log(
+        action: 'online_payment_reset',
+        module: 'Payment & Cashiering',
+        targetId: reqId?.toString(),
+        targetRef: refNo,
+        details: {'reason': 'Gateway reported unpaid/expired; online method cleared'},
+      );
+
+      await _loadRequests(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$refNo reset to Awaiting Payment. The customer can now pay again.'),
+            backgroundColor: const Color(0xFF2D6A4F),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not reset payment: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
+  // ════════════════════════════════════════════
   //  VERIFY AND CONFIRM PAYMENT (Online/Manual)
   // ════════════════════════════════════════════
   Future<void> _verifyAndConfirmPayment(Map<String, dynamic> req) async {
     final reqId = req['id'];
     final reqIdStr = reqId.toString();
     try {
+      final refNo = _refNo(req);
+
+      // Strict DB Idempotency Guard: prevent re-processing an already paid/verified request
+      final livePay = await supabase
+          .from('payments')
+          .select('status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+      final liveReq = await supabase
+          .from('requests')
+          .select('status')
+          .eq('id', reqId)
+          .maybeSingle();
+      final livePaySt = (livePay?['status'] ?? '').toString().trim().toLowerCase();
+      final liveReqSt = (liveReq?['status'] ?? '').toString().trim().toLowerCase();
+      if (livePaySt == 'paid' || ['paid', 'out_for_delivery', 'released', 'completed'].contains(liveReqSt)) {
+        await _loadRequests();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Payment for $refNo is already verified & paid.'),
+              backgroundColor: const Color(0xFF2D6A4F),
+            ),
+          );
+        }
+        return;
+      }
+
       final userId = req['user_id'];
       final fees = _calcFees(req);
       final receiptNo = _receiptNo(req);
-      final refNo = _refNo(req);
       final method = _paymentMethod(req);
-      final resolvedMethod = (method != '—' && method.isNotEmpty) ? method : 'GCash';
+      String resolvedMethod = (method != '—' && method.isNotEmpty) ? method : 'GCash';
       final totalDue = (fees['total'] as num?)?.toDouble() ?? 0.0;
 
       double tenderedAmount = totalDue;
@@ -985,6 +1179,34 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         if (cashResult == null) return;
         tenderedAmount = cashResult['amount_tendered'] ?? totalDue;
         changeAmount = cashResult['change_amount'] ?? 0.0;
+      } else {
+        // ── Online payment: confirm with the payment gateway BEFORE marking as paid ──
+        if (mounted) setState(() => _verifyingPaymentIds.add(reqIdStr));
+        final gateway = await _checkOnlineGatewayStatus(reqId);
+        if (mounted) setState(() => _verifyingPaymentIds.remove(reqIdStr));
+        final gwStatus = gateway['status'] ?? 'not_found';
+
+        if (gwStatus == 'paid') {
+          final det = gateway['detected_method'];
+          if (det != null && det.isNotEmpty) resolvedMethod = det;
+        } else if (gwStatus == 'not_found') {
+          final confirmed = await _showManualOnlineConfirmDialog(
+            refNo: refNo,
+            method: resolvedMethod,
+            totalDue: totalDue,
+          );
+          if (confirmed != true) return;
+        } else {
+          // Gateway says unpaid / expired — block verification
+          final reset = await _showGatewayUnpaidDialog(
+            refNo: refNo,
+            gatewayStatus: gwStatus,
+          );
+          if (reset == true) {
+            await _resetOnlinePaymentToUnpaid(reqId, refNo);
+          }
+          return;
+        }
       }
 
       if (mounted) {
@@ -1064,14 +1286,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
 
       // Persist whether overdue_penalty or cold_storage_penalty was settled on this receipt
       final hasOverdue = ((fees['overdue_penalty'] as num?)?.toDouble() ?? 0.0) > 0;
-      final hasColdStorage = ((fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0) > 0;
+      final csNightsBilled = (fees['cold_storage_nights'] as num?)?.toInt() ?? 0;
+      final hasColdStorage = csNightsBilled > 0;
       if (hasOverdue || hasColdStorage) {
         try {
           final existingEntry = (_penaltyTrackingMap[reqIdStr] is Map)
               ? Map<String, dynamic>.from(_penaltyTrackingMap[reqIdStr] as Map)
               : <String, dynamic>{};
           if (hasOverdue) existingEntry['overdue_payment_billed_on_receipt'] = true;
-          if (hasColdStorage) existingEntry['cold_storage_billed_on_receipt'] = true;
+          if (hasColdStorage) {
+            existingEntry['cold_storage_billed_on_receipt'] = true;
+            existingEntry['cold_storage_nights_billed_on_receipt'] = csNightsBilled;
+          }
           _penaltyTrackingMap[reqIdStr] = existingEntry;
           req['penalty_tracking'] = existingEntry;
           await supabase.from('system_settings').upsert({
@@ -1154,21 +1380,19 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
   // ════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('EEEE, MMMM d, yyyy').format(DateTime.now());
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
-          _buildHeader(dateStr),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: AdminResponsive.pagePadding(context),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1191,57 +1415,6 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       ),
                     ),
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ════════════════════════════════════════════
-  //  HEADER
-  // ════════════════════════════════════════════
-  Widget _buildHeader(String dateStr) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Payment & Cashiering',
-                  style: TextStyle(fontSize: 24, height: 32 / 24, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Fee calculation, payment recording, receipts',
-                  style: TextStyle(fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w400, color: Color(0xFF475569)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey.shade300),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(dateStr, style: const TextStyle(fontSize: 12, color: Color(0xFF4A5568))),
-          ),
-          const SizedBox(width: 10),
-          StaffNotificationBell(onNavigate: widget.onNavigate ?? (_, [_]) {}),
-          const SizedBox(width: 6),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: () => _loadRequests(),
-            icon: const Icon(Icons.refresh, size: 20),
-            color: const Color(0xFF2D3748),
           ),
         ],
       ),
@@ -1311,9 +1484,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       width: 160,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1341,7 +1514,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
         ],
       ),
     );
@@ -1369,7 +1542,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
               prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               filled: true,
-              fillColor: const Color(0xFFEDF2F7),
+              fillColor: AppColors.surfaceBorder,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
@@ -1377,27 +1550,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
           ),
         ),
         const SizedBox(width: 12),
-        // Dropdown Button (Compact 36px height)
-        Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEDF2F7),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _filterStatus,
-              isDense: true,
-              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.grey, size: 18),
-              items: ['All', 'Verified', 'Pending']
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontSize: 13))))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => _filterStatus = val);
-              },
-            ),
-          ),
+        // Rounded Dropdown Filter Button (matching Reports module style)
+        AnimatedSelectDropdown<String>(
+          value: _filterStatus,
+          items: const ['All', 'Verified', 'Pending'],
+          labelBuilder: (e) => e,
+          minMenuWidth: 150,
+          backgroundColor: AppColors.surfaceBorder,
+          borderColor: AppColors.surfaceBorder,
+          textColor: AppColors.inkPrimary,
+          iconColor: AppColors.inkMuted,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          onChanged: (val) => setState(() => _filterStatus = val),
         ),
       ],
     );
@@ -1411,9 +1575,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1435,7 +1599,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
@@ -1466,7 +1630,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: tableWidth),
                       child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
+                        headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
                         dataRowMinHeight: 60,
                         dataRowMaxHeight: 80,
                         columnSpacing: dynamicSpacing,
@@ -1528,10 +1692,31 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(_formatTableCount(req), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                                Text('${req['livestock_type'] ?? ''}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                Text('${req['livestock_type'] ?? ''}', style: TextStyle(fontSize: 11, color: AppColors.inkMuted)),
                               ],
                             )),
-                            DataCell(Text(weight > 0 ? '${weight.toStringAsFixed(0)} kg' : '\u2014', style: const TextStyle(fontSize: 13))),
+                            DataCell(
+                              weight > 0
+                                  ? Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('${weight.toStringAsFixed(0)} kg', style: const TextStyle(fontSize: 13)),
+                                        if (((fees['condemned_weight'] as num?)?.toDouble() ?? 0.0) > 0) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '-${((fees['condemned_weight'] as num).toDouble()).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg condemned → ${((fees['billable_weight'] as num).toDouble()).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg net',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    )
+                                  : const Text('\u2014', style: TextStyle(fontSize: 13)),
+                            ),
                             DataCell(Text(weight > 0 ? '\u20b1${postMortemFee.toStringAsFixed(2)}' : '\u2014', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
                             DataCell(Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1540,7 +1725,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                   Icon(
                                     method == 'Cash'
                                         ? Icons.payments_outlined
-                                        : (method.toLowerCase().contains('online') || method.toLowerCase().contains('paymongo')
+                                        : (method.toLowerCase().contains('online') || method.toLowerCase().contains('xendit') || method.toLowerCase().contains('paymongo')
                                             ? Icons.public
                                             : (method == 'GCash'
                                                 ? Icons.phone_android
@@ -1550,11 +1735,11 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                                         ? Icons.local_taxi_outlined
                                                         : Icons.credit_card)))),
                                     size: 14,
-                                    color: Colors.grey.shade600,
+                                    color: AppColors.inkMuted,
                                   ),
                                   const SizedBox(width: 4),
                                 ],
-                                Text(method, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                Text(method, style: TextStyle(fontSize: 12, color: AppColors.inkSecondary)),
                               ],
                             )),
                             DataCell(_buildStatusBadge(status)),
@@ -1588,7 +1773,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                         foregroundColor: const Color(0xFF4A5568),
                                         padding: const EdgeInsets.symmetric(horizontal: 10),
                                         minimumSize: const Size(0, 32),
-                                        side: BorderSide(color: Colors.grey.shade300),
+                                        side: BorderSide(color: AppColors.surfaceBorderInput),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                                       ),
                                     ),
@@ -1753,6 +1938,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
     String? payMongoResultMsg;
     String resolvedMethod = (method != '—' && method.isNotEmpty) ? method : 'Online Payment';
     final isOnlinePayment = resolvedMethod.toLowerCase().contains('online') ||
+        resolvedMethod.toLowerCase().contains('xendit') ||
         resolvedMethod.toLowerCase().contains('paymongo') ||
         resolvedMethod.toLowerCase() == 'gcash' ||
         resolvedMethod.toLowerCase() == 'maya' ||
@@ -1794,7 +1980,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
-        backgroundColor: const Color(0xFFF4F6F9),
+        backgroundColor: AppColors.surfaceBg,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         child: Container(
@@ -1809,18 +1995,18 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Official Receipt Preview',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppColors.surfaceBorder,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -1850,9 +2036,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     width: isThermal80mm ? 340 : 480,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.surfaceCard,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: AppColors.surfaceBorder),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.04),
@@ -1878,42 +2064,42 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              const Text(
+                              Text(
                                 'REPUBLIC OF THE PHILIPPINES',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 1),
-                              const Text(
+                              Text(
                                 'Province of Albay • City of Tabaco',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 'CITY ABATTOIR OFFICE',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              const Text(
+                              Text(
                                 'OFFICIAL RECEIPT',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.1,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.inkPrimary,
                                 ),
                               ),
                             ],
@@ -1942,7 +2128,12 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         _orFeeLine('Facility Fee ($billableHeads)', fmtPhp(fees['facility'] as num?)),
                         _orFeeLine('Corral Fee ($billableHeads)', fmtPhp(fees['corral'] as num?)),
                         _orFeeLine('Ante-Mortem Fee ($billableHeads)', fmtPhp(fees['ante_mortem'] as num?)),
-                        _orFeeLine('Post-Mortem Fee (${weight.toStringAsFixed(0)})', fmtPhp(fees['post_mortem'] as num?)),
+                        _orFeeLine(
+                          (((fees['condemned_weight'] as num?)?.toDouble() ?? 0.0) > 0)
+                              ? 'Post-Mortem Fee (${((fees['billable_weight'] as num).toDouble()).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg net of ${weight.toStringAsFixed(0)} kg)'
+                              : 'Post-Mortem Fee (${weight.toStringAsFixed(0)} kg)',
+                          fmtPhp(fees['post_mortem'] as num?),
+                        ),
                         if (!isBarangay)
                           _orFeeLine('Delivery Van Fee ($billableHeads)', fmtPhp(fees['delivery_van'] as num?)),
                         if (((fees['additional_fee'] as num?)?.toDouble() ?? 0.0) > 0)
@@ -1958,7 +2149,10 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                           ),
                         if (((fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0) > 0)
                           _orFeeLine(
-                            'Cold Storage Penalty Fee (1)',
+                            (fees['cold_storage_label']?.toString() ??
+                                ColdStorageCalculator.formatLineLabel(
+                                  (fees['cold_storage_nights'] as num?)?.toInt() ?? 1,
+                                )),
                             fmtPhp(fees['cold_storage_penalty'] as num?),
                             bold: true,
                           ),
@@ -1983,33 +2177,56 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         const SizedBox(height: 10),
 
                         // 4. Totals & Payment Summary
-                        _orFeeLine(
-                          status == 'Verified' ? 'TOTAL PAID:' : 'TOTAL DUE:',
-                          fmtPhp(totalAmount),
-                          bold: true,
-                          fontSize: 14,
-                        ),
-                        const SizedBox(height: 2),
-                        _orFeeLine(
-                          'Tendered ($methodUpper):',
-                          fmtPhp(status == 'Verified' ? tenderedAmount : 0.0),
-                        ),
-                        _orFeeLine(
-                          'Change:',
-                          fmtPhp(status == 'Verified' ? changeAmount : 0.0),
-                        ),
+                        if (status == 'Verified' &&
+                            ((fees['balance_due'] as num?)?.toDouble() ?? 0.0) > 0) ...[
+                          _orFeeLine(
+                            'TOTAL CHARGES:',
+                            fmtPhp(totalAmount),
+                            bold: true,
+                            fontSize: 13.5,
+                          ),
+                          const SizedBox(height: 2),
+                          _orFeeLine(
+                            'AMOUNT PAID ($methodUpper${(fees['paid_at_label']?.toString().isNotEmpty ?? false) ? ', ${fees['paid_at_label']}' : ''}):',
+                            fmtPhp((fees['amount_paid'] as num?)?.toDouble() ?? 0.0),
+                            color: const Color(0xFF047857),
+                          ),
+                          _orFeeLine(
+                            'BALANCE DUE (Cash at Pickup):',
+                            fmtPhp((fees['balance_due'] as num?)?.toDouble() ?? 0.0),
+                            bold: true,
+                            fontSize: 13.5,
+                            color: const Color(0xFFB91C1C),
+                          ),
+                        ] else ...[
+                          _orFeeLine(
+                            status == 'Verified' ? 'TOTAL PAID:' : 'TOTAL DUE:',
+                            fmtPhp(totalAmount),
+                            bold: true,
+                            fontSize: 14,
+                          ),
+                          const SizedBox(height: 2),
+                          _orFeeLine(
+                            'Tendered ($methodUpper):',
+                            fmtPhp(status == 'Verified' ? tenderedAmount : 0.0),
+                          ),
+                          _orFeeLine(
+                            'Change:',
+                            fmtPhp(status == 'Verified' ? changeAmount : 0.0),
+                          ),
+                        ],
 
                         const SizedBox(height: 8),
-                        _buildDashedDivider(const Color(0xFFCBD5E1)),
+                        _buildDashedDivider(AppColors.surfaceBorderInput),
                         const SizedBox(height: 10),
 
                         // 5. Footer Note
-                        const Text(
+                        Text(
                           'Present this receipt to the Meat Inspector for MIC issuance.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF64748B),
+                            color: AppColors.inkMuted,
                           ),
                         ),
                       ],
@@ -2053,7 +2270,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                       fontWeight: FontWeight.w600,
                       color: (fees['is_overdue'] == true || fees['is_cold_storage_overdue'] == true)
                           ? const Color(0xFFC53030)
-                          : const Color(0xFF2D3748),
+                          : AppColors.inkPrimary,
                     ),
                   ),
                   Container(
@@ -2062,7 +2279,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     decoration: BoxDecoration(
                       color: (fees['is_overdue'] == true || fees['is_cold_storage_overdue'] == true)
                           ? const Color(0xFFFFF5F5)
-                          : const Color(0xFFFFFBEB),
+                          : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: (fees['is_overdue'] == true || fees['is_cold_storage_overdue'] == true)
@@ -2085,13 +2302,13 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Expanded(
                           child: Text(
                             (fees['is_overdue'] == true && fees['is_cold_storage_overdue'] == true)
-                                ? 'PENALTIES INCURRED: 5:00 PM deadline expired. An automatic Overdue Payment Penalty (\u20b1100.00) and Cold Storage Penalty (\u20b1150.00) have been added to the balance.'
+                                ? 'PENALTIES INCURRED: 5:00 PM deadline expired. An Overdue Payment Penalty (\u20b1100.00) and ${fees['cold_storage_label'] ?? 'Cold Storage Fee'} (${fmtPhp(fees['cold_storage_penalty'] as num?)}) have been added to the balance.'
                                 : (fees['is_overdue'] == true)
                                     ? 'PAYMENT OVERDUE: 5:00 PM due date expired. An automatic penalty of \u20b1100.00 has been added to the balance.'
                                     : (fees['is_cold_storage_overdue'] == true)
-                                        ? 'COLD STORAGE OVERDUE: Meat was not picked up by 5:00 PM after collection notice. An automatic Cold Storage fee of \u20b1150.00 has been added to the balance.'
+                                        ? 'COLD STORAGE OVERDUE: Meat was not picked up by 5:00 PM after collection notice. ${fees['cold_storage_label'] ?? 'Cold Storage Fee'} (${fmtPhp(fees['cold_storage_penalty'] as num?)}) has been added to the balance.'
                                         : isBarangay
-                                            ? 'REMINDER: Payment must be made on or before 5:00 PM today or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs a \u20b1150.00 Cold Storage fee.'
+                                            ? 'REMINDER: Payment must be made on or before 5:00 PM today or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs \u20b1150.00 per night in Cold Storage.'
                                             : 'REMINDER: Payment must be made immediately on or before 5:00 PM today. If the due date passes without payment, an automatic overdue penalty of \u20b1100.00 will be applied.',
                             style: TextStyle(
                               fontSize: 11,
@@ -2112,7 +2329,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                     decoration: BoxDecoration(
                       color: (fees['cold_storage_unpaid_on_paid_order'] == true)
                           ? const Color(0xFFFFF5F5)
-                          : const Color(0xFFF0FDF4),
+                          : AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: (fees['cold_storage_unpaid_on_paid_order'] == true)
@@ -2135,8 +2352,8 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Expanded(
                           child: Text(
                             (fees['cold_storage_unpaid_on_paid_order'] == true)
-                                ? 'COLD STORAGE PENALTY INCURRED (\u20b1150.00): Carcass was not collected by 5:00 PM after collection notice. Base slaughter fees were paid via ${method.toUpperCase()}, and an additional \u20b1150.00 Cold Storage fee is due upon pickup.'
-                                : 'COLD STORAGE FEE (\u20b1150.00): Settled and included in this receipt.',
+                                ? 'COLD STORAGE BALANCE DUE (${fmtPhp(fees['balance_due'] as num?)}): Carcass has been in cold storage for ${fees['cold_storage_nights'] ?? 1} night(s) (\u20b1150/night). Base fees were paid via ${method.toUpperCase()}; collect ${fmtPhp(fees['balance_due'] as num?)} in cash upon pickup.'
+                                : 'COLD STORAGE FEE (${fmtPhp(fees['cold_storage_penalty'] as num?)}, ${fees['cold_storage_nights'] ?? 1} night(s)): Settled and included in this receipt.',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -2219,7 +2436,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                               isCheckingPayMongo = false;
                                               payMongoStatusResult = 'info';
                                               payMongoResultMsg =
-                                                  'No PayMongo checkout session found for Ref $refNo. If payment was made via direct transfer/QR, verify funds in your account and click "Verify & Confirm $resolvedMethod Payment" below.';
+                                                  'No Xendit checkout session found for Ref $refNo. If payment was made via direct transfer/QR, verify funds in your account and click "Verify & Confirm $resolvedMethod Payment" below.';
                                             });
                                             return;
                                           }
@@ -2243,21 +2460,21 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                               isCheckingPayMongo = false;
                                               payMongoStatusResult = 'paid';
                                               payMongoResultMsg =
-                                                  'PayMongo Confirmed: \u20b1${((fees['total'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)} received via $resolvedMethod! Ready for Clerk Verification.';
+                                                  'Xendit Confirmed: \u20b1${((fees['total'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)} received via $resolvedMethod! Ready for Clerk Verification.';
                                             });
                                           } else if (pmStatus == 'not_found') {
                                             setDialogState(() {
                                               isCheckingPayMongo = false;
                                               payMongoStatusResult = 'info';
                                               payMongoResultMsg = resData?['message'] ??
-                                                  'No active PayMongo checkout link recorded for this request. Please confirm payment directly in your merchant portal, then click Verify & Confirm below.';
+                                                  'No active Xendit checkout link recorded for this request. Please confirm payment directly in your Xendit merchant portal, then click Verify & Confirm below.';
                                             });
                                           } else {
                                             setDialogState(() {
                                               isCheckingPayMongo = false;
                                               payMongoStatusResult = 'unpaid';
                                               payMongoResultMsg =
-                                                  'PayMongo Status: ${resData?['status'] ?? "Pending / Unpaid"}. Payment has not been confirmed by PayMongo yet.';
+                                                  'Xendit Status: ${resData?['status'] ?? "Pending / Unpaid"}. Payment has not been confirmed by Xendit yet.';
                                             });
                                           }
                                         } catch (err) {
@@ -2265,14 +2482,14 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                             isCheckingPayMongo = false;
                                             payMongoStatusResult = 'info';
                                             payMongoResultMsg =
-                                                'No PayMongo session found for Ref $refNo. You can verify the customer\'s payment directly and click "Verify & Confirm $resolvedMethod Payment" below.';
+                                                'No Xendit session found for Ref $refNo. You can verify the customer\'s payment directly and click "Verify & Confirm $resolvedMethod Payment" below.';
                                           });
                                         }
                                       },
                                 icon: isCheckingPayMongo
                                     ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
                                     : const Icon(Icons.sync, size: 14),
-                                label: Text(isCheckingPayMongo ? 'Checking...' : 'Check PayMongo Status', style: const TextStyle(fontSize: 11)),
+                                label: Text(isCheckingPayMongo ? 'Checking...' : 'Check Xendit Status', style: const TextStyle(fontSize: 11)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: const Color(0xFF2B6CB0),
                                   side: const BorderSide(color: Color(0xFF90CDF4)),
@@ -2288,10 +2505,10 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: payMongoStatusResult == 'paid'
-                                  ? const Color(0xFFECFDF5)
+                                  ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981))
                                   : (payMongoStatusResult == 'info'
-                                      ? const Color(0xFFEFF6FF)
-                                      : (payMongoStatusResult == 'unpaid' ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2))),
+                                      ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6))
+                                      : (payMongoStatusResult == 'unpaid' ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)))),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
                                 color: payMongoStatusResult == 'paid'
@@ -2324,9 +2541,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: payMongoStatusResult == 'paid'
-                                          ? const Color(0xFF047857)
+                                          ? AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))
                                           : (payMongoStatusResult == 'info'
-                                              ? const Color(0xFF1D4ED8)
+                                              ? AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))
                                               : (payMongoStatusResult == 'unpaid' ? const Color(0xFFB45309) : const Color(0xFFB91C1C))),
                                     ),
                                   ),
@@ -2451,7 +2668,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
-                            color: Colors.orange.shade50,
+                            color: AppColors.badgeBg(const Color(0xFFFFF7ED), const Color(0xFFF97316)),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: Colors.orange.shade200),
                           ),
@@ -2563,7 +2780,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? const Color(0xFF0F5132) : const Color(0xFF475569),
+            color: active ? const Color(0xFF0F5132) : AppColors.inkSecondary,
           ),
         ),
       ),
@@ -2601,9 +2818,9 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(width: 8),
@@ -2616,7 +2833,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
                 fontFamilyFallback: monoValue ? const ['Courier', 'monospace'] : const ['system-ui', 'sans-serif'],
                 fontSize: 12,
                 fontWeight: boldValue ? FontWeight.w700 : FontWeight.w400,
-                color: const Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
             ),
           ),
@@ -2638,7 +2855,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
               style: TextStyle(
                 fontSize: fontSize,
                 fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-                color: color ?? const Color(0xFF0F172A),
+                color: color ?? AppColors.inkPrimary,
               ),
             ),
           ),
@@ -2651,7 +2868,7 @@ class _PaymentCashieringPageState extends State<PaymentCashieringPage> {
               fontFamilyFallback: const ['Courier', 'monospace'],
               fontSize: fontSize,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-              color: color ?? const Color(0xFF0F172A),
+              color: color ?? AppColors.inkPrimary,
             ),
           ),
         ],
@@ -2725,6 +2942,13 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
   RealtimeChannel? _realtimeChannel;
   String? _checkoutUrl;
   String? _onlinePaymentLinkId;
+  int _onlineAttemptToken = 0;
+  dynamic _onlineAttemptRequestId;
+  bool _onlineAttemptExistedBefore = false;
+  String? _prevPaymentMethod;
+  String? _prevCashierName;
+  String? _prevTransactionRef;
+  bool _isCancellingOnline = false;
   Map<String, dynamic>? _foundRequest;
   Map<String, dynamic> _fees = {};
   late final String _yearPrefix;
@@ -2959,6 +3183,28 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
 
       await widget.supabase.from('requests').update({'status': 'paid'}).eq('id', reqId);
 
+      // Persist billed penalty counts so later nights only charge the remaining balance
+      final hasOverdue = ((_fees['overdue_penalty'] as num?)?.toDouble() ?? 0.0) > 0;
+      final csNightsBilled = (_fees['cold_storage_nights'] as num?)?.toInt() ?? 0;
+      if (hasOverdue || csNightsBilled > 0) {
+        try {
+          final reqIdStr = reqId.toString();
+          final existingEntry = (_PaymentCashieringPageState._penaltyTrackingMap[reqIdStr] is Map)
+              ? Map<String, dynamic>.from(_PaymentCashieringPageState._penaltyTrackingMap[reqIdStr] as Map)
+              : <String, dynamic>{};
+          if (hasOverdue) existingEntry['overdue_payment_billed_on_receipt'] = true;
+          if (csNightsBilled > 0) {
+            existingEntry['cold_storage_billed_on_receipt'] = true;
+            existingEntry['cold_storage_nights_billed_on_receipt'] = csNightsBilled;
+          }
+          _PaymentCashieringPageState._penaltyTrackingMap[reqIdStr] = existingEntry;
+          await widget.supabase.from('system_settings').upsert({
+            'key': 'pickup_penalty_tracking',
+            'value': _PaymentCashieringPageState._penaltyTrackingMap,
+          });
+        } catch (_) {}
+      }
+
       AuditLogService.instance.log(
         action: 'payment_verified',
         module: 'Payment & Cashiering',
@@ -3058,18 +3304,75 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
     }
   }
 
+  Future<void> _revertUnpaidOnlinePaymentAttempt(dynamic reqId) async {
+    if (_paymentCompletedSuccessfully || reqId == null) return;
+    try {
+      await AppSettingsService.instance.ensureAdminAuthSession();
+      final current = await widget.supabase
+          .from('payments')
+          .select('id, status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+
+      // Safety guard: never overwrite a payment that actually completed
+      if (current != null &&
+          current['status']?.toString().trim().toLowerCase() == 'paid') {
+        return;
+      }
+
+      if (current != null) {
+        if (_onlineAttemptExistedBefore) {
+          await widget.supabase.from('payments').update({
+            'payment_method': _prevPaymentMethod,
+            'cashier_name': _prevCashierName,
+            'transaction_ref': _prevTransactionRef,
+          }).eq('request_id', reqId);
+        } else {
+          try {
+            await widget.supabase.from('payments').delete().eq('request_id', reqId);
+          } catch (_) {
+            // Fallback if RLS disallows delete: clear method, cashier, and transaction_ref
+            await widget.supabase.from('payments').update({
+              'payment_method': null,
+              'cashier_name': null,
+              'transaction_ref': null,
+            }).eq('request_id', reqId);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Revert unpaid online payment notice: $e');
+    } finally {
+      widget.onDone();
+    }
+  }
+
   Future<void> _initiateOnlinePayment() async {
     if (_foundRequest == null) return;
+    final attemptToken = ++_onlineAttemptToken;
     setState(() => _isProcessing = true);
+    dynamic reqId;
     try {
       final req = _foundRequest!;
-      final reqId = req['id'];
+      reqId = req['id'];
       final userId = req['user_id'];
       final receiptNo = 'RCP-${DateTime.now().year}-${reqId.toString().padLeft(3, '0')}';
       final double total = (_fees['total'] as num?)?.toDouble() ?? _totalAmount;
 
+      // Snapshot pre-attempt payment row so we can cleanly revert on cancel/timeout/error
+      final existing = await widget.supabase
+          .from('payments')
+          .select('id, payment_method, cashier_name, transaction_ref, status')
+          .eq('request_id', reqId)
+          .maybeSingle();
+
+      _onlineAttemptRequestId = reqId;
+      _onlineAttemptExistedBefore = existing != null;
+      _prevPaymentMethod = existing?['payment_method']?.toString();
+      _prevCashierName = existing?['cashier_name']?.toString();
+      _prevTransactionRef = existing?['transaction_ref']?.toString();
+
       // Upsert pending payment row so the server-side fee verification in Edge function matches
-      final existing = await widget.supabase.from('payments').select('id').eq('request_id', reqId).maybeSingle();
       final paymentData = {
         'request_id': reqId,
         'user_id': userId,
@@ -3099,16 +3402,24 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
       // Ensure active staff/admin auth session before invoking Edge Function
       await AppSettingsService.instance.ensureAdminAuthSession();
 
-      // Invoke create-gcash-payment edge function
-      final res = await widget.supabase.functions.invoke(
-        'create-gcash-payment',
-        body: {
-          'request_id': reqId,
-          'amount': total,
-          'customerName': _customerName.isNotEmpty ? _customerName : 'Walk-in Customer',
-          'description': 'Slaughter Service Online Payment - Walk-in Customer ($receiptNo)',
-        },
-      );
+      // Invoke create-gcash-payment edge function with 25-second timeout
+      final res = await widget.supabase.functions
+          .invoke(
+            'create-gcash-payment',
+            body: {
+              'request_id': reqId,
+              'amount': total,
+              'customerName': _customerName.isNotEmpty ? _customerName : 'Walk-in Customer',
+              'description': 'Slaughter Service Online Payment - Walk-in Customer ($receiptNo)',
+            },
+          )
+          .timeout(const Duration(seconds: 25));
+
+      // Guard against late Edge Function response after admin already cancelled or closed modal
+      if (attemptToken != _onlineAttemptToken || !mounted) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        return;
+      }
 
       final resData = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null;
       final checkoutUrl = resData?['checkout_url']?.toString();
@@ -3126,22 +3437,45 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
 
+      if (attemptToken != _onlineAttemptToken || !mounted) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        return;
+      }
+
       setState(() {
         _isProcessing = false;
         _isWaitingOnlinePayment = true;
       });
 
       _startOnlinePaymentPolling(reqId, receiptNo);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error generating online payment checkout: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+    } on TimeoutException {
+      if (attemptToken == _onlineAttemptToken) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        _onlineAttemptRequestId = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Online payment checkout timed out after 25 seconds. Please try again or switch to Cash.'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+          setState(() => _isProcessing = false);
+        }
       }
-      setState(() => _isProcessing = false);
+    } catch (e) {
+      if (attemptToken == _onlineAttemptToken) {
+        await _revertUnpaidOnlinePaymentAttempt(reqId);
+        _onlineAttemptRequestId = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error generating online payment checkout: $e'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+          setState(() => _isProcessing = false);
+        }
+      }
     }
   }
 
@@ -3370,7 +3704,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
   Widget build(BuildContext context) {
     if (_paymentCompletedSuccessfully) {
       return Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceCard,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Container(
@@ -3381,12 +3715,12 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
             children: [
               const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 64),
               const SizedBox(height: 16),
-              const Text('Payment Confirmed!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+              Text('Payment Confirmed!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 8),
               Text(
                 'Receipt RCP-${DateTime.now().year}-${_foundRequest?['id'].toString().padLeft(3, '0')} has been successfully generated and settled.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13.5, color: AppColors.inkMuted),
               ),
             ],
           ),
@@ -3397,7 +3731,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
     if (_isWaitingOnlinePayment) {
       final total = (_fees['total'] as num?)?.toDouble() ?? _totalAmount;
       return Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceCard,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Container(
@@ -3411,7 +3745,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 width: 60,
                 height: 60,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
                   shape: BoxShape.circle,
                   border: Border.all(color: const Color(0xFF93C5FD)),
                 ),
@@ -3424,43 +3758,43 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('Awaiting Online Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+              Text('Awaiting Online Payment', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
               const SizedBox(height: 6),
               Text(
                 'Online payment checkout has opened in a browser tab for ${_customerName.isNotEmpty ? _customerName : "the customer"}.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
               ),
               const SizedBox(height: 16),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade200),
+                  border: Border.all(color: AppColors.surfaceBorder),
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Total Due:', style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                        Text('Total Due:', style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
                         Text(
                           '₱${total.toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const Row(
+                    Row(
                       children: [
                         Icon(Icons.lock_outline, size: 14, color: Color(0xFF10B981)),
                         SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             'Customer can pay via GCash, Maya, Cards (Visa/Mastercard), GrabPay, or QR Ph.',
-                            style: TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary),
                           ),
                         ),
                       ],
@@ -3473,15 +3807,32 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   TextButton(
-                    onPressed: () {
-                      _pollTimer?.cancel();
-                      if (_realtimeChannel != null) {
-                        widget.supabase.removeChannel(_realtimeChannel!);
-                        _realtimeChannel = null;
-                      }
-                      setState(() => _isWaitingOnlinePayment = false);
-                    },
-                    child: const Text('Cancel & Return', style: TextStyle(color: Colors.grey)),
+                    onPressed: _isCancellingOnline
+                        ? null
+                        : () async {
+                            _onlineAttemptToken++;
+                            _pollTimer?.cancel();
+                            if (_realtimeChannel != null) {
+                              widget.supabase.removeChannel(_realtimeChannel!);
+                              _realtimeChannel = null;
+                            }
+                            setState(() => _isCancellingOnline = true);
+                            final reqIdToRevert = _onlineAttemptRequestId ?? _foundRequest?['id'];
+                            await _revertUnpaidOnlinePaymentAttempt(reqIdToRevert);
+                            _onlineAttemptRequestId = null;
+                            if (!mounted) return;
+                            setState(() {
+                              _isCancellingOnline = false;
+                              _isWaitingOnlinePayment = false;
+                              _checkoutUrl = null;
+                              _onlinePaymentLinkId = null;
+                              _selectedMethod = 'Cash';
+                            });
+                          },
+                    child: Text(
+                      _isCancellingOnline ? 'Cancelling...' : 'Cancel & Return',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                   Row(
                     children: [
@@ -3531,7 +3882,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
     }
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Container(
@@ -3555,9 +3906,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Reference Number ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3573,18 +3924,18 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           onSubmitted: (val) => _lookupReference(val),
                           decoration: InputDecoration(
                             prefixText: _yearPrefix,
-                            prefixStyle: const TextStyle(
-                              color: Color(0xFF2D6A4F),
+                            prefixStyle: TextStyle(
+                              color: AppColors.accentEmeraldSoft,
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
                             ),
                             hintText: '001',
                             hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
                             filled: true,
-                            fillColor: const Color(0xFFF7FAFC),
+                            fillColor: AppColors.tableHeaderBg,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                             suffixIcon: _isLoading
                                 ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
                                 : IconButton(icon: const Icon(Icons.search, size: 20), onPressed: () => _lookupReference()),
@@ -3598,9 +3949,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Customer Name ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3608,15 +3959,15 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAFC),
+                            color: AppColors.tableHeaderBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: AppColors.surfaceBorderInput),
                           ),
                           child: Text(
                             _customerName.isNotEmpty ? _customerName : '\u2014',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14, fontWeight: _customerName.isNotEmpty ? FontWeight.w600 : FontWeight.normal, color: _customerName.isNotEmpty ? Colors.black87 : Colors.grey),
+                            style: TextStyle(fontSize: 14, fontWeight: _customerName.isNotEmpty ? FontWeight.w600 : FontWeight.normal, color: _customerName.isNotEmpty ? AppColors.inkPrimary : Colors.grey),
                           ),
                         ),
                       ],
@@ -3632,19 +3983,19 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
+                    color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Pending Awaiting Payment (Click to select):',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF065F46),
+                          color: AppColors.accentEmerald,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -3672,7 +4023,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
-                                  color: isSelected ? Colors.white : const Color(0xFF047857),
+                                  color: isSelected ? Colors.white : AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)),
                                 ),
                               ),
                             ),
@@ -3692,9 +4043,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Total Amount ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3702,9 +4053,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAFC),
+                            color: AppColors.tableHeaderBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: AppColors.surfaceBorderInput),
                           ),
                           child: Text(
                             _totalAmount > 0 ? _totalAmount.toStringAsFixed(2) : '0.00',
@@ -3719,9 +4070,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        RichText(text: const TextSpan(
+                        RichText(text: TextSpan(
                           text: 'Balance Amount ',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                           children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                         )),
                         const SizedBox(height: 6),
@@ -3729,9 +4080,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAFC),
+                            color: AppColors.tableHeaderBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: AppColors.surfaceBorderInput),
                           ),
                           child: Text(
                             _balanceAmount > 0 ? _balanceAmount.toStringAsFixed(2) : '0.00',
@@ -3748,7 +4099,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.5)),
                   ),
@@ -3759,7 +4110,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                       Expanded(
                         child: Text(
                           'Includes \u20b1${((_fees['penalty_fee'] as num).toDouble()).toStringAsFixed(2)} Missed Schedule Slot Penalty (Repeat Offense)',
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF991B1B)),
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5))),
                         ),
                       ),
                     ],
@@ -3772,18 +4123,18 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
+                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.5)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFD97706)),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Missed Schedule Notice: 1st Offense Formal Warning Issued (\u20b10.00 Fee Waived)',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                         ),
                       ),
                     ],
@@ -3793,9 +4144,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
               const SizedBox(height: 20),
 
               // Payment Method
-              RichText(text: const TextSpan(
+              RichText(text: TextSpan(
                 text: 'Payment Method ',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                 children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
               )),
               const SizedBox(height: 6),
@@ -3803,21 +4154,21 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7FAFC),
+                  color: AppColors.tableHeaderBg,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade300),
+                  border: Border.all(color: AppColors.surfaceBorderInput),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _selectedMethod,
                     isExpanded: true,
                     hint: const Text('Select payment method', style: TextStyle(color: Colors.grey, fontSize: 13)),
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: 'Cash',
                         child: Row(
                           children: [
-                            Icon(Icons.payments_outlined, size: 18, color: Color(0xFF2D6A4F)),
+                            Icon(Icons.payments_outlined, size: 18, color: AppColors.accentEmeraldSoft),
                             SizedBox(width: 8),
                             Text('Cash', style: TextStyle(fontSize: 14)),
                           ],
@@ -3843,9 +4194,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
               if (_isCashMethod && _foundRequest != null) ...[
                 const SizedBox(height: 18),
                 RichText(
-                  text: const TextSpan(
+                  text: TextSpan(
                     text: 'Cash Tendered (\u20b1) ',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                     children: [TextSpan(text: '*', style: TextStyle(color: Colors.red))],
                   ),
                 ),
@@ -3857,15 +4208,15 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     prefixText: '\u20b1 ',
-                    prefixStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                     hintText: 'Enter amount given by customer',
                     filled: true,
-                    fillColor: const Color(0xFFF7FAFC),
+                    fillColor: AppColors.tableHeaderBg,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                   ),
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -3873,9 +4224,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   runSpacing: 6,
                   children: [
                     ActionChip(
-                      label: Text('Exact (\u20b1${_totalAmount.toStringAsFixed(2)})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F5132))),
+                      label: Text('Exact (\u20b1${_totalAmount.toStringAsFixed(2)})', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald)),
                       backgroundColor: const Color(0xFFECFDF5),
-                      side: const BorderSide(color: Color(0xFFA7F3D0)),
+                      side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       onPressed: () {
@@ -3887,9 +4238,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                     for (final preset in [500.0, 1000.0, 2000.0])
                       if (preset >= _totalAmount)
                         ActionChip(
-                          label: Text('\u20b1${NumberFormat('#,##0').format(preset)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F5132))),
+                          label: Text('\u20b1${NumberFormat('#,##0').format(preset)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald)),
                           backgroundColor: const Color(0xFFECFDF5),
-                          side: const BorderSide(color: Color(0xFFA7F3D0)),
+                          side: BorderSide(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           onPressed: () {
@@ -3905,7 +4256,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: _isCashValid ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                    color: _isCashValid ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: _isCashValid ? const Color(0xFF6EE7B7) : const Color(0xFFFCA5A5),
@@ -3927,7 +4278,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: _isCashValid ? const Color(0xFF065F46) : const Color(0xFF991B1B),
+                              color: _isCashValid ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
                             ),
                           ),
                         ],
@@ -3953,8 +4304,27 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                    onPressed: _isCancellingOnline
+                        ? null
+                        : () async {
+                            if (_isProcessing || _onlineAttemptRequestId != null) {
+                              _onlineAttemptToken++;
+                              setState(() => _isCancellingOnline = true);
+                              final reqIdToRevert = _onlineAttemptRequestId ?? _foundRequest?['id'];
+                              await _revertUnpaidOnlinePaymentAttempt(reqIdToRevert);
+                              _onlineAttemptRequestId = null;
+                              if (!mounted) return;
+                              setState(() {
+                                _isCancellingOnline = false;
+                                _isProcessing = false;
+                              });
+                            }
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                    child: Text(
+                      _isCancellingOnline ? 'Cancelling...' : 'Cancel',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   if (_selectedMethod.contains('Online') || _selectedMethod.contains('PayMongo')) ...[

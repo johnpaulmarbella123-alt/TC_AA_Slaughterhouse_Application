@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TC "AA" Slaughterhouse — Quick Install &amp; Access QR Guide</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm 16mm;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      color: #0F172A;
+      background: #FFFFFF;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .page {
+      width: 100%;
+      max-width: 178mm;
+      margin: 0 auto;
+    }
+    .header {
+      background: linear-gradient(135deg, #0B3D26 0%, #0F5132 60%, #1B4332 100%);
+      color: #FFFFFF;
+      border-radius: 14px;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .header img {
+      width: 68px;
+      height: 68px;
+      object-fit: contain;
+      background: #FFFFFF;
+      border-radius: 50%;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+    .header-meta {
+      font-size: 10px;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #A7F3D0;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+    .header h1 {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: 4px;
+    }
+    .header p {
+      font-size: 12px;
+      color: #E2E8F0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .card {
+      border: 1.5px solid #CBD5E1;
+      border-radius: 14px;
+      padding: 18px 16px;
+      text-align: center;
+      background: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .card.primary {
+      border-color: #0F5132;
+      background: #F0FDF4;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .badge.green {
+      background: #0F5132;
+      color: #FFFFFF;
+    }
+    .badge.teal {
+      background: #0F766E;
+      color: #FFFFFF;
+    }
+    .card h2 {
+      font-size: 16px;
+      font-weight: 800;
+      color: #0F172A;
+      margin-bottom: 4px;
+    }
+    .card .subtitle {
+      font-size: 11.5px;
+      color: #475569;
+      margin-bottom: 12px;
+      min-height: 30px;
+    }
+    .qr-frame {
+      background: #FFFFFF;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+    .qr-frame img {
+      width: 195px;
+      height: 195px;
+      display: block;
+    }
+    .url-box {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9.2px;
+      color: #1E293B;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 8px;
+      padding: 6px 8px;
+      word-break: break-all;
+      width: 100%;
+    }
+    .steps-box {
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 16px 20px;
+      background: #FFFFFF;
+      margin-bottom: 14px;
+    }
+    .steps-box h3 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #0F5132;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .step {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #0F5132;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .step-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0F172A;
+      margin-bottom: 3px;
+    }
+    .step-desc {
+      font-size: 10.5px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .footer {
+      text-align: center;
+      font-size: 10px;
+      color: #64748B;
+      border-top: 1px solid #E2E8F0;
+      padding-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <img src="../../admin_panel/assets/images/logo1.png" alt="City of Tabaco Seal" />
+      <div>
+        <div class="header-meta">Republic of the Philippines &bull; Province of Albay &bull; City of Tabaco</div>
+        <h1>TC &ldquo;AA&rdquo; Slaughterhouse Management System</h1>
+        <p>Scan to Download the Customer Mobile App (Android) or Access the Web Admin Console</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card primary">
+        <span class="badge green">Android Mobile App</span>
+        <h2>Customer Mobile App (APK)</h2>
+        <div class="subtitle">Book slaughter schedules, upload verified certificates, track live status &amp; digital receipts.</div>
+        <div class="qr-frame">
+          <img src="TC_AA_Mobile_APK_QR.png" alt="Mobile App APK QR Code" />
+        </div>
+        <div class="url-box">https://github.com/johnpaulmarbella123-alt/TC_AA_Slaughterhouse_Application/releases/latest/download/TC_AA_Slaughterhouse_App.apk</div>
+      </div>
+
+      <div class="card">
+        <span class="badge teal">Web Admin Console</span>
+        <h2>Admin / Clerk / Inspector Portal</h2>
+        <div class="subtitle">Manage receiving, verification, inspection, cashiering, releasing, reports &amp; system settings.</div>
+        <div class="qr-frame">
+          <img src="TC_AA_Admin_Panel_QR.png" alt="Admin Panel Web QR Code" />
+        </div>
+        <div class="url-box">https://tcaa-slaughterhouse.vercel.app</div>
+      </div>
+    </div>
+
+    <div class="steps-box">
+      <h3>How to Install the Android Mobile App (3 Easy Steps)</h3>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-title">Scan the Mobile App QR</div>
+          <div class="step-desc">Point your Android camera or QR scanner at the left QR code to automatically start downloading <strong>TC_AA_Slaughterhouse_App.apk</strong>.</div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-title">Allow App Installation</div>
+          <div class="step-desc">Tap the downloaded APK file. If prompted by Android, enable <em>&ldquo;Install unknown apps&rdquo;</em> for your browser or file manager.</div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-title">Install &amp; Sign In</div>
+          <div class="step-desc">Tap <strong>Install</strong>, open <strong>TC &ldquo;AA&rdquo; Slaughterhouse</strong>, and sign in with your registered email or mobile number.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      Tabaco City &ldquo;AA&rdquo; Slaughterhouse (City Veterinary Office &amp; Abattoir) &bull; Official System Access Sheet
+    </div>
+  </div>
+</body>
+</html>

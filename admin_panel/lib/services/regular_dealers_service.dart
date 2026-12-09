@@ -201,6 +201,9 @@ class RegularDealersService {
     return keys;
   }
 
+  bool isDealerTombstoned({String? userId, String? name, String? category}) =>
+      _isDealerTombstoned(userId: userId, name: name, category: category);
+
   bool _isDealerTombstoned({String? userId, String? name, String? category}) {
     if (_deletedDealerKeys.isEmpty) return false;
     final cleanCat = (category ?? '').trim().toLowerCase();
@@ -326,10 +329,23 @@ class RegularDealersService {
     try {
       final res = await supabase.from('regular_dealers').select();
       fetchedRemote = true;
-      tableDealers = res
-          .map((r) => RegularDealer.fromJson(Map<String, dynamic>.from(r)))
-          .where((d) => !_isDealerTombstoned(userId: d.userId, name: d.name, category: d.category))
-          .toList();
+      bool clearedStaleTombstone = false;
+      for (final raw in res) {
+        final d = RegularDealer.fromJson(Map<String, dynamic>.from(raw));
+        // An active row in public.regular_dealers is authoritative: clear any stale tombstone
+        if (d.isActive &&
+            _isDealerTombstoned(userId: d.userId, name: d.name, category: d.category)) {
+          for (final k in _tombstoneKeysFor(userId: d.userId, name: d.name, category: d.category)) {
+            if (_deletedDealerKeys.remove(k)) {
+              clearedStaleTombstone = true;
+            }
+          }
+        }
+        tableDealers.add(d);
+      }
+      if (clearedStaleTombstone) {
+        await _saveDeletedTombstones();
+      }
     } catch (e) {
       debugPrint('regular_dealers table query fallback: $e');
     }
@@ -1275,26 +1291,22 @@ class RegularDealersService {
     );
   }
 
-  /// Sends an email with PDF attachment via Resend REST API
+  /// Sends an email with PDF attachment directly via the `send-nmic-report` Edge Function
+  /// (uses Gmail SMTP when configured, with Resend API as automatic fallback).
   Future<Map<String, dynamic>> sendReportViaResend({
     required String recipientEmail,
     required String subject,
     required String body,
     required Uint8List pdfBytes,
     required String filename,
+    String? reportType,
+    String? periodLabel,
     String? overrideApiKey,
     String? overrideSender,
   }) async {
     final apiKey = (overrideApiKey != null && overrideApiKey.trim().isNotEmpty)
         ? overrideApiKey.trim()
         : _nmicSettings.resendApiKey.trim();
-
-    if (apiKey.isEmpty) {
-      return {
-        'success': false,
-        'error': 'Resend API Key is missing. Please enter your Resend API Key.'
-      };
-    }
 
     final sender = (overrideSender != null && overrideSender.trim().isNotEmpty)
         ? overrideSender.trim()
@@ -1304,12 +1316,14 @@ class RegularDealersService {
 
     try {
       final base64Pdf = base64Encode(pdfBytes);
-      final payload = {
-        'apiKey': apiKey,
+      final payload = <String, dynamic>{
+        if (apiKey.isNotEmpty) 'apiKey': apiKey,
         'sender': sender,
         'to': recipientEmail.trim(),
         'subject': subject.trim(),
         'text': body.trim(),
+        if (reportType != null && reportType.isNotEmpty) 'reportType': reportType,
+        if (periodLabel != null && periodLabel.isNotEmpty) 'periodLabel': periodLabel,
         'attachments': [
           {
             'filename': filename,

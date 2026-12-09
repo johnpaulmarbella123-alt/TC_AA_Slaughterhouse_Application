@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
@@ -7,12 +6,15 @@ import '../services/notification_service.dart';
 import '../services/app_settings_service.dart';
 import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
+import '../services/cold_storage_calculator.dart';
 import '../services/regular_dealers_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/daily_queue_filter.dart';
-import '../widgets/staff_notification_bell.dart';
+import '../widgets/animated_select_dropdown.dart';
+import '../utils/admin_responsive.dart';
 import '../widgets/walk_in_sms_helper.dart';
 import '../services/walk_in_sms_service.dart';
+import '../theme.dart';
 
 class MeatReleasingPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -228,10 +230,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     return DateTime.now().isAfter(deadline);
   }
 
-  bool _isColdStorageBilledOnReceipt(Map<String, dynamic> req) {
+  ColdStorageResult _coldStorageFor(Map<String, dynamic> req) {
     final reqIdStr = req['id'].toString();
     final tracking = (req['penalty_tracking'] ?? _penaltyTrackingMap[reqIdStr]) as Map<String, dynamic>?;
-    return tracking?['cold_storage_billed_on_receipt'] == true;
+    return ColdStorageCalculator.compute(req, tracking);
   }
 
   Future<void> _checkAndTriggerColdStoragePenaltyNotifications(
@@ -241,24 +243,35 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     bool trackingChanged = false;
     for (final req in requests) {
       if (req['request_type'] != 'barangay' || req['status'] == 'released') continue;
-      if (!_isPickupOverdue(req)) continue;
 
       final reqId = req['id'];
       final reqIdStr = reqId.toString();
       final existingEntry = (trackingMap[reqIdStr] is Map)
           ? Map<String, dynamic>.from(trackingMap[reqIdStr] as Map)
           : <String, dynamic>{};
+
+      final cs = ColdStorageCalculator.compute(req, existingEntry);
+      if (!cs.isOverdue) continue;
+
       final notes = (req['release_notes'] ?? '').toString();
+      int notifiedNights = (existingEntry['cold_storage_notified_nights'] as num?)?.toInt() ?? 0;
+      if (notifiedNights == 0 &&
+          (existingEntry['cold_storage_penalty_notif_sent'] == true ||
+              notes.contains('Cold storage penalty notification sent'))) {
+        notifiedNights = 1;
+      }
 
-      final alreadySentPost5PmNotif = _sentColdStoragePenaltyNotifIds.contains(reqIdStr) ||
-          existingEntry['cold_storage_penalty_notif_sent'] == true ||
-          notes.contains('Cold storage penalty notification sent');
+      final memKey = '${reqIdStr}_n${cs.nightsTotal}';
+      final alreadySentForThisNight =
+          _sentColdStoragePenaltyNotifIds.contains(memKey) || notifiedNights >= cs.nightsTotal;
 
-      if (alreadySentPost5PmNotif) continue;
+      if (alreadySentForThisNight) continue;
 
-      _sentColdStoragePenaltyNotifIds.add(reqIdStr);
+      _sentColdStoragePenaltyNotifIds.add(memKey);
       existingEntry['cold_storage_penalty_notif_sent'] = true;
-      existingEntry['cold_storage_penalty_incurred_at'] = DateTime.now().toIso8601String();
+      existingEntry['cold_storage_notified_nights'] = cs.nightsTotal;
+      existingEntry['cold_storage_penalty_incurred_at'] ??= DateTime.now().toIso8601String();
+      existingEntry['cold_storage_last_notified_at'] = DateTime.now().toIso8601String();
       trackingMap[reqIdStr] = existingEntry;
       req['penalty_tracking'] = existingEntry;
       trackingChanged = true;
@@ -266,49 +279,57 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       final userId = req['user_id'];
       final ref = _refNo(req);
       final isPaid = _isPaid(req);
+      final csTotalStr = cs.totalFee.toStringAsFixed(2);
+      final csBalStr = cs.balanceFee.toStringAsFixed(2);
+      final nightWord = cs.nightsTotal == 1 ? 'night' : 'nights';
 
       // Update release_notes as well so it persists even without system_settings
-      final updatedNotes = notes.isEmpty
-          ? 'Cold storage penalty notification sent'
-          : '$notes | Cold storage penalty notification sent';
-      try {
-        await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
-      } catch (_) {}
+      if (!notes.contains('Cold storage penalty notification sent')) {
+        final updatedNotes = notes.isEmpty
+            ? 'Cold storage penalty notification sent'
+            : '$notes | Cold storage penalty notification sent';
+        try {
+          await supabase.from('requests').update({'release_notes': updatedNotes}).eq('id', reqId);
+        } catch (_) {}
+      }
 
-      // If already paid online (e.g., GCash), reflect the ₱150.00 Cold Storage fee on the payment record
+      // If already paid online (e.g., GCash), reflect the cumulative Cold Storage balance on the payment record
       if (isPaid) {
         final payment = req['payment'] as Map<String, dynamic>?;
         if (payment != null && payment['id'] != null) {
           final currentBal = double.tryParse((payment['balance'] ?? 0).toString()) ?? 0.0;
           final currentTotal = double.tryParse((payment['total_amount'] ?? 0).toString()) ?? 0.0;
-          if (currentBal < 150.0) {
-            final newTotal = currentTotal + 150.0;
+          if (cs.balanceFee > currentBal) {
+            final delta = cs.balanceFee - currentBal;
+            final newTotal = currentTotal + delta;
             try {
               await supabase.from('payments').update({
                 'total_amount': newTotal,
-                'balance': 150.0,
+                'balance': cs.balanceFee,
               }).eq('id', payment['id']);
               payment['total_amount'] = newTotal;
-              payment['balance'] = 150.0;
+              payment['balance'] = cs.balanceFee;
             } catch (_) {}
           }
         }
       }
 
-      // Even if a pre-5:00 PM reminder was already sent, trigger the post-5:00 PM penalty notification
+      // Notify the customer each time a new night is added
       await NotificationService.sendNotificationSafely(
         supabase,
         userId: userId,
-        title: 'Cold Storage Penalty Incurred (\u20b1150.00)',
+        title: 'Cold Storage Fee — Night ${cs.nightsTotal} (\u20b1$csTotalStr total)',
         message: isPaid
-            ? 'Your meat order (Ref: $ref) was not picked up by the 5:00 PM deadline after collection notification. Your carcass is preserved in abattoir cold storage and an automatic \u20b1150.00 Cold Storage penalty fee has been incurred and reflected on your Receipt (Balance Due at Pickup: \u20b1150.00).'
-            : 'Your meat order (Ref: $ref) was not picked up by the 5:00 PM deadline after collection notification. An automatic \u20b1150.00 Cold Storage penalty fee has been incurred and added to your Receipt bill.',
+            ? 'Your meat order (Ref: $ref) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night). Reflected on your Receipt (Balance Due in Cash at Pickup: \u20b1$csBalStr).'
+            : 'Your meat order (Ref: $ref) has now been in cold storage for ${cs.nightsTotal} $nightWord (\u20b1$csTotalStr total at \u20b1150/night) and has been added to your Receipt bill.',
         type: 'cold_storage_penalty',
         data: {
           'request_id': reqId,
           'reference_no': ref,
           'release_type': 'pickup',
-          'cold_storage_fee': 150,
+          'cold_storage_nights': cs.nightsTotal,
+          'cold_storage_fee': cs.totalFee,
+          'balance_due': cs.balanceFee,
           'payment_status': isPaid ? 'paid' : 'unpaid',
         },
       );
@@ -378,7 +399,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       bool matchesSearch = q.isEmpty || name.contains(q) || ref.contains(q);
       bool matchesFilter;
       if (_filterStatus == 'All') {
-        matchesFilter = true;
+        // Auto-hide completed/released records from previous days; keep unfinished
+        // records from any day and today's completed releases.
+        matchesFilter = !_isReleasedBeforeToday(r);
       } else if (_filterStatus == 'Awaiting Payment') {
         matchesFilter = status.contains('Awaiting') || status.contains('Unpaid');
       } else {
@@ -387,6 +410,17 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
 
       return matchesSearch && matchesFilter;
     }).toList();
+  }
+
+  bool _isReleasedBeforeToday(Map<String, dynamic> req) {
+    if (_releaseStatus(req) != 'Released') return false;
+    final raw = req['released_at'] ?? req['updated_at'] ?? req['created_at'];
+    final dt = DateTime.tryParse(raw?.toString() ?? '')?.toLocal();
+    if (dt == null) return false;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final relDay = DateTime(dt.year, dt.month, dt.day);
+    return relDay.isBefore(todayStart);
   }
 
   // ════════════════════════════════════════════
@@ -400,6 +434,8 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     required String claimantType,
     required String claimantIdRef,
     required bool coldStorageFeeCollected,
+    int coldStorageNightsCollected = 0,
+    double coldStorageAmountCollected = 0.0,
     required String releaseType,
     String? driverName,
     String? notes,
@@ -409,10 +445,19 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       final userId = req['user_id'];
       final ref = _refNo(req);
 
+      final collectedAmt = coldStorageFeeCollected
+          ? (coldStorageAmountCollected > 0 ? coldStorageAmountCollected : 150.0)
+          : 0.0;
+      final collectedNights = coldStorageFeeCollected
+          ? (coldStorageNightsCollected > 0 ? coldStorageNightsCollected : 1)
+          : 0;
+      final nightUnit = collectedNights == 1 ? 'night' : 'nights';
+
       final fullNotes = [
         'Claimant: $claimantName ($claimantType${claimantType == "Customer" ? " - Owner Direct" : " | ID: ${claimantIdRef.isNotEmpty ? claimantIdRef : 'Verified'}"})',
         'Dispatcher/Clerk: $releasedBy (Staff ID: ${dispatcherStaffId.isNotEmpty ? dispatcherStaffId : "EMP-01"})',
-        if (coldStorageFeeCollected) 'Cold storage fee of \u20b1150.00 collected by clerk ($releasedBy).',
+        if (coldStorageFeeCollected)
+          'Cold storage fee of \u20b1${collectedAmt.toStringAsFixed(2)} ($collectedNights $nightUnit) collected by clerk ($releasedBy).',
         if (notes != null && notes.isNotEmpty) notes,
       ].join(' | ');
 
@@ -462,8 +507,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
         },
       );
 
-      // If the ₱150.00 Cold Storage fee was collected upon handover (e.g., for an online-paid / GCash order),
-      // persist 'cold_storage_collected_at_release' in system_settings and update payments so the receipt reflects ₱150.00 paid & 0 balance.
+      // If Cold Storage balance was collected in cash upon handover, persist nights collected & zero balance
       if (coldStorageFeeCollected) {
         final reqIdStr = reqId.toString();
         try {
@@ -479,7 +523,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           final existingEntry = trackingMap[reqIdStr] is Map
               ? Map<String, dynamic>.from(trackingMap[reqIdStr] as Map)
               : <String, dynamic>{};
+          final prevCollected = (existingEntry['cold_storage_nights_collected_at_release'] as num?)?.toInt() ?? 0;
           existingEntry['cold_storage_collected_at_release'] = true;
+          existingEntry['cold_storage_nights_collected_at_release'] = prevCollected + collectedNights;
           existingEntry['cold_storage_collected_at'] = DateTime.now().toIso8601String();
           trackingMap[reqIdStr] = existingEntry;
           _penaltyTrackingMap = trackingMap;
@@ -493,8 +539,8 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
         if (payment != null && payment['id'] != null) {
           final currentBal = double.tryParse((payment['balance'] ?? 0).toString()) ?? 0.0;
           final currentTotal = double.tryParse((payment['total_amount'] ?? 0).toString()) ?? 0.0;
-          final alreadyIncluded = currentBal >= 150.0 || _isColdStorageBilledOnReceipt(req);
-          final updatedTotal = alreadyIncluded ? currentTotal : (currentTotal + 150.0);
+          final unreflected = (collectedAmt - currentBal).clamp(0.0, double.infinity);
+          final updatedTotal = currentTotal + unreflected;
           try {
             await supabase.from('payments').update({
               'total_amount': updatedTotal,
@@ -525,7 +571,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           'released_by': releasedBy,
           'dispatcher_staff_id': dispatcherStaffId,
           'release_type': releaseType,
-          'cold_storage_fee': coldStorageFeeCollected ? 150 : 0,
+          'cold_storage_fee': coldStorageFeeCollected ? collectedAmt : 0,
           'verified_at': formattedTime,
         },
       );
@@ -586,21 +632,19 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
   // ════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('EEEE, MMMM d, yyyy').format(DateTime.now());
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
-          _buildHeader(dateStr),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: AdminResponsive.pagePadding(context),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -625,57 +669,6 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                       ),
                     ),
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ════════════════════════════════════════════
-  //  HEADER
-  // ════════════════════════════════════════════
-  Widget _buildHeader(String dateStr) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Meat Releasing',
-                  style: TextStyle(fontSize: 24, height: 32 / 24, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Ready for pickup, collection information',
-                  style: TextStyle(fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w400, color: Color(0xFF475569)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey.shade300),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(dateStr, style: const TextStyle(fontSize: 12, color: Color(0xFF4A5568))),
-          ),
-          const SizedBox(width: 10),
-          StaffNotificationBell(onNavigate: widget.onNavigate ?? (_, [_]) {}),
-          const SizedBox(width: 6),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: () => _loadRequests(),
-            icon: const Icon(Icons.refresh, size: 20),
-            color: const Color(0xFF2D3748),
           ),
         ],
       ),
@@ -792,9 +785,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.surfaceBorder),
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -844,7 +837,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
   //  FILTER ROW
   // ════════════════════════════════════════════
   Widget _buildFilterRow() {
-    return Row(
+    return Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         // Search (Compact 250px width, 36px height)
         SizedBox(
@@ -862,42 +858,31 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
               prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               filled: true,
-              fillColor: const Color(0xFFEDF2F7),
+              fillColor: AppColors.surfaceBorder,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
             ),
           ),
         ),
-        const SizedBox(width: 12),
-        // Dropdown Button (Compact 36px height)
-        Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEDF2F7),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _filterStatus,
-              isDense: true,
-              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.grey, size: 18),
-              items: ['All', 'Ready', 'Awaiting Payment', 'Out for Delivery', 'Released']
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontSize: 13))))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => _filterStatus = val);
-              },
-            ),
-          ),
+        AnimatedSelectDropdown<String>(
+          value: _filterStatus,
+          items: const ['All', 'Ready', 'Awaiting Payment', 'Out for Delivery', 'Released'],
+          labelBuilder: (e) => e,
+          minMenuWidth: 180,
+          backgroundColor: AppColors.surfaceBorder,
+          borderColor: AppColors.surfaceBorder,
+          textColor: AppColors.inkPrimary,
+          iconColor: const Color(0xFF2D6A4F),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          onChanged: (val) => setState(() => _filterStatus = val),
         ),
       ],
     );
   }
 
   // ════════════════════════════════════════════
-  //  DATA TABLE CARD
+  //  DATA TABLE CARD (RESPONSIVE — ZERO HORIZONTAL SCROLL)
   // ════════════════════════════════════════════
   Widget _buildTableCard({
     required String title,
@@ -905,13 +890,22 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     required List<Map<String, dynamic>> requests,
     required bool isMarket,
   }) {
-    final scrollController = ScrollController();
+    Widget headerCell(String label, {TextAlign align = TextAlign.left}) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Text(
+            label,
+            textAlign: align,
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: AppColors.inkSecondary),
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -933,150 +927,11 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
             ),
-          ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final availableWidth = constraints.maxWidth;
-              final tableWidth = availableWidth > 1120.0 ? availableWidth : 1120.0;
-              final dynamicSpacing = (availableWidth > 1400)
-                  ? 24.0
-                  : (availableWidth > 1100 ? 18.0 : 14.0);
-
-              return Scrollbar(
-                controller: scrollController,
-                thumbVisibility: false,
-                trackVisibility: false,
-                child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                    },
-                  ),
-                  child: SingleChildScrollView(
-                    controller: scrollController,
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minWidth: tableWidth),
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
-                        dataRowMinHeight: 60,
-                        dataRowMaxHeight: 84,
-                        horizontalMargin: 16,
-                        columnSpacing: dynamicSpacing,
-                        columns: const [
-                      DataColumn(label: Text('Reference #', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('Contact', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('Weight', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('MIC Number', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('Release Date', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                      DataColumn(label: Text('Actions', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                    ],
-                    rows: requests.map((req) {
-                      final ref = _refNo(req);
-                      final weight = _carcassWeight(req);
-                      final mic = _micNumber(req);
-                      final status = _releaseStatus(req);
-                      final releasedAt = req['released_at'];
-
-                      String releaseDateStr = 'Not Released';
-                      if (releasedAt != null) {
-                        try {
-                          final dt = DateTime.parse(releasedAt.toString());
-                          releaseDateStr = DateFormat('MM/dd/yyyy\nh:mm a').format(dt);
-                        } catch (_) {}
-                      }
-
-                      final isImmediateSlaughter = _isImmediateSlaughter(req);
-
-                      return DataRow(cells: [
-                        DataCell(Text(ref, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12))),
-                        DataCell(Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(req['customer_name']?.toString() ?? '\u2014', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                            if (isImmediateSlaughter) ...[
-                              const SizedBox(height: 3),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF7ED),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(color: const Color(0xFFF97316)),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.bolt, size: 11, color: Color(0xFFC2410C)),
-                                    SizedBox(width: 3),
-                                    Text(
-                                      'Waiting On-Site / Immediate',
-                                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF9A3412)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        )),
-                        DataCell(Builder(builder: (_) {
-                          final resolvedPhone = WalkInSmsService.resolveWalkInPhone(req);
-                          final displayContact = resolvedPhone.isNotEmpty
-                              ? resolvedPhone
-                              : ((req['contact_number'] ?? '').toString().trim().isNotEmpty
-                                  ? req['contact_number'].toString().trim()
-                                  : '\u2014');
-                          return Text(displayContact, style: const TextStyle(fontSize: 12));
-                        })),
-                        DataCell(Text(weight > 0 ? '${weight.toStringAsFixed(0)} kg' : '\u2014', style: const TextStyle(fontSize: 13))),
-                        DataCell(Text(mic, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.grey.shade700))),
-                        DataCell(_buildStatusBadge(status, isOverdue: _isPickupOverdue(req))),
-                        DataCell(
-                          status == 'Released'
-                              ? Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(releaseDateStr, style: const TextStyle(fontSize: 11)),
-                                  ],
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.schedule, size: 14, color: Colors.grey),
-                                    const SizedBox(width: 4),
-                                    const Text('Not Released', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                                  ],
-                                ),
-                        ),
-                        DataCell(
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              status == 'Released'
-                                  ? _buildDoneButton(req)
-                                  : isMarket
-                                      ? _buildReleaseForDeliveryButton(req)
-                                      : _buildReleaseForPickupButton(req),
-                            ],
-                          ),
-                        ),
-                      ]);
-                    }).toList(),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
           ),
           if (requests.isEmpty)
             Padding(
@@ -1090,6 +945,323 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                   ],
                 ),
               ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final maxW = constraints.maxWidth;
+
+                // Mobile / narrow screens: stacked releasing cards
+                if (maxW < 680) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(
+                      children: requests.asMap().entries.map((entry) {
+                        final req = entry.value;
+                        final isLast = entry.key == requests.length - 1;
+                        final ref = _refNo(req);
+                        final weight = _carcassWeight(req);
+                        final mic = _micNumber(req);
+                        final status = _releaseStatus(req);
+                        final releasedAt = req['released_at'];
+                        String releaseDateStr = 'Not Released';
+                        if (releasedAt != null) {
+                          try {
+                            releaseDateStr = DateFormat('MM/dd/yyyy h:mm a').format(DateTime.parse(releasedAt.toString()).toLocal());
+                          } catch (_) {}
+                        }
+                        final resolvedPhone = WalkInSmsService.resolveWalkInPhone(req);
+                        final displayContact = resolvedPhone.isNotEmpty
+                            ? resolvedPhone
+                            : ((req['contact_number'] ?? '').toString().trim().isNotEmpty
+                                ? req['contact_number'].toString().trim()
+                                : '\u2014');
+
+                        return Container(
+                          margin: EdgeInsets.only(bottom: isLast ? 0 : 12),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceAlt,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.surfaceBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '$ref • ${req['customer_name'] ?? '\u2014'}',
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildStatusBadge(status, isOverdue: _isPickupOverdue(req), coldStorage: _coldStorageFor(req)),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 4,
+                                children: [
+                                  Text('MIC: $mic', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary)),
+                                  Text('Wt: ${weight > 0 ? '${weight.toStringAsFixed(0)} kg' : '\u2014'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                  Text('Contact: $displayContact', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary)),
+                                  Text(releaseDateStr, style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted)),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: status == 'Released'
+                                    ? _buildDoneButton(req)
+                                    : isMarket
+                                        ? _buildReleaseForDeliveryButton(req)
+                                        : _buildReleaseForPickupButton(req),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  );
+                }
+
+                // Medium / zoomed-in desktop (680..959px) vs Full desktop (>= 960px)
+                final isMedium = maxW < 960;
+
+                return Table(
+                  border: TableBorder(
+                    top: BorderSide(color: AppColors.surfaceBorder),
+                    horizontalInside: BorderSide(color: AppColors.surfaceBorder),
+                  ),
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  columnWidths: isMedium
+                      ? const {
+                          0: FlexColumnWidth(1.5), // Ref + MIC
+                          1: FlexColumnWidth(2.0), // Customer + Contact
+                          2: FlexColumnWidth(1.3), // Weight + Release Date
+                          3: FlexColumnWidth(1.2), // Status
+                          4: FlexColumnWidth(1.5), // Actions
+                        }
+                      : const {
+                          0: FlexColumnWidth(1.15), // Reference #
+                          1: FlexColumnWidth(1.75), // Customer
+                          2: FlexColumnWidth(1.15), // Contact
+                          3: FlexColumnWidth(0.80), // Weight
+                          4: FlexColumnWidth(1.25), // MIC Number
+                          5: FlexColumnWidth(1.10), // Status
+                          6: FlexColumnWidth(1.15), // Release Date
+                          7: FlexColumnWidth(1.45), // Actions
+                        },
+                  children: [
+                    TableRow(
+                      decoration: BoxDecoration(color: AppColors.tableHeaderBg),
+                      children: isMedium
+                          ? [
+                              headerCell('Ref # / MIC'),
+                              headerCell('Customer / Contact'),
+                              headerCell('Weight / Date'),
+                              headerCell('Status'),
+                              headerCell('Actions', align: TextAlign.right),
+                            ]
+                          : [
+                              headerCell('Reference #'),
+                              headerCell('Customer'),
+                              headerCell('Contact'),
+                              headerCell('Weight'),
+                              headerCell('MIC Number'),
+                              headerCell('Status'),
+                              headerCell('Release Date'),
+                              headerCell('Actions', align: TextAlign.right),
+                            ],
+                    ),
+                    ...requests.map((req) {
+                      final ref = _refNo(req);
+                      final weight = _carcassWeight(req);
+                      final mic = _micNumber(req);
+                      final status = _releaseStatus(req);
+                      final releasedAt = req['released_at'];
+
+                      String releaseDateStr = 'Not Released';
+                      if (releasedAt != null) {
+                        try {
+                          final dt = DateTime.parse(releasedAt.toString()).toLocal();
+                          releaseDateStr = DateFormat('MM/dd/yyyy\nh:mm a').format(dt);
+                        } catch (_) {}
+                      }
+
+                      final isImmediateSlaughter = _isImmediateSlaughter(req);
+                      final resolvedPhone = WalkInSmsService.resolveWalkInPhone(req);
+                      final displayContact = resolvedPhone.isNotEmpty
+                          ? resolvedPhone
+                          : ((req['contact_number'] ?? '').toString().trim().isNotEmpty
+                              ? req['contact_number'].toString().trim()
+                              : '\u2014');
+                      final weightText = weight > 0 ? '${weight.toStringAsFixed(0)} kg' : '\u2014';
+
+                      final actionWidget = Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: status == 'Released'
+                              ? _buildDoneButton(req)
+                              : isMarket
+                                  ? _buildReleaseForDeliveryButton(req)
+                                  : _buildReleaseForPickupButton(req),
+                        ),
+                      );
+
+                      if (isMedium) {
+                        return TableRow(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(ref, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12), overflow: TextOverflow.ellipsis),
+                                  const SizedBox(height: 2),
+                                  Text(mic, style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted), overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(req['customer_name']?.toString() ?? '\u2014', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                                  const SizedBox(height: 2),
+                                  Text(displayContact, style: TextStyle(fontSize: 11, color: AppColors.inkMuted), overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(weightText, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    releaseDateStr.replaceAll('\n', ' '),
+                                    style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: _buildStatusBadge(status, isOverdue: _isPickupOverdue(req), coldStorage: _coldStorageFor(req)),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              child: actionWidget,
+                            ),
+                          ],
+                        );
+                      }
+
+                      return TableRow(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                            child: Text(ref, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12), overflow: TextOverflow.ellipsis),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(req['customer_name']?.toString() ?? '\u2014', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis),
+                                if (isImmediateSlaughter) ...[
+                                  const SizedBox(height: 3),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFF7ED),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: const Color(0xFFF97316)),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.bolt, size: 11, color: Color(0xFFC2410C)),
+                                        SizedBox(width: 3),
+                                        Flexible(
+                                          child: Text(
+                                            'Waiting On-Site',
+                                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF9A3412)),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                            child: Text(displayContact, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                            child: Text(weightText, style: const TextStyle(fontSize: 12.5), overflow: TextOverflow.ellipsis),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                            child: Text(mic, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkSecondary), overflow: TextOverflow.ellipsis),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: _buildStatusBadge(status, isOverdue: _isPickupOverdue(req), coldStorage: _coldStorageFor(req)),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                            child: status == 'Released'
+                                ? Text(releaseDateStr, style: const TextStyle(fontSize: 11))
+                                : const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.schedule, size: 13, color: Colors.grey),
+                                      SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text('Not Released', style: TextStyle(fontSize: 11, color: Colors.grey), overflow: TextOverflow.ellipsis),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            child: actionWidget,
+                          ),
+                        ],
+                      );
+                    }),
+                  ],
+                );
+              },
             ),
         ],
       ),
@@ -1099,11 +1271,14 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
   // ════════════════════════════════════════════
   //  STATUS BADGE
   // ════════════════════════════════════════════
-  Widget _buildStatusBadge(String status, {bool isOverdue = false}) {
+  Widget _buildStatusBadge(String status, {bool isOverdue = false, ColdStorageResult? coldStorage}) {
     Color bgColor = const Color(0xFFE6F9F0);
     Color borderColor = const Color(0xFF2D6A4F).withValues(alpha: 0.3);
     Color textColor = const Color(0xFF2D6A4F);
     String label = status;
+    final csNights = coldStorage?.nightsTotal ?? 1;
+    final csFeeInt = (coldStorage?.balanceFee ?? coldStorage?.totalFee ?? 150.0).toInt();
+    final csUnit = csNights == 1 ? 'night' : 'nights';
 
     if (status == 'Released') {
       bgColor = Colors.orange.shade50;
@@ -1121,7 +1296,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       bgColor = const Color(0xFFFFF5F5);
       borderColor = const Color(0xFFFEB2B2);
       textColor = const Color(0xFFC53030);
-      label = 'Unpaid • Cold Storage +\u20b1150';
+      label = 'Unpaid • Cold Storage ($csNights $csUnit +\u20b1$csFeeInt)';
     } else if (status == 'Waiting for Cashier Payment' || status == 'Awaiting Cashier Payment' || status == 'Awaiting Payment Verification') {
       bgColor = const Color(0xFFFEF3C7);
       borderColor = const Color(0xFFFCD34D);
@@ -1131,7 +1306,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       bgColor = const Color(0xFFFFF5F5);
       borderColor = const Color(0xFFFEB2B2);
       textColor = const Color(0xFFC53030);
-      label = 'Overdue (Cold Storage +\u20b1150)';
+      label = csFeeInt > 0
+          ? 'Overdue (Cold Storage $csNights $csUnit +\u20b1$csFeeInt)'
+          : 'Cold Storage Settled ($csNights $csUnit)';
     }
 
     return Container(
@@ -1169,18 +1346,18 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
+                  color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: const Color(0xFFFCD34D)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(Icons.lock_clock, size: 14, color: Color(0xFFB45309)),
+                  children: [
+                    Icon(Icons.lock_clock, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                     SizedBox(width: 4),
                     Text(
                       'Unpaid: Awaiting Clerk Verification',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFB45309)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                     ),
                   ],
                 ),
@@ -1213,7 +1390,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       return Tooltip(
         message: 'Payment not yet verified by clerk. Dispatching is locked.',
         child: OutlinedButton.icon(
-          icon: const Icon(Icons.lock_clock, size: 14, color: Color(0xFFB45309)),
+          icon: Icon(Icons.lock_clock, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
           onPressed: () {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -1274,7 +1451,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       return OutlinedButton(
         onPressed: () => _showReleaseDialog(req, isDelivery: false),
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF0F5132),
+          foregroundColor: AppColors.accentEmerald,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           minimumSize: const Size(0, 34),
           side: const BorderSide(color: Color(0xFF0F5132)),
@@ -1338,7 +1515,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
         OutlinedButton(
           onPressed: () => _showReleaseDialog(req, isDelivery: false),
           style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF0F5132),
+            foregroundColor: AppColors.accentEmerald,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             minimumSize: const Size(0, 34),
             side: const BorderSide(color: Color(0xFF0F5132)),
@@ -1354,7 +1531,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     final waitingBtn = Tooltip(
       message: 'Claimant must settle payment at the Cashier window first before carcass handover',
       child: OutlinedButton.icon(
-        icon: const Icon(Icons.lock_clock, size: 14, color: Color(0xFFB45309)),
+        icon: Icon(Icons.lock_clock, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -1595,9 +1772,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.check_circle, size: 14, color: Color(0xFF2D6A4F)),
+              Icon(Icons.check_circle, size: 14, color: AppColors.accentEmeraldSoft),
               const SizedBox(width: 4),
-              const Text('Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF2D6A4F))),
+              Text('Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.accentEmeraldSoft)),
             ],
           ),
         ),
@@ -1644,13 +1821,13 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Assign delivery van to deliver meat order to $customer.',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  style: TextStyle(fontSize: 13, color: AppColors.inkMuted)),
               const SizedBox(height: 16),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
+                  color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFF86EFAC)),
                 ),
@@ -1673,7 +1850,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'e.g. Juan Perez',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -1688,7 +1865,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'e.g. ABC-1234',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -1704,7 +1881,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'Any special instructions...',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -1874,13 +2051,13 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
+                  color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFFFCD34D)),
                 ),
-                child: const Text(
+                child: Text(
                   'Recalling this dispatch will revert its status back to "Payment Pending". Once the cashier verifies payment in Payment & Cashiering, the "Dispatch" button will be unlocked.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+                  style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                 ),
               ),
             ],
@@ -2018,7 +2195,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                 decoration: InputDecoration(
                   hintText: 'Enter verifying staff name...',
                   filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
+                  fillColor: AppColors.tableHeaderBg,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -2148,9 +2325,15 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
     final claimantIdRefCtrl = TextEditingController();
     final driverNameCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
-    final isOverdue = _isPickupOverdue(req);
-    final alreadyBilledOnReceipt = _isColdStorageBilledOnReceipt(req);
-    bool coldStorageFeeCollected = isOverdue;
+    final cs = _coldStorageFor(req);
+    final isOverdue = cs.isOverdue;
+    final needsColdStorageCollection = !isDelivery && cs.hasUnpaidBalance;
+    final alreadyBilledOnReceipt = isOverdue && !cs.hasUnpaidBalance;
+    bool coldStorageFeeCollected = false;
+    final csBalFeeStr = cs.balanceFee.toStringAsFixed(2);
+    final csTotalFeeStr = cs.totalFee.toStringAsFixed(2);
+    final csBalUnit = cs.balanceNights == 1 ? 'night' : 'nights';
+    final csTotalUnit = cs.nightsTotal == 1 ? 'night' : 'nights';
     final weight = _carcassWeight(req);
     final ref = _refNo(req);
     final livestock = req['livestock_type']?.toString() ?? '\u2014';
@@ -2177,13 +2360,13 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                         children: [
                           Icon(
                             isDelivery ? Icons.local_shipping : Icons.verified_user,
-                            color: const Color(0xFF2D6A4F),
+                            color: AppColors.accentEmeraldSoft,
                             size: 24,
                           ),
                           const SizedBox(width: 8),
                           Text(
                             isDelivery ? 'Verify Dispatch & Delivery' : 'Verify Handover & Release',
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1A202C)),
+                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                           ),
                         ],
                       ),
@@ -2192,7 +2375,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                         isDelivery
                             ? 'Record driver dispatch details and notify customer of scheduled delivery.'
                             : 'Verify dual-party identity (claimant and releasing staff) to eliminate non-receipt claims.',
-                        style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
                       ),
                       const SizedBox(height: 20),
 
@@ -2202,7 +2385,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: alreadyBilledOnReceipt ? const Color(0xFFF0FDF4) : const Color(0xFFFFF5F5),
+                            color: alreadyBilledOnReceipt ? AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)) : const Color(0xFFFFF5F5),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: alreadyBilledOnReceipt ? const Color(0xFF86EFAC) : const Color(0xFFFEB2B2),
@@ -2219,14 +2402,16 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     size: 18,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    alreadyBilledOnReceipt
-                                        ? 'Cold Storage Fee (\u20b1150.00) — Settled on Cashier Receipt'
-                                        : 'Cold Storage Fee Applicable (\u20b1150.00)',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: alreadyBilledOnReceipt ? const Color(0xFF166534) : const Color(0xFF9B2C2C),
+                                  Expanded(
+                                    child: Text(
+                                      alreadyBilledOnReceipt
+                                          ? 'Cold Storage Fee (\u20b1$csTotalFeeStr • ${cs.nightsTotal} $csTotalUnit) — Settled on Cashier Receipt'
+                                          : 'Cold Storage Balance: ${cs.balanceNights} $csBalUnit × \u20b1150 = \u20b1$csBalFeeStr',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: alreadyBilledOnReceipt ? const Color(0xFF166534) : const Color(0xFF9B2C2C),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2234,14 +2419,14 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                               const SizedBox(height: 4),
                               Text(
                                 alreadyBilledOnReceipt
-                                    ? 'The \u20b1150.00 Cold Storage penalty fee was already included and paid on the customer\'s Cashier Receipt.'
-                                    : 'The 5:00 PM pickup deadline has passed after the collection notification was sent. Collect \u20b1150.00 from the claimant upon release.',
+                                    ? 'All ${cs.nightsTotal} $csTotalUnit of Cold Storage fees (\u20b1$csTotalFeeStr) were already settled on the customer\'s Cashier Receipt.'
+                                    : 'The meat has been in cold storage for ${cs.nightsTotal} $csTotalUnit (${cs.balanceNights} unpaid $csBalUnit). Collect \u20b1$csBalFeeStr in cash from the claimant before releasing.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: alreadyBilledOnReceipt ? const Color(0xFF166534) : const Color(0xFF9B2C2C),
                                 ),
                               ),
-                              if (!alreadyBilledOnReceipt) ...[
+                              if (needsColdStorageCollection) ...[
                                 const SizedBox(height: 8),
                                 InkWell(
                                   onTap: () => setDialogState(() => coldStorageFeeCollected = !coldStorageFeeCollected),
@@ -2252,10 +2437,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                         activeColor: const Color(0xFFC53030),
                                         onChanged: (val) => setDialogState(() => coldStorageFeeCollected = val ?? false),
                                       ),
-                                      const Expanded(
+                                      Expanded(
                                         child: Text(
-                                          'Collected \u20b1150.00 Cold Storage Fee from Claimant',
-                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF9B2C2C)),
+                                          'Collected \u20b1$csBalFeeStr Cold Storage Fee (${cs.balanceNights} $csBalUnit) in Cash from Claimant',
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF9B2C2C)),
                                         ),
                                       ),
                                     ],
@@ -2332,10 +2517,10 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.location_on, color: Color(0xFF2D6A4F), size: 18),
+                              Icon(Icons.location_on, color: AppColors.accentEmeraldSoft, size: 18),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(_deliveryAddress(req), style: const TextStyle(fontSize: 12, color: Color(0xFF2D6A4F))),
+                                child: Text(_deliveryAddress(req), style: TextStyle(fontSize: 12, color: AppColors.accentEmeraldSoft)),
                               ),
                             ],
                           ),
@@ -2349,7 +2534,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
+                            color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFF86EFAC)),
                           ),
@@ -2369,7 +2554,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFDCFCE7),
+                                        color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                                         borderRadius: BorderRadius.circular(12),
                                         border: Border.all(color: const Color(0xFF22C55E)),
                                       ),
@@ -2381,7 +2566,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              const Text('Who is physically claiming the carcass?', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+                              Text('Who is physically claiming the carcass?', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                               const SizedBox(height: 6),
                               Row(
                                 children: [
@@ -2400,7 +2585,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                           color: claimantType == 'Customer' ? Colors.white : Colors.transparent,
                                           borderRadius: BorderRadius.circular(6),
                                           border: Border.all(
-                                            color: claimantType == 'Customer' ? const Color(0xFF166534) : Colors.grey.shade300,
+                                            color: claimantType == 'Customer' ? const Color(0xFF166534) : AppColors.surfaceBorderInput,
                                             width: claimantType == 'Customer' ? 1.5 : 1,
                                           ),
                                         ),
@@ -2429,6 +2614,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                           if (hasAuthPerson) {
                                             claimantNameCtrl.text = authName;
                                             claimantIdRefCtrl.text = authIdNum.isNotEmpty ? '$authIdType: $authIdNum' : '';
+                                          } else {
+                                            claimantNameCtrl.clear();
+                                            claimantIdRefCtrl.clear();
                                           }
                                         });
                                       },
@@ -2438,7 +2626,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                           color: claimantType == 'Authorized Representative' ? Colors.white : Colors.transparent,
                                           borderRadius: BorderRadius.circular(6),
                                           border: Border.all(
-                                            color: claimantType == 'Authorized Representative' ? const Color(0xFF166534) : Colors.grey.shade300,
+                                            color: claimantType == 'Authorized Representative' ? const Color(0xFF166534) : AppColors.surfaceBorderInput,
                                             width: claimantType == 'Authorized Representative' ? 1.5 : 1,
                                           ),
                                         ),
@@ -2466,7 +2654,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: AppColors.surfaceCard,
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(color: const Color(0xFF86EFAC)),
                                   ),
@@ -2481,6 +2669,30 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     ],
                                   ),
                                 ),
+                              ] else if (claimantType == 'Authorized Representative') ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: const Color(0xFFFCD34D)),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(Icons.info_outline, size: 15, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
+                                      SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'No pre-authorized representative on file from the mobile app. Enter the claiming representative\'s full name and valid ID below.',
+                                          style: TextStyle(fontSize: 11.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ],
                             ],
                           ),
@@ -2488,7 +2700,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                         const SizedBox(height: 14),
 
                         Text(
-                          claimantType == 'Customer' ? 'Customer Full Name' : 'Authorized Representative Name',
+                          claimantType == 'Customer' ? 'Customer Full Name' : 'Authorized Representative Name *',
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 4),
@@ -2497,12 +2709,14 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           textCapitalization: TextCapitalization.words,
                           inputFormatters: const [WordsCapitalizationFormatter()],
                           decoration: InputDecoration(
-                            hintText: 'Name of person physically claiming carcass...',
+                            hintText: claimantType == 'Customer'
+                                ? 'Name of customer claiming carcass...'
+                                : 'Enter authorized representative full name...',
                             hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                             filled: true,
-                            fillColor: const Color(0xFFF7FAFC),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                            fillColor: AppColors.tableHeaderBg,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -2522,9 +2736,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                               hintText: 'e.g. National ID: 1234-5678-9012 (Must inspect physical ID)',
                               hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                               filled: true,
-                              fillColor: const Color(0xFFF7FAFC),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                              fillColor: AppColors.tableHeaderBg,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             ),
                           ),
@@ -2544,9 +2758,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                             hintText: 'Driver name and delivery van plate...',
                             hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                             filled: true,
-                            fillColor: const Color(0xFFF7FAFC),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                            fillColor: AppColors.tableHeaderBg,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -2571,9 +2785,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     hintText: 'Enter verifying staff name...',
                                     hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                                     filled: true,
-                                    fillColor: const Color(0xFFF7FAFC),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                                    fillColor: AppColors.tableHeaderBg,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   ),
                                 ),
@@ -2596,9 +2810,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                     hintText: 'e.g. EMP-01',
                                     hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                                     filled: true,
-                                    fillColor: const Color(0xFFF7FAFC),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                                    fillColor: AppColors.tableHeaderBg,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   ),
                                 ),
@@ -2621,9 +2835,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           hintText: 'Any carcass condition notes, receipt references, etc...',
                           hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                           filled: true,
-                          fillColor: const Color(0xFFF7FAFC),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                          fillColor: AppColors.tableHeaderBg,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         ),
                       ),
@@ -2637,7 +2851,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                             onPressed: () => Navigator.of(ctx).pop(),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF4A5568),
-                              side: BorderSide(color: Colors.grey.shade300),
+                              side: BorderSide(color: AppColors.surfaceBorderInput),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                             ),
@@ -2646,7 +2860,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                           const SizedBox(width: 12),
                           ElevatedButton.icon(
                             icon: const Icon(Icons.verified, size: 16),
-                            onPressed: () {
+                            onPressed: (needsColdStorageCollection && !coldStorageFeeCollected)
+                                ? null
+                                : () {
                               if (releaseByCtrl.text.trim().isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(content: Text('Please enter staff name in "Releasing Staff"'), backgroundColor: Colors.redAccent),
@@ -2661,7 +2877,29 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                               }
                               if (!isDelivery && claimantNameCtrl.text.trim().isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Please enter Claimant Full Name'), backgroundColor: Colors.redAccent),
+                                  SnackBar(
+                                    content: Text(
+                                      claimantType == 'Customer'
+                                          ? 'Please enter Customer Full Name'
+                                          : 'Please enter Authorized Representative Name',
+                                    ),
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                );
+                                return;
+                              }
+                              if (!isDelivery &&
+                                  claimantType == 'Authorized Representative' &&
+                                  customerName.trim().isNotEmpty &&
+                                  claimantNameCtrl.text.trim().toLowerCase() ==
+                                      customerName.trim().toLowerCase()) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Authorized Representative Name cannot be the direct customer. Enter the representative\'s name or select Customer Direct.',
+                                    ),
+                                    backgroundColor: Colors.redAccent,
+                                  ),
                                 );
                                 return;
                               }
@@ -2680,7 +2918,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
                                 claimantIdRef: claimantType == 'Customer'
                                     ? 'Owner Direct'
                                     : claimantIdRefCtrl.text.trim(),
-                                coldStorageFeeCollected: coldStorageFeeCollected,
+                                coldStorageFeeCollected: needsColdStorageCollection && coldStorageFeeCollected,
+                                coldStorageNightsCollected: needsColdStorageCollection ? cs.balanceNights : 0,
+                                coldStorageAmountCollected: needsColdStorageCollection ? cs.balanceFee : 0.0,
                                 releaseType: isDelivery ? 'delivery' : 'pickup',
                                 driverName: isDelivery ? driverNameCtrl.text.trim() : null,
                                 notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null,

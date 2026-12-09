@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'condemnation_slip_screen.dart';
+import '../services/livestock_fee_service.dart';
+import '../widgets/resubmit_documents_sheet.dart';
 
 class ViewStatusUpdateScreen extends StatefulWidget {
   final Map<String, dynamic>? initialRequest;
@@ -24,18 +27,191 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
   Map<String, dynamic>? _payment;
   bool _isLoading = true;
 
+  RealtimeChannel? _realtimeChannel;
+  Timer? _pollingTimer;
+  bool _isRefreshing = false;
+  String? _lastKnownStatusKey;
+
   @override
   void initState() {
     super.initState();
     _request = widget.initialRequest;
-    _loadRequestDetails();
+    LivestockFeeService.instance.addListener(_onLiveFeesChanged);
+    _loadRequestDetails().then((_) {
+      if (mounted) {
+        _subscribeToRealtimeUpdates();
+        _pollingTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+          if (mounted) _loadRequestDetails(silent: true);
+        });
+      }
+    });
   }
 
-  Future<void> _loadRequestDetails() async {
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    if (_realtimeChannel != null) {
+      supabase.removeChannel(_realtimeChannel!);
+      _realtimeChannel = null;
+    }
+    LivestockFeeService.instance.removeListener(_onLiveFeesChanged);
+    super.dispose();
+  }
+
+  void _onLiveFeesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _subscribeToRealtimeUpdates() {
+    try {
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+      final targetId = _request?['id'];
+      final channelName =
+          'status_live_${targetId ?? user.id}_${DateTime.now().millisecondsSinceEpoch}';
+
+      _realtimeChannel = supabase
+          .channel(channelName)
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'requests',
+            filter: targetId != null
+                ? PostgresChangeFilter(
+                    type: PostgresChangeFilterType.eq,
+                    column: 'id',
+                    value: targetId,
+                  )
+                : PostgresChangeFilter(
+                    type: PostgresChangeFilterType.eq,
+                    column: 'user_id',
+                    value: user.id,
+                  ),
+            callback: (_) {
+              if (mounted) _loadRequestDetails(silent: true);
+            },
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'slaughter_inspection',
+            callback: (payload) {
+              if (!mounted) return;
+              final recReqId = payload.newRecord['request_id'] ??
+                  payload.oldRecord['request_id'];
+              if (targetId == null ||
+                  recReqId == null ||
+                  recReqId.toString() == targetId.toString()) {
+                _loadRequestDetails(silent: true);
+              }
+            },
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'payments',
+            callback: (payload) {
+              if (!mounted) return;
+              final recReqId = payload.newRecord['request_id'] ??
+                  payload.oldRecord['request_id'];
+              if (targetId == null ||
+                  recReqId == null ||
+                  recReqId.toString() == targetId.toString()) {
+                _loadRequestDetails(silent: true);
+              }
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('Realtime status subscription notice: $e');
+    }
+  }
+
+  String _computeStatusSignature(
+    Map<String, dynamic>? req,
+    Map<String, dynamic>? insp,
+    Map<String, dynamic>? pay,
+  ) {
+    final st = (req?['status'] ?? '').toString().toLowerCase();
+    final stage = (insp?['process_stage'] ?? '').toString().toLowerCase();
+    final anti = (insp?['anti_mortem'] ?? '').toString().toLowerCase();
+    final post = (insp?['post_mortem'] ?? '').toString().toLowerCase();
+    final paySt = (pay?['status'] ?? pay?['payment_status'] ?? '')
+        .toString()
+        .toLowerCase();
+    return '$st|$stage|$anti|$post|$paySt';
+  }
+
+  String _friendlyStatusLabel(
+    Map<String, dynamic>? req,
+    Map<String, dynamic>? insp,
+    Map<String, dynamic>? pay,
+  ) {
+    final st = (req?['status'] ?? '').toString().toLowerCase();
+    final paySt = (pay?['status'] ?? pay?['payment_status'] ?? '')
+        .toString()
+        .toLowerCase();
+    final releaseNotes = (req?['release_notes'] ?? '').toString();
+    final hasReadyForReleaseNotice = releaseNotes.contains('Notified ready for collection');
+    if (st == 'released') return 'Meat Released / Dispatched';
+    if (st == 'out_for_delivery') return 'Dispatching — Out for Delivery';
+    if (hasReadyForReleaseNotice) return 'Ready for Release / Dispatch';
+    if (st == 'paid' || paySt == 'paid') return 'Payment Confirmed';
+    if (st == 'payment_pending') return 'Ready for Payment';
+    if (st == 'releasable' || st == 'completed') return 'Processing Complete';
+    if (st == 'condemned' || st == 'post_mortem_failed') return 'Condemnation Notice Issued';
+    if (st == 'anti_mortem_failed') return 'Ante-Mortem Failed';
+    if (st == 'slaughter_started' || st == 'in_progress') {
+      final stage = (insp?['process_stage'] ?? '').toString();
+      return stage.isNotEmpty ? stage : 'Slaughter Operation';
+    }
+    if (insp != null) {
+      final stage = (insp['process_stage'] ?? '').toString();
+      return stage.isNotEmpty ? 'Slaughter Inspection ($stage)' : 'Slaughter Inspection';
+    }
+    if (st == 'doc_rejected') return 'Documents Rejected (Resubmission Needed)';
+    if (st == 'doc_verified' || st == 'doc_approved') return 'Document Verified';
+    if (st == 'approved') return 'Request Approved';
+    if (st == 'cancelled') return 'Request Cancelled';
+    return 'Status Updated';
+  }
+
+  bool _isRequestCancellable(
+    Map<String, dynamic> req,
+    Map<String, dynamic>? inspection,
+  ) {
+    final statusLower = (req['status'] ?? '').toString().toLowerCase();
+    const cancellableStatuses = {
+      'pending',
+      'pending_intake',
+      'approved',
+      'doc_verified',
+      'doc_approved',
+      'doc_rejected',
+    };
+    if (!cancellableStatuses.contains(statusLower)) return false;
+
+    // Once Slaughter Inspection has started (inspection record exists or stage progressed),
+    // cancellation is strictly disallowed.
+    if (inspection != null) {
+      final anti = (inspection['anti_mortem'] ?? '').toString().toLowerCase();
+      final stage = (inspection['process_stage'] ?? '').toString().toLowerCase();
+      final hasStartedInspection =
+          (anti.isNotEmpty && anti != 'pending') ||
+          (stage.isNotEmpty && stage != 'pending') ||
+          inspection['id'] != null;
+      if (hasStartedInspection) return false;
+    }
+    return true;
+  }
+
+  Future<void> _loadRequestDetails({bool silent = false}) async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
     try {
       final user = supabase.auth.currentUser;
       if (user == null) {
-        setState(() => _isLoading = false);
+        if (mounted && !silent) setState(() => _isLoading = false);
         return;
       }
 
@@ -60,33 +236,63 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
 
       if (rows.isNotEmpty) {
         final row = rows.first as Map<String, dynamic>;
-        _request = row;
-
-        // Extract inspection
+        Map<String, dynamic>? nextInsp;
         final inspData = row['slaughter_inspection'];
         if (inspData is List && inspData.isNotEmpty) {
-          _inspection = inspData.first as Map<String, dynamic>;
+          nextInsp = Map<String, dynamic>.from(inspData.first as Map);
         } else if (inspData is Map) {
-          _inspection = Map<String, dynamic>.from(inspData);
+          nextInsp = Map<String, dynamic>.from(inspData);
         }
 
-        // Extract payment
+        Map<String, dynamic>? nextPay;
         final payData = row['payments'];
         if (payData is List && payData.isNotEmpty) {
-          _payment = payData.first as Map<String, dynamic>;
+          nextPay = Map<String, dynamic>.from(payData.first as Map);
         } else if (payData is Map) {
-          _payment = Map<String, dynamic>.from(payData);
+          nextPay = Map<String, dynamic>.from(payData);
         }
-      }
 
-      if (mounted) {
+        final nextKey = _computeStatusSignature(row, nextInsp, nextPay);
+        final didChange =
+            _lastKnownStatusKey != null && _lastKnownStatusKey != nextKey;
+
+        _request = row;
+        _inspection = nextInsp;
+        _payment = nextPay;
+        _lastKnownStatusKey = nextKey;
+
+        if (mounted) {
+          setState(() => _isLoading = false);
+          if (silent && didChange) {
+            final label = _friendlyStatusLabel(_request, _inspection, _payment);
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Row(
+                    children: [
+                      const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Status updated: $label')),
+                    ],
+                  ),
+                  backgroundColor: const Color(0xFF1E855A),
+                  behavior: SnackBarBehavior.floating,
+                  duration: const Duration(seconds: 3),
+                ),
+              );
+          }
+        }
+      } else if (mounted && !silent) {
         setState(() => _isLoading = false);
       }
     } catch (e) {
       debugPrint('Error loading request details: $e');
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() => _isLoading = false);
       }
+    } finally {
+      _isRefreshing = false;
     }
   }
 
@@ -186,31 +392,39 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
     final preferredDate = req['preferred_date'] ?? req['created_at'];
     final dateStr = _formatDate(preferredDate);
 
-    // Weight determination
-    String weightStr = 'Pending';
+    // Weight determination — only use actual dressed carcass_weight recorded by Meat Inspector
+    // (never show customer's optional live_weight from booking as billed carcass weight).
+    String weightStr = 'Pending Weighing';
     double carcassWeightNum = 0.0;
+    double condemnedWeightNum = 0.0;
+    if (_inspection != null && _inspection!['condemnation_reason'] != null) {
+      final cr = _inspection!['condemnation_reason'].toString();
+      if (cr.contains('[Partial Condemnation')) {
+        final wm = RegExp(r'Weight:\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(cr);
+        if (wm != null) condemnedWeightNum = double.tryParse(wm.group(1) ?? '') ?? 0.0;
+      }
+    }
     if (_inspection != null && _inspection!['carcass_weight'] != null) {
       final cw = _inspection!['carcass_weight'];
       carcassWeightNum = double.tryParse(cw.toString()) ?? 0.0;
-      weightStr = '${carcassWeightNum.toStringAsFixed(0)}kg';
-    } else if (req['live_weight'] != null) {
-      final lw = req['live_weight'];
-      carcassWeightNum = double.tryParse(lw.toString()) ?? 0.0;
-      weightStr = '${carcassWeightNum.toStringAsFixed(0)}kg';
+      if (carcassWeightNum > 0) {
+        final netWt = (carcassWeightNum - condemnedWeightNum).clamp(0.0, double.infinity);
+        weightStr = condemnedWeightNum > 0
+            ? '${carcassWeightNum.toStringAsFixed(0)}kg (-${condemnedWeightNum.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}kg condemned → ${netWt.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}kg net)'
+            : '${carcassWeightNum.toStringAsFixed(0)}kg';
+      }
     }
+    final bool hasCarcassWeight = carcassWeightNum > 0;
 
-    // Official Fee Schedule Calculation
-    const double vetHealthCertFee = 50.0;
-    const double permitToSlaughterFee = 60.0;
-    const double facilityFee = 60.0;
-    const double corralFee = 40.0;
-    const double anteMortemFee = 40.0;
-    const double postMortemRatePerKg = 5.0;
-    const double baseFixedFees = vetHealthCertFee + permitToSlaughterFee + facilityFee + corralFee + anteMortemFee; // ₱250.00
-
-    final double postMortemFee = carcassWeightNum * postMortemRatePerKg;
+    // Official Fee Schedule Calculation (live from LivestockFeeService)
+    final schedule = LivestockFeeService.instance.getFeeSchedule(
+      req['livestock_type']?.toString(),
+    );
+    final double baseFixedFees = schedule.totalFixedFees;
+    final double billableWeightNum = (carcassWeightNum - condemnedWeightNum).clamp(0.0, double.infinity);
+    final double postMortemFee = hasCarcassWeight ? billableWeightNum * schedule.postMortemRatePerKg : 0.0;
     final bool isMarket = req['request_type'] == 'market' || req['release_type'] == 'delivery';
-    final double deliveryFee = isMarket ? 60.0 : 0.0;
+    final double deliveryFee = isMarket ? schedule.deliveryVanFee : 0.0;
     final bool isWarningOnly = (req['process_notes'] ?? '').toString().contains('1ST OFFENSE') ||
         req['is_warning_only'] == true;
     final double penaltyFee = isWarningOnly
@@ -218,20 +432,27 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
         : (double.tryParse(req['penalty_fee']?.toString() ?? '0') ?? 0.0);
     final double calculatedTotal = baseFixedFees + postMortemFee + deliveryFee + penaltyFee;
 
+    final bool isPaid = req['status'] == 'paid' ||
+        req['status'] == 'released' ||
+        (_payment != null && _payment!['status'] == 'paid');
     double totalAmount = calculatedTotal;
-    if (_payment != null && _payment!['amount'] != null) {
+    if (isPaid && _payment != null && _payment!['amount'] != null) {
       totalAmount = double.tryParse(_payment!['amount'].toString()) ?? calculatedTotal;
     }
 
-    final String feeStr = '₱${totalAmount.toStringAsFixed(2)}';
-    final bool isPaid = req['status'] == 'paid' || (_payment != null && _payment!['status'] == 'paid');
+    final bool showFinalFee = hasCarcassWeight || isPaid;
+    final String feeStr = showFinalFee ? '₱${totalAmount.toStringAsFixed(2)}' : 'Pending Weighing';
 
     final String statusLower = (req['status'] ?? '').toString().toLowerCase();
-    final bool canCancel = ['pending', 'pending_intake', 'approved'].contains(statusLower);
+    final bool canCancel = _isRequestCancellable(req, _inspection);
     final bool isCancelled = statusLower == 'cancelled';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return RefreshIndicator(
+      color: const Color(0xFF1E855A),
+      onRefresh: () => _loadRequestDetails(silent: true),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -287,6 +508,97 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
           ),
 
           const SizedBox(height: 16),
+
+          if (statusLower == 'doc_rejected') ...[
+            Builder(builder: (ctx) {
+              final reason = (req['doc_rejection_reason'] ?? '').toString().trim();
+              final rawRej = req['rejected_documents'];
+              final rejectedLabels = (rawRej is List ? rawRej : const [])
+                  .map((e) => _docKeyLabel(e.toString()))
+                  .where((e) => e.isNotEmpty)
+                  .toList();
+              return Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFCD34D)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.upload_file_rounded, color: Color(0xFFD97706), size: 22),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Document Resubmission Required',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      reason.isNotEmpty
+                          ? reason
+                          : 'Your uploaded document(s) could not be verified. Please submit clear, valid replacements.',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), height: 1.35),
+                    ),
+                    if (rejectedLabels.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Documents to replace: ${rejectedLabels.join(', ')}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          final ok = await showResubmitDocumentsSheet(
+                            context,
+                            request: req,
+                          );
+                          if (ok && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Documents resubmitted! Returned to Document Verification.'),
+                                backgroundColor: Color(0xFF1E855A),
+                              ),
+                            );
+                            await _loadRequestDetails(silent: true);
+                          }
+                        },
+                        icon: const Icon(Icons.document_scanner_outlined, size: 18),
+                        label: const Text(
+                          'Resubmit Documents',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD97706),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
 
           if (isCancelled) ...[
             Container(
@@ -658,10 +970,11 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
                           const SizedBox(height: 2),
                           Text(
                             weightStr,
-                            style: const TextStyle(
-                              fontSize: 14,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: hasCarcassWeight ? 14 : 13,
                               fontWeight: FontWeight.bold,
-                              color: Colors.black,
+                              color: hasCarcassWeight ? Colors.black : Colors.grey.shade600,
                             ),
                           ),
                           const SizedBox(height: 28),
@@ -683,6 +996,7 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
                                   isWarningOnly: isWarningOnly,
                                   total: totalAmount,
                                   isPaid: isPaid,
+                                  hasCarcassWeight: hasCarcassWeight,
                                 ),
                                 child: Icon(Icons.info_outline, size: 14, color: Colors.grey.shade500),
                               ),
@@ -691,15 +1005,21 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
                           const SizedBox(height: 2),
                           Text(
                             feeStr,
-                            style: const TextStyle(
-                              fontSize: 16,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: showFinalFee ? 16 : 13.5,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E855A),
+                              color: showFinalFee
+                                  ? const Color(0xFF1E855A)
+                                  : const Color(0xFFB45309),
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            isPaid ? 'Paid' : 'Total to pay',
+                            isPaid
+                                ? 'Paid'
+                                : (showFinalFee ? 'Total to pay' : 'Computed after weighing'),
+                            textAlign: TextAlign.right,
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
@@ -771,6 +1091,7 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
           const SizedBox(height: 24),
         ],
       ),
+    ),
     );
   }
 
@@ -863,26 +1184,77 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
                       setDialogState(() => isSubmitting = true);
                       try {
                         final reqId = req['id'];
-                        final nowIso = DateTime.now().toUtc().toIso8601String();
-                        await supabase.from('requests').update({
-                          'status': 'cancelled',
-                          'cancellation_reason': finalReason,
-                          'cancelled_at': nowIso,
-                        }).eq('id', reqId);
 
-                        // Notify staff via staff_notifications bell
+                        // Call atomic SECURITY DEFINER RPC (updates requests, staff_notifications,
+                        // and audit_logs while enforcing Document Verified cutoff server-side).
+                        bool cancelledViaRpc = false;
                         try {
-                          final customerName = (req['customer_name'] ?? 'Customer').toString();
-                          await supabase.from('staff_notifications').insert({
-                            'type': 'request_cancelled',
-                            'title': 'Request Cancelled by Customer',
-                            'message': '$customerName cancelled $refNo. Reason: $finalReason',
-                            'reference_no': refNo,
-                            'request_id': reqId,
-                            'is_read': false,
-                          });
-                        } catch (notifErr) {
-                          debugPrint('Staff cancellation notification skipped: $notifErr');
+                          final rpcRes = await supabase.rpc(
+                            'customer_cancel_request',
+                            params: {
+                              'p_request_id': reqId,
+                              'p_reason': finalReason,
+                            },
+                          );
+                          if (rpcRes is Map) {
+                            if (rpcRes['success'] == true) {
+                              cancelledViaRpc = true;
+                            } else {
+                              final errMsg = (rpcRes['error'] ??
+                                      'Cannot cancel this request at its current stage.')
+                                  .toString();
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(errMsg),
+                                    backgroundColor: Colors.orange,
+                                  ),
+                                );
+                                await _loadRequestDetails(silent: true);
+                              }
+                              return;
+                            }
+                          }
+                        } on PostgrestException catch (rpcErr) {
+                          // Only fall back if the RPC hasn't been deployed yet (PGRST202 / 42883)
+                          if (rpcErr.code != 'PGRST202' && rpcErr.code != '42883') {
+                            rethrow;
+                          }
+                        }
+
+                        if (!cancelledViaRpc) {
+                          // Fallback direct update with strict .select() row verification
+                          final nowIso = DateTime.now().toUtc().toIso8601String();
+                          final updatedRows = await supabase
+                              .from('requests')
+                              .update({
+                                'status': 'cancelled',
+                                'cancellation_reason': finalReason,
+                                'cancelled_at': nowIso,
+                              })
+                              .eq('id', reqId)
+                              .select('id, status');
+
+                          if (updatedRows.isEmpty) {
+                            throw Exception(
+                              'Database policy blocked cancellation. Please run the latest cancellation SQL migration in Supabase.',
+                            );
+                          }
+
+                          try {
+                            final customerName = (req['customer_name'] ?? 'Customer').toString();
+                            await supabase.from('staff_notifications').insert({
+                              'type': 'request_cancelled',
+                              'title': 'Request Cancelled by Customer',
+                              'message': '$customerName cancelled $refNo. Reason: $finalReason',
+                              'reference_no': refNo,
+                              'request_id': reqId,
+                              'is_read': false,
+                            });
+                          } catch (notifErr) {
+                            debugPrint('Staff cancellation notification skipped: $notifErr');
+                          }
                         }
 
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -893,7 +1265,7 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
                               backgroundColor: const Color(0xFF2D6A4F),
                             ),
                           );
-                          await _loadRequestDetails();
+                          await _loadRequestDetails(silent: true);
                         }
                       } catch (e) {
                         setDialogState(() => isSubmitting = false);
@@ -926,6 +1298,21 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
     customController.dispose();
   }
 
+  String _docKeyLabel(String key) {
+    switch (key) {
+      case 'barangay_certificate':
+        return 'Barangay Certificate';
+      case 'business_permit':
+        return 'Business Permit';
+      case 'proof_of_ownership':
+        return 'Proof of Ownership';
+      case 'vet_certificate':
+        return 'Vet Health Certificate';
+      default:
+        return key;
+    }
+  }
+
   Widget _buildProcessTimeline() {
     final status = (_request?['status'] ?? '').toString().toLowerCase();
     final createdAt = _request?['created_at'];
@@ -934,22 +1321,31 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
          (_payment!['payment_status'] ?? '').toString().toLowerCase() == 'paid');
     final isMarket = (_request?['request_type'] ?? '').toString().toLowerCase() == 'market';
 
+    final releaseNotes = (_request?['release_notes'] ?? '').toString();
+    final hasReadyForReleaseNotice = releaseNotes.contains('Notified ready for collection');
+    final noticeMatch = RegExp(r'Notified ready for collection at ([0-9T:\.\-\+Z]+)').firstMatch(releaseNotes);
+    final noticeTimeStr = noticeMatch != null ? _formatDateTime(noticeMatch.group(1)) : '';
+    final releasedTimeStr = _formatDateTime(_request?['released_at']);
+
     // Map status into stage completion level:
     // 0: Request Received
     // 1: Document Verified
     // 2: Slaughter Inspection
     // 3: Slaughter Operation
     // 4: Processing Complete
-    // 5: Ready for Delivery / Ready for Pickup
+    // 5: Ready for Release / Ready for Dispatch
+    // 6: Dispatching / Meat Released
     int currentStageIndex = 0;
     if (['doc_verified', 'doc_approved'].contains(status)) {
       currentStageIndex = 1;
     } else if (status == 'slaughter_started' || status == 'in_progress') {
       currentStageIndex = 3;
     } else if (status == 'releasable') {
-      currentStageIndex = 4;
-    } else if (['payment_pending', 'paid', 'out_for_delivery', 'released', 'completed'].contains(status)) {
+      currentStageIndex = hasReadyForReleaseNotice ? 5 : 4;
+    } else if (['payment_pending', 'paid'].contains(status)) {
       currentStageIndex = 5;
+    } else if (['out_for_delivery', 'released', 'completed'].contains(status)) {
+      currentStageIndex = 6;
     } else if (['post_mortem_failed', 'condemned'].contains(status)) {
       currentStageIndex = 3;
     } else if (_inspection != null) {
@@ -960,21 +1356,41 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
 
     String step5Title;
     bool step5Completed;
+    String step6Title;
+    bool step6Completed;
 
     if (isMarket) {
+      step5Title = (isPaid || hasReadyForReleaseNotice || status == 'out_for_delivery' || status == 'released')
+          ? 'Ready for Dispatch'
+          : 'Waiting for Payment (Dispatch)';
+      step5Completed = isPaid || hasReadyForReleaseNotice || status == 'out_for_delivery' || status == 'released';
+
       if (status == 'released') {
-        step5Title = 'Delivered to Market Stall';
-        step5Completed = true;
+        step6Title = 'Dispatched & Delivered to Market Stall';
+        step6Completed = true;
       } else if (status == 'out_for_delivery') {
-        step5Title = 'Out for Delivery';
-        step5Completed = true;
+        step6Title = 'Dispatching — Out for Delivery';
+        step6Completed = true;
       } else {
-        step5Title = 'Ready for Delivery';
-        step5Completed = currentStageIndex >= 5 && isPaid;
+        step6Title = 'Dispatching / Delivery';
+        step6Completed = false;
       }
     } else {
-      step5Title = isPaid ? 'Ready for Pickup' : 'Waiting for Cashier Payment';
-      step5Completed = currentStageIndex >= 5 && isPaid;
+      step5Title = hasReadyForReleaseNotice
+          ? 'Ready for Release (Notified)'
+          : (isPaid ? 'Ready for Release / Pickup' : 'Waiting for Cashier Payment');
+      step5Completed = hasReadyForReleaseNotice || (currentStageIndex >= 5 && isPaid) || status == 'released';
+
+      if (status == 'released') {
+        step6Title = 'Meat Released / Dispatched';
+        step6Completed = true;
+      } else if (hasReadyForReleaseNotice) {
+        step6Title = 'Dispatching — Ready at Releasing Bay';
+        step6Completed = true;
+      } else {
+        step6Title = 'Dispatching / Meat Release';
+        step6Completed = false;
+      }
     }
 
     final reqTimeStr = _formatDateTime(createdAt);
@@ -989,7 +1405,7 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
         time: reqTimeStr.isNotEmpty
             ? reqTimeStr
             : DateFormat('yyyy-MM-dd  hh:mm a').format(baseDate),
-        isCompleted: true, // If approved, request is received
+        isCompleted: true,
       ),
       _ProcessStep(
         title: isSeparateFacility ? 'Document Verification (Bypassed — Emergency)' : 'Document Verified',
@@ -1025,11 +1441,21 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
       ),
       _ProcessStep(
         title: step5Title,
-        time: currentStageIndex >= 5
-            ? DateFormat('yyyy-MM-dd  hh:mm a')
-                .format(baseDate.add(const Duration(hours: 42)))
+        time: step5Completed
+            ? (noticeTimeStr.isNotEmpty
+                ? noticeTimeStr
+                : _formatDateTime(_payment?['updated_at'] ?? _payment?['created_at']))
             : '',
         isCompleted: step5Completed,
+      ),
+      _ProcessStep(
+        title: step6Title,
+        time: step6Completed
+            ? (releasedTimeStr.isNotEmpty
+                ? releasedTimeStr
+                : (noticeTimeStr.isNotEmpty ? noticeTimeStr : _formatDateTime(_request?['updated_at'])))
+            : '',
+        isCompleted: step6Completed,
       ),
     ];
 
@@ -1130,6 +1556,7 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
     bool isWarningOnly = false,
     required double total,
     required bool isPaid,
+    bool hasCarcassWeight = true,
   }) {
     showDialog(
       context: context,
@@ -1163,10 +1590,16 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
             _breakdownRow('Facility Fee', '₱60.00'),
             _breakdownRow('Corral Fee', '₱40.00'),
             _breakdownRow('Ante-Mortem Inspection', '₱40.00'),
-            if (weight > 0)
+            if (hasCarcassWeight && weight > 0)
               _breakdownRow(
                 'Post-Mortem (${weight.toStringAsFixed(0)}kg × ₱5/kg)',
                 '₱${postMortemFee.toStringAsFixed(2)}',
+              )
+            else if (!isPaid)
+              _breakdownRow(
+                'Post-Mortem (per kg)',
+                'Pending Weighing',
+                color: const Color(0xFFB45309),
               ),
             if (deliveryFee > 0)
               _breakdownRow('Delivery Van Fee', '₱${deliveryFee.toStringAsFixed(2)}'),
@@ -1187,9 +1620,13 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
             const Divider(height: 20),
             _breakdownRow(
               'Total Amount to Pay',
-              '₱${total.toStringAsFixed(2)}',
+              (hasCarcassWeight || isPaid)
+                  ? '₱${total.toStringAsFixed(2)}'
+                  : 'Pending Weighing',
               isBold: true,
-              color: const Color(0xFF1E855A),
+              color: (hasCarcassWeight || isPaid)
+                  ? const Color(0xFF1E855A)
+                  : const Color(0xFFB45309),
             ),
             const SizedBox(height: 8),
             Container(
@@ -1201,7 +1638,9 @@ class _ViewStatusUpdateScreenState extends State<ViewStatusUpdateScreen> {
               child: Text(
                 isPaid
                     ? 'Status: Payment Cleared (Paid)'
-                    : 'Status: Pending payment at cashier upon releasing',
+                    : (hasCarcassWeight
+                        ? 'Status: Pending payment at cashier upon releasing'
+                        : 'Final slaughter fee will be computed once the Meat Inspector records the dressed carcass weight.'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,

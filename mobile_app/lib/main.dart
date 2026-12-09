@@ -10,6 +10,7 @@ import 'pages/signup_page.dart';
 import 'screen/how_it_works.dart';
 import 'services/connectivity_service.dart';
 import 'services/livestock_fee_service.dart';
+import 'services/push_notification_service.dart';
 import 'widgets/connectivity_overlay.dart';
 
 void main() async {
@@ -58,6 +59,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _connectivity.checkNow(silent: true);
+      if (_isSupabaseInitialized) {
+        LivestockFeeService.instance.fetchFeesFromSupabase();
+      }
     }
   }
 
@@ -96,9 +100,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 _loadingStatus = 'Connecting to Tabaco City Slaughterhouse...',
           );
         }
-        const fallbackUrl = 'https://jacgcceaxblwgdxaeaqk.supabase.co';
+        const fallbackUrl = 'https://dptmguxbexqkmgxkrajj.supabase.co';
         const fallbackAnonKey =
-            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImphY2djY2VheGJsd2dkeGFlYXFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4MzE4MDMsImV4cCI6MjA5NDQwNzgwM30.UQZJMdhEKQ2KqOmcvqFg8-JWBuR5b9XtjphzAnKeW6c';
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwdG1ndXhiZXhxa21neGtyYWpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4Nzc2ODAsImV4cCI6MjA5OTQ1MzY4MH0.2i7dNkVVeqoJg-i1Db4fy_bFV2lOAsDjqgr5YkD2GPQ';
 
         final url = dotenv.env['SUPABASE_URL'] ?? fallbackUrl;
         final anonKey = dotenv.env['SUPABASE_ANON_KEY'] ?? fallbackAnonKey;
@@ -111,6 +115,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         setState(() => _loadingStatus = 'Loading slaughterhouse services...');
       }
       await LivestockFeeService.instance.initialize();
+      await PushNotificationService.instance.init();
     } catch (e) {
       debugPrint('App bootstrap error: $e');
       await _connectivity.checkNow();

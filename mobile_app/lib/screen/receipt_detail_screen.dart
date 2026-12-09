@@ -8,19 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dashed_line.dart';
 import 'payment.dart' show kMintHeader;
 import 'select_payment_screen.dart';
+import '../services/livestock_fee_service.dart';
+import '../utils/cold_storage_calculator.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
 
 const kAccentGreen = Color(0xFF1BC47D);
-
-// Fee constants (must match admin panel)
-const double _kVetHealthCertFee = 50.0;
-const double _kPermitToSlaughterFee = 60.0;
-const double _kFacilityFee = 60.0;
-const double _kCorralFee = 40.0;
-const double _kAnteMortemFee = 40.0;
-const double _kPostMortemRatePerKg = 5.0;
-const double _kDeliveryVanFee = 60.0;
 
 class ReceiptDetailScreen extends StatefulWidget {
   /// Pass the request ID to load dynamic receipt data.
@@ -42,13 +35,35 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
   Map<String, dynamic>? _request;
   Map<String, dynamic>? _payment;
   Map<String, double> _fees = {};
+  String _additionalFeeLabel = 'Additional Administrative Charge';
+  double _postMortemRatePerKg = 5.0;
   bool _isWarningOnly = false;
   bool _hasPickupReadyNotice = false;
+  int _coldStorageNights = 0;
+  String _paidAtLabel = '';
 
   @override
   void initState() {
     super.initState();
+    LivestockFeeService.instance.addListener(_onLiveFeesUpdated);
     _loadReceiptData();
+  }
+
+  @override
+  void dispose() {
+    LivestockFeeService.instance.removeListener(_onLiveFeesUpdated);
+    super.dispose();
+  }
+
+  void _onLiveFeesUpdated() {
+    if (!mounted) return;
+    // Only live-recalculate unpaid receipts; keep already-paid receipts frozen
+    final isPaid = (_payment?['status'] == 'paid') ||
+        (_request?['status'] == 'paid') ||
+        (_request?['status'] == 'released');
+    if (!isPaid) {
+      _loadReceiptData();
+    }
   }
 
   Future<void> _loadReceiptData() async {
@@ -91,11 +106,15 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           final insp = inspList.first as Map<String, dynamic>;
           requestData['carcass_weight'] = insp['carcass_weight'];
           requestData['process_notes'] = insp['process_notes'] ?? requestData['process_notes'];
+          requestData['condemnation_reason'] = insp['condemnation_reason'] ?? requestData['condemnation_reason'];
+          requestData['post_mortem'] = insp['post_mortem'] ?? requestData['post_mortem'];
           requestData['passed_count'] = insp['passed_count'] ?? requestData['passed_count'];
           requestData['condemned_count'] = insp['condemned_count'] ?? requestData['condemned_count'];
         } else if (inspList is Map) {
           requestData['carcass_weight'] = inspList['carcass_weight'];
           requestData['process_notes'] = inspList['process_notes'] ?? requestData['process_notes'];
+          requestData['condemnation_reason'] = inspList['condemnation_reason'] ?? requestData['condemnation_reason'];
+          requestData['post_mortem'] = inspList['post_mortem'] ?? requestData['post_mortem'];
           requestData['passed_count'] = inspList['passed_count'] ?? requestData['passed_count'];
           requestData['condemned_count'] = inspList['condemned_count'] ?? requestData['condemned_count'];
         }
@@ -123,7 +142,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           String methodStr = (paymentData['payment_method'] ?? '').toString().trim().toLowerCase();
 
           // Check if there is a saved PayMongo link_id from an interrupted/reopened checkout
-          if (paymentData['status'] != 'paid' && methodStr != 'gcash' && !methodStr.contains('online') && !methodStr.contains('paymongo') && reqIdStr != null) {
+          if (paymentData['status'] != 'paid' && methodStr != 'gcash' && !methodStr.contains('online') && !methodStr.contains('xendit') && !methodStr.contains('paymongo') && reqIdStr != null) {
             try {
               final prefs = await SharedPreferences.getInstance();
               String? savedLink = prefs.getString('paymongo_link_$reqIdStr');
@@ -191,7 +210,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                 'balance': 0,
               }).eq('request_id', requestData['id']);
             } catch (_) {}
-          } else if ((methodStr == 'gcash' || methodStr.contains('online') || methodStr.contains('paymongo')) && paymentData['status'] != 'paid') {
+          } else if ((methodStr == 'gcash' || methodStr.contains('online') || methodStr.contains('xendit') || methodStr.contains('paymongo')) && paymentData['status'] != 'paid') {
             paymentData['status'] = 'paid';
             paymentData['balance'] = 0;
           }
@@ -249,11 +268,22 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           } catch (_) {}
         }
 
-        // Calculate fees
+        // Calculate fees using live per-species rates from LivestockFeeService
+        final schedule = LivestockFeeService.instance.getFeeSchedule(
+          requestData['livestock_type']?.toString(),
+        );
         final weight = double.tryParse((requestData['carcass_weight'] ?? 0).toString()) ?? 0;
-        final postMortemFee = weight * _kPostMortemRatePerKg;
+        final condReason = (requestData['condemnation_reason'] ?? '').toString();
+        double condemnedWeight = 0.0;
+        if (condReason.contains('[Partial Condemnation')) {
+          final wm = RegExp(r'Weight:\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(condReason);
+          if (wm != null) condemnedWeight = double.tryParse(wm.group(1) ?? '') ?? 0.0;
+        }
+        final billableWeight = (weight - condemnedWeight).clamp(0.0, double.infinity);
+        final postMortemFee = billableWeight * schedule.postMortemRatePerKg;
         final isBarangay = requestData['request_type'] == 'barangay';
-        final deliveryFee = isBarangay ? 0.0 : _kDeliveryVanFee;
+        final deliveryFee = isBarangay ? 0.0 : schedule.deliveryVanFee;
+        final additionalFee = schedule.safeAdditionalFee;
 
         final isWarningOnly = (penaltyTracking?['is_warning_only'] == true) ||
             (requestData['is_warning_only'] == true) ||
@@ -326,53 +356,34 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           } catch (_) {}
         }
 
-        bool isColdStorageOverdue = penaltyTracking?['cold_storage_billed_on_receipt'] == true ||
-            penaltyTracking?['cold_storage_collected_at_release'] == true ||
-            notes.contains('Cold storage fee of ₱150.00 collected') ||
-            notes.contains('Cold storage fee of \u20b1150.00 collected');
-        if (!isColdStorageOverdue && isBarangay && requestData['status'] != 'released') {
-          final hasPickupNotice = hasPickupReadyNotice;
-          if (hasPickupNotice) {
-            final explicitDeadlineStr = penaltyTracking?['pickup_deadline'] ?? requestData['pickup_deadline'];
-            if (explicitDeadlineStr != null) {
-              final parsedDeadline = DateTime.tryParse(explicitDeadlineStr.toString());
-              if (parsedDeadline != null) {
-                isColdStorageOverdue = DateTime.now().isAfter(parsedDeadline.toLocal());
-              }
-            } else {
-              DateTime pickupBase = DateTime.now();
-              final notifiedStr = penaltyTracking?['pickup_notified_at'];
-              if (notifiedStr != null) {
-                final parsed = DateTime.tryParse(notifiedStr.toString());
-                if (parsed != null) pickupBase = parsed.toLocal();
-              } else {
-                final match = RegExp(r'Notified ready for collection at ([0-9T:\.\-\+Z]+)').firstMatch(notes);
-                if (match != null) {
-                  final parsed = DateTime.tryParse(match.group(1)!);
-                  if (parsed != null) pickupBase = parsed.toLocal();
-                }
-              }
-              DateTime pickupDeadline = DateTime(pickupBase.year, pickupBase.month, pickupBase.day, 17, 0, 0);
-              if (!pickupBase.isBefore(pickupDeadline)) {
-                pickupDeadline = pickupDeadline.add(const Duration(days: 1));
-              }
-              isColdStorageOverdue = DateTime.now().isAfter(pickupDeadline);
-            }
+        // Compute per-night Cold Storage fees via shared calculator
+        final effectiveTracking = Map<String, dynamic>.from(penaltyTracking ?? const {});
+        if (hasPickupReadyNotice &&
+            effectiveTracking['pickup_notified_at'] == null &&
+            effectiveTracking['pickup_deadline'] == null &&
+            (requestData['pickup_deadline'] == null || requestData['pickup_deadline'].toString().isEmpty)) {
+          final fallbackNotice = paymentData?['updated_at'] ?? paymentData?['created_at'] ?? requestData['updated_at'];
+          if (fallbackNotice != null) {
+            effectiveTracking['pickup_notified_at'] = fallbackNotice.toString();
           }
         }
-        final coldStoragePenalty = isColdStorageOverdue ? 150.0 : 0.0;
-        final isColdStorageSettled = (isPaid && penaltyTracking?['cold_storage_billed_on_receipt'] == true) ||
-            penaltyTracking?['cold_storage_collected_at_release'] == true ||
-            notes.contains('Cold storage fee of ₱150.00 collected') ||
-            notes.contains('Cold storage fee of \u20b1150.00 collected') ||
-            requestData['status'] == 'released';
-        final coldStorageUnpaidOnPaidOrder = isPaid && isColdStorageOverdue && !isColdStorageSettled;
+        final cs = ColdStorageCalculator.compute(requestData, effectiveTracking);
+        final coldStoragePenalty = cs.totalFee;
+        final coldStorageUnpaidOnPaidOrder = isPaid && cs.hasUnpaidBalance;
 
-        final subtotal = _kVetHealthCertFee +
-            _kPermitToSlaughterFee +
-            _kFacilityFee +
-            _kCorralFee +
-            _kAnteMortemFee +
+        final paidAtRaw = paymentData?['updated_at'] ?? paymentData?['created_at'];
+        String paidAtLabel = '';
+        if (isPaid && paidAtRaw != null) {
+          final dt = DateTime.tryParse(paidAtRaw.toString())?.toLocal();
+          if (dt != null) paidAtLabel = DateFormat('MMM d, yyyy').format(dt);
+        }
+
+        final subtotal = schedule.vetHealthCertFee +
+            schedule.permitToSlaughterFee +
+            schedule.facilityFee +
+            schedule.corralFee +
+            schedule.anteMortemFee +
+            additionalFee +
             postMortemFee +
             penaltyFee +
             overduePenalty +
@@ -381,28 +392,33 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
         final totalFromPay = paymentData?['total_amount'] != null
             ? double.tryParse(paymentData!['total_amount'].toString())
             : null;
+        final storedBalanceFromPay = paymentData?['balance'] != null
+            ? double.tryParse(paymentData!['balance'].toString()) ?? 0.0
+            : 0.0;
 
         setState(() {
           _request = requestData;
           _payment = paymentData;
+          _additionalFeeLabel = schedule.additionalFeeLabel;
+          _postMortemRatePerKg = schedule.postMortemRatePerKg;
           _isWarningOnly = isWarningOnly;
           _hasPickupReadyNotice = hasPickupReadyNotice;
-          if (paymentData != null && totalFromPay != null) {
+          _coldStorageNights = cs.nightsTotal;
+          _paidAtLabel = paidAtLabel;
+          if (isPaid && paymentData != null && totalFromPay != null) {
+            // Preserve historical amount actually paid, and reflect any unpaid per-night cold storage balance
             final vanFee = double.tryParse((paymentData['delivery_van_fee'] ?? deliveryFee).toString()) ?? deliveryFee;
-            final computedTotal = subtotal + vanFee;
-            final resolvedTotal = (computedTotal > totalFromPay) ? computedTotal : totalFromPay;
-            final balanceDue = isPaid
-                ? (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0)
-                : resolvedTotal;
-            final amountPaid = isPaid
-                ? (resolvedTotal - (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0))
-                : 0.0;
+            final balanceDue = coldStorageUnpaidOnPaidOrder ? cs.balanceFee : 0.0;
+            final basePaidAmount = (totalFromPay - storedBalanceFromPay).clamp(0.0, double.infinity);
+            final resolvedTotal = basePaidAmount + balanceDue;
+            final amountPaid = basePaidAmount;
             _fees = {
-              'vet_health_cert': double.tryParse((paymentData['vet_health_cert_fee'] ?? _kVetHealthCertFee).toString()) ?? _kVetHealthCertFee,
-              'permit_to_slaughter': double.tryParse((paymentData['permit_fee'] ?? _kPermitToSlaughterFee).toString()) ?? _kPermitToSlaughterFee,
-              'facility': double.tryParse((paymentData['facility_fee'] ?? _kFacilityFee).toString()) ?? _kFacilityFee,
-              'corral': double.tryParse((paymentData['corral_fee'] ?? _kCorralFee).toString()) ?? _kCorralFee,
-              'ante_mortem': double.tryParse((paymentData['ante_mortem_fee'] ?? _kAnteMortemFee).toString()) ?? _kAnteMortemFee,
+              'vet_health_cert': double.tryParse((paymentData['vet_health_cert_fee'] ?? schedule.vetHealthCertFee).toString()) ?? schedule.vetHealthCertFee,
+              'permit_to_slaughter': double.tryParse((paymentData['permit_fee'] ?? schedule.permitToSlaughterFee).toString()) ?? schedule.permitToSlaughterFee,
+              'facility': double.tryParse((paymentData['facility_fee'] ?? schedule.facilityFee).toString()) ?? schedule.facilityFee,
+              'corral': double.tryParse((paymentData['corral_fee'] ?? schedule.corralFee).toString()) ?? schedule.corralFee,
+              'ante_mortem': double.tryParse((paymentData['ante_mortem_fee'] ?? schedule.anteMortemFee).toString()) ?? schedule.anteMortemFee,
+              'additional_fee': double.tryParse((paymentData['additional_fee'] ?? 0.0).toString()) ?? 0.0,
               'post_mortem': double.tryParse((paymentData['post_mortem_fee'] ?? postMortemFee).toString()) ?? postMortemFee,
               'penalty_fee': penaltyFee,
               'overdue_penalty': overduePenalty,
@@ -414,19 +430,21 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               'balance_due': balanceDue,
             };
           } else {
+            // Unpaid receipt: always compute dynamically from live LivestockFeeService
             final resolvedTotal = subtotal + deliveryFee;
             final balanceDue = isPaid
-                ? (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0)
+                ? (coldStorageUnpaidOnPaidOrder ? cs.balanceFee : 0.0)
                 : resolvedTotal;
             final amountPaid = isPaid
-                ? (resolvedTotal - (coldStorageUnpaidOnPaidOrder ? 150.0 : 0.0))
+                ? (resolvedTotal - balanceDue).clamp(0.0, resolvedTotal)
                 : 0.0;
             _fees = {
-              'vet_health_cert': _kVetHealthCertFee,
-              'permit_to_slaughter': _kPermitToSlaughterFee,
-              'facility': _kFacilityFee,
-              'corral': _kCorralFee,
-              'ante_mortem': _kAnteMortemFee,
+              'vet_health_cert': schedule.vetHealthCertFee,
+              'permit_to_slaughter': schedule.permitToSlaughterFee,
+              'facility': schedule.facilityFee,
+              'corral': schedule.corralFee,
+              'ante_mortem': schedule.anteMortemFee,
+              'additional_fee': additionalFee,
               'post_mortem': postMortemFee,
               'penalty_fee': penaltyFee,
               'overdue_penalty': overduePenalty,
@@ -517,6 +535,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                 pMethod == 'card' ||
                 pMethod == 'grabpay' ||
                 pMethod.contains('online') ||
+                pMethod.contains('xendit') ||
                 pMethod.contains('paymongo'))) ||
         req['status'] == 'paid' ||
         req['status'] == 'released';
@@ -622,8 +641,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                               Expanded(
                                 child: Text(
                                   balanceDue > 0
-                                      ? 'COLD STORAGE FEE (\u20b1150.00): Carcass was not picked up by 5:00 PM after collection notice. Base slaughter fees are paid ($paymentMethodLabel); \u20b1150.00 Cold Storage fee is due upon carcass pickup.'
-                                      : 'COLD STORAGE FEE SETTLED: \u20b1150.00 Cold Storage penalty fee was collected upon carcass handover.',
+                                      ? 'Your meat has been in cold storage for $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'}. \u20b1150 is added every 5:00 PM until pickup. Base fees are paid ($paymentMethodLabel); \u20b1${balanceDue.toStringAsFixed(2)} Cold Storage balance is due in cash upon pickup.'
+                                      : 'COLD STORAGE FEE SETTLED (\u20b1${(_fees['cold_storage_penalty'] ?? 150.0).toStringAsFixed(2)} • $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'}): Settled upon handover.',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
@@ -700,13 +719,13 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                                 Expanded(
                                   child: Text(
                                     (isOverdue && isColdStorageOverdue)
-                                        ? 'OVERDUE: 5:00 PM deadline expired. An Overdue Payment penalty (\u20b1100.00) and Cold Storage fee (\u20b1150.00) have been applied.'
+                                        ? 'Your meat has been in cold storage for $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'} (\u20b1${(_fees['cold_storage_penalty'] ?? 150.0).toStringAsFixed(2)}). \u20b1150 is added every 5:00 PM until pickup, plus the one-time \u20b1100.00 Overdue Payment penalty.'
                                         : isOverdue
                                             ? 'OVERDUE: Payment deadline expired at 5:00 PM. An automatic penalty of \u20b1100.00 has been applied.'
                                             : isColdStorageOverdue
-                                                ? 'COLD STORAGE OVERDUE: Meat was not picked up by 5:00 PM after collection notice. A \u20b1150.00 Cold Storage fee has been applied.'
+                                                ? 'Your meat has been in cold storage for $_coldStorageNights ${_coldStorageNights == 1 ? 'night' : 'nights'} (\u20b1${(_fees['cold_storage_penalty'] ?? 150.0).toStringAsFixed(2)}). \u20b1150 is added every 5:00 PM until pickup.'
                                                 : isBarangay
-                                                    ? 'Reminder: Payment must be made on or before 5:00 PM or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs a \u20b1150.00 Cold Storage fee.'
+                                                    ? 'Reminder: Payment must be made on or before 5:00 PM or an automatic \u20b1100.00 Overdue Payment penalty applies. Meat not picked up by 5:00 PM after collection notice incurs \u20b1150.00 per night in Cold Storage.'
                                                     : 'Reminder: Payment must be made immediately on or before 5:00 PM today. If the due date passes without payment, an automatic overdue penalty of \u20b1100.00 will be added.',
                                     style: TextStyle(
                                       fontSize: 10,
@@ -749,7 +768,20 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       : '$totalCount head(s)';
                   return _kv("Count:", countLabel);
                 }),
-                if (weight > 0) _kv("Weight:", '${weight.toStringAsFixed(0)} kg'),
+                if (weight > 0)
+                  Builder(builder: (_) {
+                    final condReason = (req['condemnation_reason'] ?? '').toString();
+                    double condWt = 0.0;
+                    if (condReason.contains('[Partial Condemnation')) {
+                      final wm = RegExp(r'Weight:\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(condReason);
+                      if (wm != null) condWt = double.tryParse(wm.group(1) ?? '') ?? 0.0;
+                    }
+                    final netWt = (weight - condWt).clamp(0.0, double.infinity);
+                    final wtText = condWt > 0
+                        ? '${weight.toStringAsFixed(0)} kg (-${condWt.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg condemned → ${netWt.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg net)'
+                        : '${weight.toStringAsFixed(0)} kg';
+                    return _kv("Weight:", wtText);
+                  }),
                 const SizedBox(height: 14),
                 const DashedLine(),
                 const SizedBox(height: 14),
@@ -761,7 +793,24 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                 _lineItem("Facility Fee:", "\u20b1${_fees['facility']?.toStringAsFixed(2) ?? '0.00'}"),
                 _lineItem("Corral Fee:", "\u20b1${_fees['corral']?.toStringAsFixed(2) ?? '0.00'}"),
                 _lineItem("Ante-Mortem:", "\u20b1${_fees['ante_mortem']?.toStringAsFixed(2) ?? '0.00'}"),
-                _lineItem("Post-Mortem (${weight.toStringAsFixed(0)} kg \u20b1${_kPostMortemRatePerKg.toStringAsFixed(2)}/kg):", "\u20b1${_fees['post_mortem']?.toStringAsFixed(2) ?? '0.00'}"),
+                if (((_fees['additional_fee'] as num?)?.toDouble() ?? 0.0) > 0)
+                  _lineItem(
+                    "$_additionalFeeLabel:",
+                    "\u20b1${((_fees['additional_fee'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}",
+                  ),
+                Builder(builder: (_) {
+                  final condReason = (req['condemnation_reason'] ?? '').toString();
+                  double condWt = 0.0;
+                  if (condReason.contains('[Partial Condemnation')) {
+                    final wm = RegExp(r'Weight:\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(condReason);
+                    if (wm != null) condWt = double.tryParse(wm.group(1) ?? '') ?? 0.0;
+                  }
+                  final netWt = (weight - condWt).clamp(0.0, double.infinity);
+                  final label = condWt > 0
+                      ? "Post-Mortem (${netWt.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')} kg net of ${weight.toStringAsFixed(0)} kg \u20b1${_postMortemRatePerKg.toStringAsFixed(2)}/kg):"
+                      : "Post-Mortem (${weight.toStringAsFixed(0)} kg \u20b1${_postMortemRatePerKg.toStringAsFixed(2)}/kg):";
+                  return _lineItem(label, "\u20b1${_fees['post_mortem']?.toStringAsFixed(2) ?? '0.00'}");
+                }),
                 if (((_fees['overdue_penalty'] as num?)?.toDouble() ?? 0.0) > 0)
                   _lineItem(
                     "Overdue Payment Penalty (Past 5:00 PM):",
@@ -769,7 +818,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   ),
                 if (((_fees['cold_storage_penalty'] as num?)?.toDouble() ?? 0.0) > 0)
                   _lineItem(
-                    "Cold Storage Penalty Fee (Past 5:00 PM):",
+                    "${ColdStorageCalculator.formatLineLabel(_coldStorageNights)}:",
                     "\u20b1${((_fees['cold_storage_penalty'] as num?)?.toDouble() ?? 150.0).toStringAsFixed(2)}",
                   ),
                 if (((_fees['penalty_fee'] as num?)?.toDouble() ?? 0.0) > 0)
@@ -808,7 +857,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Text("AMOUNT PAID ($paymentMethodLabel):",
+                          child: Text(
+                              "AMOUNT PAID ($paymentMethodLabel${_paidAtLabel.isNotEmpty ? ', $_paidAtLabel' : ''}):",
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D))),
                         ),
                         const SizedBox(width: 8),
@@ -821,7 +871,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Expanded(
-                          child: Text("BALANCE (COLD STORAGE FEE DUE AT PICKUP):",
+                          child: Text("BALANCE DUE — CASH AT PICKUP:",
                               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFC53030))),
                         ),
                         Text("\u20b1${balanceDue.toStringAsFixed(2)}",

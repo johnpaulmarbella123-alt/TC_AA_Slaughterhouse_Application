@@ -17,9 +17,9 @@ void main() async {
     debugPrint("dotenv loading error or file blocked by web server: $e");
   }
 
-  const defaultUrl = 'https://jacgcceaxblwgdxaeaqk.supabase.co';
+  const defaultUrl = 'https://dptmguxbexqkmgxkrajj.supabase.co';
   const defaultAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImphY2djY2VheGJsd2dkeGFlYXFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4MzE4MDMsImV4cCI6MjA5NDQwNzgwM30.UQZJMdhEKQ2KqOmcvqFg8-JWBuR5b9XtjphzAnKeW6c';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwdG1ndXhiZXhxa21neGtyYWpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4Nzc2ODAsImV4cCI6MjA5OTQ1MzY4MH0.2i7dNkVVeqoJg-i1Db4fy_bFV2lOAsDjqgr5YkD2GPQ';
 
   final supabaseUrl = dotenv.env['SUPABASE_URL'] ?? defaultUrl;
   final supabaseKey = dotenv.env['SUPABASE_ANON_KEY'] ?? defaultAnonKey;
@@ -52,12 +52,30 @@ class MyApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: AppSettingsService.instance,
       builder: (context, _) {
+        AppColors.isDarkMode = AppSettingsService.instance.themeMode == ThemeMode.dark;
         return MaterialApp(
-          title: AppSettingsService.instance.headerTitle,
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
+          title: 'TC "AA" Slaughterhouse',
+          theme: AppTheme.lightTheme.copyWith(
+            dialogTheme: const DialogThemeData(
+              insetPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+            ),
+          ),
+          darkTheme: AppTheme.darkTheme.copyWith(
+            dialogTheme: AppTheme.darkTheme.dialogTheme.copyWith(
+              insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+            ),
+          ),
           themeMode: AppSettingsService.instance.themeMode,
           debugShowCheckedModeBanner: false,
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            final w = mq.size.width;
+            final double scale = w < 600 ? 0.88 : (w < 900 ? 0.94 : 1.0);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           navigatorObservers: [DialogBlurObserver.instance],
           initialRoute: (Supabase.instance.client.auth.currentSession == null &&
                   !AppSettingsService.instance.hasActiveStaffSession)

@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/admin_realtime_hub.dart';
+import '../theme.dart';
 
 /// Standalone Customer Reviews & Feedback view embedded inside Reports & Records.
 class CustomerReviewsView extends StatefulWidget {
@@ -21,21 +24,81 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
   double _reviewBlendedSatisfaction = 0.0;
   int _reviewCompletedOrdersCount = 0;
   int _reviewTotalOrdersCount = 0;
+  StreamSubscription<String>? _realtimeSub;
+  RealtimeChannel? _reviewsChannel;
+  bool _reviewsChannelSubscribed = false;
+  Timer? _autoSyncTimer;
+  Timer? _debounceReloadTimer;
 
   @override
   void initState() {
     super.initState();
     _loadAdminReviews();
+    _realtimeSub = AdminRealtimeHub.instance.listen(
+      const {'requests'},
+      () {
+        if (mounted) _scheduleSilentReload();
+      },
+    );
+    _subscribeReviewsRealtime();
+    // Fast silent fallback sync (5s) in case the Realtime publication migration
+    // hasn't been executed yet; pauses to 30s once live Realtime is subscribed.
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      if (!_reviewsChannelSubscribed) {
+        _loadAdminReviews(silent: true);
+      }
+    });
+  }
+
+  void _scheduleSilentReload() {
+    _debounceReloadTimer?.cancel();
+    _debounceReloadTimer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) _loadAdminReviews(silent: true);
+    });
+  }
+
+  void _subscribeReviewsRealtime() {
+    try {
+      final client = Supabase.instance.client;
+      _reviewsChannel = client
+          .channel('public:reviews_realtime_admin')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'reviews',
+            callback: (payload) {
+              if (mounted) _scheduleSilentReload();
+            },
+          )
+          .subscribe((status, [error]) {
+            if (!mounted) return;
+            _reviewsChannelSubscribed =
+                status == RealtimeSubscribeStatus.subscribed;
+          });
+    } catch (e) {
+      _reviewsChannelSubscribed = false;
+      debugPrint('CustomerReviewsView realtime subscribe notice: $e');
+    }
   }
 
   @override
   void dispose() {
+    _realtimeSub?.cancel();
+    _debounceReloadTimer?.cancel();
+    _autoSyncTimer?.cancel();
+    if (_reviewsChannel != null) {
+      Supabase.instance.client.removeChannel(_reviewsChannel!);
+      _reviewsChannel = null;
+    }
     _reviewSearchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadAdminReviews() async {
-    setState(() => _loadingReviews = true);
+  Future<void> _loadAdminReviews({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _loadingReviews = true);
+    }
     try {
       final client = Supabase.instance.client;
       final data = await client
@@ -131,34 +194,43 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
+                      color: isDark ? Colors.white : AppColors.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Reviews submitted by registered mobile app customers. Blended dynamically with order completion rates for the official public satisfaction index.',
+                    'Reviews submitted by registered mobile app customers. Blended dynamically with transaction completion rates for the official public satisfaction index.',
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                      color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 12),
             OutlinedButton.icon(
-              onPressed: _loadingReviews ? null : _loadAdminReviews,
+              onPressed: _loadingReviews ? null : () => _loadAdminReviews(),
               icon: _loadingReviews
                   ? const SizedBox(
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.refresh, size: 16),
+                  : const Icon(Icons.refresh_rounded, size: 17),
               label: const Text('Refresh'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF2D6A4F),
-                side: const BorderSide(color: Color(0xFF2D6A4F)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                foregroundColor: AppColors.accentEmerald,
+                side: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : AppColors.surfaceBorderInput,
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
             ),
           ],
@@ -229,7 +301,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(
-              color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+              color: isDark ? AppColors.inkSecondary : AppColors.surfaceBorder,
             ),
           ),
           child: Padding(
@@ -268,22 +340,22 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                           ),
                           filled: true,
                           fillColor: isDark
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFF8FAFC),
+                              ? AppColors.inkPrimary
+                              : AppColors.surfaceAlt,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(
                               color: isDark
-                                  ? const Color(0xFF334155)
-                                  : Colors.grey.shade300,
+                                  ? AppColors.inkSecondary
+                                  : AppColors.surfaceBorderInput,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(
                               color: isDark
-                                  ? const Color(0xFF334155)
-                                  : Colors.grey.shade300,
+                                  ? AppColors.inkSecondary
+                                  : AppColors.surfaceBorderInput,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
@@ -308,7 +380,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                          color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -347,10 +419,10 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
 
         // ── Reviews List Section ──
         if (_loadingReviews)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 48),
             child: Center(
-              child: CircularProgressIndicator(color: Color(0xFF2D6A4F)),
+              child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft),
             ),
           )
         else if (filteredReviews.isEmpty)
@@ -360,7 +432,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
               side: BorderSide(
-                color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+                color: isDark ? AppColors.inkSecondary : AppColors.surfaceBorder,
               ),
             ),
             child: Padding(
@@ -372,7 +444,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                     Icon(
                       Icons.rate_review_outlined,
                       size: 56,
-                      color: isDark ? const Color(0xFF475569) : Colors.grey.shade400,
+                      color: isDark ? AppColors.inkSecondary : Colors.grey.shade400,
                     ),
                     const SizedBox(height: 14),
                     Text(
@@ -382,7 +454,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : const Color(0xFF1E293B),
+                        color: isDark ? Colors.white : AppColors.inkPrimary,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -393,7 +465,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
                       ),
                     ),
                   ],
@@ -429,12 +501,12 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
         decoration: BoxDecoration(
           color: isSelected
               ? const Color(0xFF2D6A4F)
-              : (isDark ? const Color(0xFF0F172A) : Colors.grey.shade100),
+              : (isDark ? const Color(0xFF0F172A) : AppColors.surfaceAlt),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected
                 ? const Color(0xFF2D6A4F)
-                : (isDark ? const Color(0xFF334155) : Colors.grey.shade300),
+                : (isDark ? AppColors.inkSecondary : AppColors.surfaceBorderInput),
           ),
         ),
         child: Text(
@@ -444,7 +516,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
             color: isSelected
                 ? Colors.white
-                : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)),
+                : (isDark ? AppColors.surfaceBorderInput : AppColors.inkSecondary),
           ),
         ),
       ),
@@ -464,7 +536,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+          color: isDark ? AppColors.inkSecondary : AppColors.surfaceBorder,
         ),
       ),
       child: Padding(
@@ -478,7 +550,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
               ),
             ),
             const SizedBox(height: 10),
@@ -491,7 +563,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                   style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.w800,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    color: isDark ? Colors.white : AppColors.inkPrimary,
                   ),
                 ),
                 if (value != '0.0') ...[
@@ -533,7 +605,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+          color: isDark ? AppColors.inkSecondary : AppColors.surfaceBorder,
         ),
       ),
       child: Padding(
@@ -546,7 +618,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
               ),
             ),
             const SizedBox(height: 8),
@@ -564,7 +636,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFFCBD5E1) : Colors.grey.shade700,
+                          color: isDark ? AppColors.surfaceBorderInput : AppColors.inkSecondary,
                         ),
                       ),
                     ),
@@ -576,8 +648,8 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                           value: percent,
                           minHeight: 6,
                           backgroundColor: isDark
-                              ? const Color(0xFF334155)
-                              : Colors.grey.shade200,
+                              ? AppColors.inkSecondary
+                              : AppColors.surfaceBorder,
                           valueColor: const AlwaysStoppedAnimation<Color>(
                             Color(0xFFF59E0B),
                           ),
@@ -593,7 +665,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                          color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
                         ),
                       ),
                     ),
@@ -619,7 +691,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+          color: isDark ? AppColors.inkSecondary : AppColors.surfaceBorder,
         ),
       ),
       child: Padding(
@@ -635,7 +707,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                    color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
                   ),
                 ),
                 const Spacer(),
@@ -645,12 +717,12 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                     color: const Color(0xFF2D6A4F).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Live Formula',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF2D6A4F),
+                      color: AppColors.accentEmeraldSoft,
                     ),
                   ),
                 ),
@@ -659,19 +731,19 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
             const SizedBox(height: 10),
             Text(
               '${_reviewBlendedSatisfaction.toStringAsFixed(0)}%',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF2D6A4F),
+                color: AppColors.accentEmeraldSoft,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              '50% Customer Reviews (${reviewPct.toStringAsFixed(0)}%) + 50% Completed Orders (${compRate.toStringAsFixed(0)}%)',
+              '50% Customer Reviews (${reviewPct.toStringAsFixed(0)}%) + 50% Completed Transactions (${compRate.toStringAsFixed(0)}%)',
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w500,
-                color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                color: isDark ? const Color(0xFF94A3B8) : AppColors.inkMuted,
               ),
             ),
             const SizedBox(height: 8),
@@ -680,7 +752,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
               style: TextStyle(
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
-                color: isDark ? const Color(0xFF64748B) : Colors.grey.shade400,
+                color: isDark ? AppColors.inkMuted : Colors.grey.shade400,
               ),
             ),
           ],
@@ -712,7 +784,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+          color: isDark ? AppColors.inkSecondary : AppColors.surfaceBorder,
         ),
       ),
       child: Padding(
@@ -728,9 +800,9 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                   backgroundColor: const Color(0xFF2D6A4F).withValues(alpha: 0.12),
                   child: Text(
                     initials,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF2D6A4F),
+                      color: AppColors.accentEmeraldSoft,
                       fontSize: 13,
                     ),
                   ),
@@ -748,7 +820,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                color: isDark ? Colors.white : AppColors.inkPrimary,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -760,17 +832,17 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                               color: const Color(0xFF2D6A4F).withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.check_circle, size: 11, color: Color(0xFF2D6A4F)),
+                                Icon(Icons.check_circle, size: 11, color: AppColors.accentEmeraldSoft),
                                 SizedBox(width: 3),
                                 Text(
                                   'Customer App',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF2D6A4F),
+                                    color: AppColors.accentEmeraldSoft,
                                   ),
                                 ),
                               ],
@@ -810,12 +882,12 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF0F172A)
-                          : const Color(0xFFF1F5F9),
+                          : AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: isDark
-                            ? const Color(0xFF334155)
-                            : Colors.grey.shade300,
+                            ? AppColors.inkSecondary
+                            : AppColors.surfaceBorderInput,
                       ),
                     ),
                     child: Row(
@@ -824,7 +896,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                         Icon(
                           Icons.inventory_2_outlined,
                           size: 13,
-                          color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
+                          color: isDark ? const Color(0xFF94A3B8) : AppColors.inkSecondary,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -832,7 +904,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: isDark ? const Color(0xFFCBD5E1) : Colors.grey.shade800,
+                            color: isDark ? AppColors.surfaceBorderInput : AppColors.inkPrimary,
                           ),
                         ),
                       ],
@@ -845,10 +917,10 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                color: isDark ? const Color(0xFF0F172A) : AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: isDark ? const Color(0xFF334155) : Colors.grey.shade200,
+                  color: isDark ? const Color(0xFF334155) : AppColors.surfaceBorder,
                 ),
               ),
               child: Text(
@@ -858,8 +930,8 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                   height: 1.4,
                   fontStyle: comment.isEmpty ? FontStyle.italic : FontStyle.normal,
                   color: comment.isEmpty
-                      ? (isDark ? const Color(0xFF64748B) : Colors.grey.shade500)
-                      : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155)),
+                      ? (isDark ? AppColors.inkMuted : Colors.grey.shade500)
+                      : (isDark ? AppColors.surfaceBorder : AppColors.inkSecondary),
                 ),
               ),
             ),
@@ -886,7 +958,7 @@ class _CustomerReviewsViewState extends State<CustomerReviewsView> {
                     style: TextStyle(
                       fontSize: 11,
                       fontFamily: 'monospace',
-                      color: isDark ? const Color(0xFF64748B) : Colors.grey.shade400,
+                      color: isDark ? AppColors.inkMuted : Colors.grey.shade400,
                     ),
                   ),
               ],

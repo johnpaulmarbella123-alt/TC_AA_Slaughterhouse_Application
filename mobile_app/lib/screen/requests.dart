@@ -6,12 +6,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'report_illegal_slaughter_screen.dart';
 import 'how_it_works.dart';
 import '../services/document_verifier.dart';
 import '../utils/text_capitalization_formatters.dart';
+import '../widgets/animated_select_dropdown.dart';
 
 class RequestsContent extends StatefulWidget {
   final ValueNotifier<String?>? preselectedLivestockNotifier;
@@ -63,7 +62,8 @@ const List<String> tabacoBarangays = [
   "Tagas", "Tayhi (Pob.)", "Visita"
 ];
 
-class _RequestsContentState extends State<RequestsContent> {
+class _RequestsContentState extends State<RequestsContent>
+    with WidgetsBindingObserver {
   final supabase = Supabase.instance.client;
 
   // moved out of top-level globals into proper state
@@ -115,11 +115,21 @@ class _RequestsContentState extends State<RequestsContent> {
   bool _isRegularDealer = false;
   bool? _isRoleLocked = false;
   bool? _isProfileLoading = true;
+  Map<String, dynamic>? _activeRoleChangeRequest;
+  bool _isSubmittingRoleChange = false;
   String? _pendingSelectedRole = 'barangay';
   bool get _roleLocked => _isRoleLocked ?? false;
   bool get _profileLoading => _isProfileLoading ?? false;
   String get _selectedRoleKey => _pendingSelectedRole ?? 'barangay';
   StreamSubscription<AuthState>? _authSubscription;
+  RealtimeChannel? _roleChangeChannel;
+  String? _subscribedRoleChangeUserId;
+  Timer? _pendingRoleChangePollTimer;
+  bool _isFacilityOperational = true;
+  int _maxHeadsPerDay = 300;
+  Map<String, int>? _selectedDateUsage;
+  bool _isLoadingDateCapacity = false;
+  RealtimeChannel? _facilityStatusChannel;
 
   String? selectedLivestock;
 
@@ -138,13 +148,52 @@ class _RequestsContentState extends State<RequestsContent> {
   String? businessPermitUrl;
   String? ownershipUrl;
   String? vetCertificateUrl;
-  String selectedDocType = "Barangay Certificate";
+  String? _savedRoleDocumentUrl;
+  bool _documentsVerified = false;
+  bool _roleDocRenewalRequired = false;
+  String? _roleDocRenewalReason;
+  DateTime? _roleDocumentUpdatedAt;
+  DateTime? _globalDocRenewalMandatedAt;
+  String? _globalDocRenewalReason;
+  String selectedDocType = "Proof of Ownership";
+
+  bool get _needsRoleDocRenewal {
+    final activeDocUrl = isBarangay ? barangayCertificateUrl : businessPermitUrl;
+    final hasSaved = (_savedRoleDocumentUrl ?? '').trim().isNotEmpty ||
+        (activeDocUrl ?? '').trim().isNotEmpty;
+    if (!hasSaved) return true;
+    if (_roleDocRenewalRequired) return true;
+    if (_globalDocRenewalMandatedAt != null) {
+      if (_roleDocumentUpdatedAt == null ||
+          _roleDocumentUpdatedAt!.isBefore(_globalDocRenewalMandatedAt!)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String get _effectiveRenewalReason {
+    if (_roleDocRenewalRequired && (_roleDocRenewalReason ?? '').trim().isNotEmpty) {
+      return _roleDocRenewalReason!.trim();
+    }
+    if ((_globalDocRenewalReason ?? '').trim().isNotEmpty) {
+      return _globalDocRenewalReason!.trim();
+    }
+    return 'The administrator requires an updated copy of your certificate before your next booking.';
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     loadMunicipalities(selectedProvinceCode!);
     _loadCustomerProfile();
+    _loadFacilityOperationalStatus();
+    _subscribeFacilityStatusRealtime();
+    final initialUserId = supabase.auth.currentUser?.id;
+    if (initialUserId != null) {
+      _subscribeRoleChangeRealtime(initialUserId);
+    }
 
     if (widget.preselectedLivestockNotifier?.value != null) {
       selectedLivestock = widget.preselectedLivestockNotifier!.value;
@@ -153,10 +202,117 @@ class _RequestsContentState extends State<RequestsContent> {
     widget.preselectedLivestockNotifier?.addListener(_handleLivestockPreselection);
 
     _authSubscription = supabase.auth.onAuthStateChange.listen((data) {
-      if (data.session?.user != null) {
+      final uid = data.session?.user.id;
+      if (uid != null) {
         _loadCustomerProfile();
+        _subscribeRoleChangeRealtime(uid);
       }
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshRoleChangeStatus(showToastOnTransition: true);
+      _loadFacilityOperationalStatus();
+    }
+  }
+
+  Future<void> _loadFacilityOperationalStatus() async {
+    try {
+      final row = await supabase
+          .from('system_settings')
+          .select('value')
+          .eq('key', 'schedule_capacity')
+          .maybeSingle();
+      if (!mounted) return;
+      final val = row?['value'];
+      if (val is Map) {
+        final operational = val.containsKey('isOperational') ? val['isOperational'] != false : true;
+        final maxTotal = (val['maxHeadsPerDay'] as num?)?.toInt() ?? 300;
+        setState(() {
+          _isFacilityOperational = operational;
+          _maxHeadsPerDay = maxTotal > 0 ? maxTotal : 300;
+        });
+      }
+    } catch (e) {
+      debugPrint('Facility operational status load notice: $e');
+    }
+  }
+
+  DateTime? _parseSelectedDateText() {
+    final parts = _dateController.text.trim().split('/');
+    if (parts.length != 3) return null;
+    final d = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final y = int.tryParse(parts[2]);
+    if (d == null || m == null || y == null) return null;
+    return DateTime(y, m, d);
+  }
+
+  Future<Map<String, int>?> _loadCapacityForDate(DateTime date) async {
+    final iso =
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    if (mounted) setState(() => _isLoadingDateCapacity = true);
+    try {
+      final res = await supabase.rpc(
+        'get_daily_capacity_usage',
+        params: {'p_date': iso},
+      );
+      if (res is Map) {
+        final parsed = <String, int>{
+          'total': (res['total_booked'] as num?)?.toInt() ?? 0,
+          'hog': (res['hog_booked'] as num?)?.toInt() ?? 0,
+          'cattle': (res['cattle_booked'] as num?)?.toInt() ?? 0,
+          'carabao': (res['carabao_booked'] as num?)?.toInt() ?? 0,
+          'goat': (res['goat_booked'] as num?)?.toInt() ?? 0,
+        };
+        if (mounted) {
+          setState(() {
+            _selectedDateUsage = parsed;
+            _isLoadingDateCapacity = false;
+          });
+        }
+        return parsed;
+      }
+    } catch (e) {
+      debugPrint('Daily capacity RPC notice: $e');
+    }
+    if (mounted) setState(() => _isLoadingDateCapacity = false);
+    return null;
+  }
+
+  ({int booked, int max, int remaining}) _computeRemainingSlots(Map<String, int> usage) {
+    final totalBooked = usage['total'] ?? 0;
+    final maxCap = _maxHeadsPerDay > 0 ? _maxHeadsPerDay : 300;
+    return (
+      booked: totalBooked,
+      max: maxCap,
+      remaining: (maxCap - totalBooked).clamp(0, maxCap),
+    );
+  }
+
+  void _subscribeFacilityStatusRealtime() {
+    try {
+      _facilityStatusChannel = supabase
+          .channel('public:system_settings_facility_status')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'system_settings',
+            callback: (payload) {
+              if (!mounted) return;
+              final key = payload.newRecord['key']?.toString() ??
+                  payload.oldRecord['key']?.toString();
+              if (key == null || key == 'schedule_capacity') {
+                _loadFacilityOperationalStatus();
+              }
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('Facility status realtime notice: $e');
+    }
   }
 
   @override
@@ -234,12 +390,12 @@ class _RequestsContentState extends State<RequestsContent> {
         resolvedRole = metaRole;
       }
 
-      // 2. Fetch latest profile from DB first so we also know display_name / address / dealer_category
+      // 2. Fetch latest profile from DB using actual public.profiles columns
       Map<String, dynamic>? profile;
       try {
         final res = await supabase
             .from('profiles')
-            .select('display_name, address, assigned_marking, marking_locked, official_dealer_name, customer_type, dealer_category, role_confirmed, municipality, barangay, market_name, stall_number, role_document_url')
+            .select('display_name, address, assigned_marking, marking_locked, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url, documents_verified, role_doc_renewal_required, role_doc_renewal_reason, role_document_updated_at')
             .eq('id', user.id)
             .maybeSingle();
         if (res != null) profile = Map<String, dynamic>.from(res);
@@ -247,7 +403,7 @@ class _RequestsContentState extends State<RequestsContent> {
         try {
           final res = await supabase
               .from('profiles')
-              .select('display_name, address, assigned_marking, marking_locked, official_dealer_name, customer_type, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url')
+              .select('display_name, address, assigned_marking, marking_locked, dealer_category, role_confirmed, barangay, market_name, stall_number, role_document_url')
               .eq('id', user.id)
               .maybeSingle();
           if (res != null) profile = Map<String, dynamic>.from(res);
@@ -255,22 +411,29 @@ class _RequestsContentState extends State<RequestsContent> {
           try {
             final res = await supabase
                 .from('profiles')
-                .select('display_name, address, assigned_marking, marking_locked, official_dealer_name, customer_type, dealer_category')
+                .select('display_name, address')
                 .eq('id', user.id)
                 .maybeSingle();
             if (res != null) profile = Map<String, dynamic>.from(res);
-          } catch (_) {
-            try {
-              final res = await supabase
-                  .from('profiles')
-                  .select('display_name, address')
-                  .eq('id', user.id)
-                  .maybeSingle();
-              if (res != null) profile = Map<String, dynamic>.from(res);
-            } catch (_) {}
-          }
+          } catch (_) {}
         }
       }
+
+      // Fetch global document requirement / renewal mandate from system_settings
+      try {
+        final docReqRow = await supabase
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'document_requirements')
+            .maybeSingle();
+        final val = docReqRow?['value'];
+        if (val is Map) {
+          final mandatedRaw = val['renewal_mandated_at']?.toString().trim();
+          _globalDocRenewalMandatedAt =
+              (mandatedRaw != null && mandatedRaw.isNotEmpty) ? DateTime.tryParse(mandatedRaw)?.toUtc() : null;
+          _globalDocRenewalReason = val['renewal_reason']?.toString().trim();
+        }
+      } catch (_) {}
 
       if (profile != null) {
         if (profile['display_name'] != null && profile['display_name'].toString().trim().isNotEmpty) {
@@ -343,11 +506,27 @@ class _RequestsContentState extends State<RequestsContent> {
           }
         }
         final profDocUrl = profile['role_document_url']?.toString().trim();
+        final profDocsVerified = profile['documents_verified'] == true ||
+            profile['documents_verified']?.toString() == 'true';
+        final profRenewalReq = profile['role_doc_renewal_required'] == true ||
+            profile['role_doc_renewal_required']?.toString() == 'true';
+        final profRenewalReason = profile['role_doc_renewal_reason']?.toString().trim();
+        final profDocUpdatedRaw = profile['role_document_updated_at']?.toString().trim();
+        _documentsVerified = profDocsVerified;
+        _roleDocRenewalRequired = profRenewalReq;
+        _roleDocRenewalReason = profRenewalReason;
+        _roleDocumentUpdatedAt = (profDocUpdatedRaw != null && profDocUpdatedRaw.isNotEmpty)
+            ? DateTime.tryParse(profDocUpdatedRaw)?.toUtc()
+            : null;
         if (profDocUrl != null && profDocUrl.isNotEmpty) {
-          if (profCategory == 'market') {
-            businessPermitUrl ??= profDocUrl;
-          } else if (profCategory == 'barangay') {
-            barangayCertificateUrl ??= profDocUrl;
+          _savedRoleDocumentUrl = profDocUrl;
+          // Only auto-attach the permanent role document when no Admin renewal is required
+          if (!_needsRoleDocRenewal) {
+            if (profCategory == 'market') {
+              businessPermitUrl ??= profDocUrl;
+            } else if (profCategory == 'barangay') {
+              barangayCertificateUrl ??= profDocUrl;
+            }
           }
         }
       }
@@ -469,10 +648,27 @@ class _RequestsContentState extends State<RequestsContent> {
         }
       }
 
+      // 6. Check for active Barangay <-> Market dealer role change request
+      Map<String, dynamic>? activeRoleReq;
+      try {
+        final roleReqRow = await supabase
+            .from('dealer_role_change_requests')
+            .select()
+            .eq('user_id', user.id)
+            .inFilter('status', ['pending', 'approved_awaiting_verification'])
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle();
+        if (roleReqRow != null) {
+          activeRoleReq = Map<String, dynamic>.from(roleReqRow);
+        }
+      } catch (_) {}
+
       // NOTE: Do NOT pre-fill initials for first-time dealers!
       // Only populate _markingController when the user already has a locked marking.
       if (mounted) {
         setState(() {
+          _activeRoleChangeRequest = activeRoleReq;
           if (resolvedMarking != null && resolvedMarking.isNotEmpty) {
             _markingController.text = resolvedMarking;
             _isMarkingLocked = true;
@@ -480,7 +676,15 @@ class _RequestsContentState extends State<RequestsContent> {
             _markingController.clear();
             _isMarkingLocked = false;
           }
-          if (hasAuthoritativeRoleLock && (resolvedRole == 'barangay' || resolvedRole == 'market')) {
+          if (activeRoleReq != null &&
+              activeRoleReq['status'] == 'approved_awaiting_verification') {
+            // Admin approved the switch: re-open formal Role Verification form
+            // pre-selected to the approved target role so customer completes verification.
+            final targetRole = (activeRoleReq['requested_role'] ?? 'barangay').toString().toLowerCase();
+            _isRoleLocked = false;
+            _pendingSelectedRole = (targetRole == 'market') ? 'market' : 'barangay';
+            isBarangay = (_pendingSelectedRole == 'barangay');
+          } else if (hasAuthoritativeRoleLock && (resolvedRole == 'barangay' || resolvedRole == 'market')) {
             _isRoleLocked = true;
             isBarangay = (resolvedRole == 'barangay');
             _pendingSelectedRole = resolvedRole!;
@@ -489,6 +693,7 @@ class _RequestsContentState extends State<RequestsContent> {
           }
           _isProfileLoading = false;
         });
+        _syncPendingRoleChangePolling();
       }
     } catch (e) {
       debugPrint('Error loading customer profile: $e');
@@ -496,8 +701,183 @@ class _RequestsContentState extends State<RequestsContent> {
     }
   }
 
+  void _syncPendingRoleChangePolling() {
+    final isPending = _activeRoleChangeRequest?['status']?.toString() == 'pending';
+    if (isPending) {
+      _pendingRoleChangePollTimer ??= Timer.periodic(
+        const Duration(seconds: 4),
+        (_) {
+          if (!mounted) {
+            _pendingRoleChangePollTimer?.cancel();
+            _pendingRoleChangePollTimer = null;
+            return;
+          }
+          if (_activeRoleChangeRequest?['status']?.toString() != 'pending') {
+            _pendingRoleChangePollTimer?.cancel();
+            _pendingRoleChangePollTimer = null;
+            return;
+          }
+          _refreshRoleChangeStatus(showToastOnTransition: true);
+        },
+      );
+    } else {
+      _pendingRoleChangePollTimer?.cancel();
+      _pendingRoleChangePollTimer = null;
+    }
+  }
+
+  void _subscribeRoleChangeRealtime(String userId) {
+    if (_subscribedRoleChangeUserId == userId && _roleChangeChannel != null) {
+      return;
+    }
+    if (_roleChangeChannel != null) {
+      try {
+        supabase.removeChannel(_roleChangeChannel!);
+      } catch (_) {}
+      _roleChangeChannel = null;
+    }
+    _subscribedRoleChangeUserId = userId;
+    try {
+      _roleChangeChannel = supabase
+          .channel('public:dealer_role_change_requests_user_$userId')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'dealer_role_change_requests',
+            callback: (payload) {
+              if (!mounted) return;
+              final recUserId = payload.newRecord['user_id']?.toString() ??
+                  payload.oldRecord['user_id']?.toString();
+              if (recUserId != null && recUserId != userId) return;
+              _refreshRoleChangeStatus(showToastOnTransition: true);
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('Role change realtime subscribe notice: $e');
+    }
+  }
+
+  Future<void> _refreshRoleChangeStatus({bool showToastOnTransition = false}) async {
+    final user = supabase.auth.currentUser;
+    if (user == null || !mounted) return;
+
+    final prevStatus = _activeRoleChangeRequest?['status']?.toString();
+    final prevId = _activeRoleChangeRequest?['id'];
+
+    try {
+      final latestRow = await supabase
+          .from('dealer_role_change_requests')
+          .select()
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      if (!mounted) return;
+
+      if (latestRow == null) {
+        if (_activeRoleChangeRequest != null) {
+          setState(() => _activeRoleChangeRequest = null);
+        }
+        _syncPendingRoleChangePolling();
+        return;
+      }
+
+      final row = Map<String, dynamic>.from(latestRow);
+      final newStatus = row['status']?.toString();
+
+      if (newStatus == 'pending') {
+        setState(() => _activeRoleChangeRequest = row);
+      } else if (newStatus == 'approved_awaiting_verification') {
+        final targetRole = (row['requested_role'] ?? 'barangay').toString().toLowerCase();
+        setState(() {
+          _activeRoleChangeRequest = row;
+          _isRoleLocked = false;
+          _pendingSelectedRole = (targetRole == 'market') ? 'market' : 'barangay';
+          isBarangay = (_pendingSelectedRole == 'barangay');
+        });
+        if (showToastOnTransition && prevStatus == 'pending') {
+          final label = targetRole == 'market' ? 'Market Dealer' : 'Barangay Dealer';
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.verified_outlined, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Role switch to $label approved! Please complete the formal verification below.',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: const Color(0xFF1E855A),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        }
+      } else if (newStatus == 'rejected') {
+        final wasPending = prevStatus == 'pending' && (prevId == null || prevId == row['id']);
+        if (_activeRoleChangeRequest != null) {
+          setState(() => _activeRoleChangeRequest = null);
+        }
+        if (showToastOnTransition && wasPending) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Row(
+                children: [
+                  Icon(Icons.info_outline, color: Colors.white, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Your role switch request was declined by the Admin.',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: Colors.orange.shade800,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        }
+      } else if (newStatus == 'completed') {
+        if (_activeRoleChangeRequest != null) {
+          setState(() => _activeRoleChangeRequest = null);
+          _loadCustomerProfile();
+        }
+      }
+      _syncPendingRoleChangePolling();
+    } catch (e) {
+      debugPrint('Role change refresh notice: $e');
+    }
+  }
+
   @override
   void dispose() {
+    _pendingRoleChangePollTimer?.cancel();
+    _pendingRoleChangePollTimer = null;
+    WidgetsBinding.instance.removeObserver(this);
+    if (_roleChangeChannel != null) {
+      try {
+        supabase.removeChannel(_roleChangeChannel!);
+      } catch (_) {}
+      _roleChangeChannel = null;
+    }
+    if (_facilityStatusChannel != null) {
+      try {
+        supabase.removeChannel(_facilityStatusChannel!);
+      } catch (_) {}
+      _facilityStatusChannel = null;
+    }
     widget.preselectedLivestockNotifier?.removeListener(_handleLivestockPreselection);
     _authSubscription?.cancel();
     _customerNameController.dispose();
@@ -517,6 +897,17 @@ class _RequestsContentState extends State<RequestsContent> {
   // ---------------- SUBMIT ----------------
 
   Future<void> submitRequest() async {
+    if (!_isFacilityOperational) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Slaughterhouse bookings are currently paused (Facility Temporarily Suspended / On Holiday).',
+          ),
+          backgroundColor: Colors.orange.shade800,
+        ),
+      );
+      return;
+    }
     // basic validation so you don't send empty junk to Supabase
     if (_customerNameController.text.trim().isEmpty ||
         selectedLivestock == null ||
@@ -561,14 +952,91 @@ class _RequestsContentState extends State<RequestsContent> {
       return;
     }
 
-    if (ownershipUrl == null ||
-        (isBarangay && barangayCertificateUrl == null) ||
-        (!isBarangay && businessPermitUrl == null)) {
+    final hasRoleDoc = isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null;
+    if (!hasRoleDoc || _needsRoleDocRenewal) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please upload all required documents")),
+        SnackBar(
+          content: Text(
+            isBarangay
+                ? "Please upload an updated Barangay Certificate as required by the administrator"
+                : "Please upload an updated Business Permit as required by the administrator",
+          ),
+        ),
       );
       return;
     }
+    if (ownershipUrl == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please upload Proof of Livestock Ownership for this booking")),
+      );
+      return;
+    }
+
+    // Live Daily Capacity Quota Enforcement (SOP Q4 — Resources Utilization)
+    final parsedDate = _parseSelectedDateText();
+    if (parsedDate != null) {
+      final freshUsage = await _loadCapacityForDate(parsedDate);
+      if (!mounted) return;
+      if (freshUsage != null) {
+        final slots = _computeRemainingSlots(freshUsage);
+        final requestedHeads = _animalLotEntries.length;
+        if (requestedHeads > slots.remaining) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                slots.remaining == 0
+                    ? 'Daily handling capacity (${slots.max} heads) is full for ${_dateController.text}. Please select another date.'
+                    : 'Only ${slots.remaining} slot(s) remaining out of ${slots.max} heads on ${_dateController.text} (you requested $requestedHeads).',
+              ),
+              backgroundColor: Colors.red.shade700,
+            ),
+          );
+          return;
+        }
+      }
+    }
+
+    // Confirmation warning prompt before finalizing submission
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 26),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Confirm Submission',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Are you sure you want to submit this request? Please review your details and uploaded documents to make sure everything is accurate.',
+          style: TextStyle(fontSize: 13.5, height: 1.4, color: Color(0xFF334155)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E855A),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
 
     setState(() => isLoading = true);
 
@@ -688,12 +1156,24 @@ class _RequestsContentState extends State<RequestsContent> {
       final parsedPreferred = DateTime.tryParse(preferredDateIso);
       final nowLocal = DateTime.now();
       final todayStart = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+      final maxBookingDate = todayStart.add(const Duration(days: 7));
       if (parsedPreferred == null || parsedPreferred.isBefore(todayStart)) {
         setState(() => isLoading = false);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("Preferred date cannot be in the past. Please select today or a future date."),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+      if (parsedPreferred.isAfter(maxBookingDate)) {
+        setState(() => isLoading = false);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Preferred date cannot be more than 7 days from today."),
             backgroundColor: Colors.red,
           ),
         );
@@ -809,7 +1289,9 @@ class _RequestsContentState extends State<RequestsContent> {
         'market_name': !isBarangay ? _marketNameController.text.trim() : null,
         'preferred_date': preferredDateIso,
         'marking': finalMarking,
-        'special_instruction': _specialInstructionsController.text.trim(),
+        'special_instruction': _specialInstructionsController.text.trim().isEmpty
+            ? null
+            : _specialInstructionsController.text.trim(),
         'barangay_certificate': barangayCertificateUrl,
         'business_permit': businessPermitUrl,
         'proof_of_ownership': ownershipUrl,
@@ -930,8 +1412,9 @@ class _RequestsContentState extends State<RequestsContent> {
         selectedMunicipalityCode = null;
         selectedBarangay = null;
       }
-      barangayCertificateUrl = null;
-      businessPermitUrl = null;
+      // Keep saved profile role document attached for subsequent bookings; clear per-batch docs
+      barangayCertificateUrl = isBarangay ? (_savedRoleDocumentUrl ?? barangayCertificateUrl) : null;
+      businessPermitUrl = !isBarangay ? (_savedRoleDocumentUrl ?? businessPermitUrl) : null;
       ownershipUrl = null;
       vetCertificateUrl = null;
     });
@@ -1052,12 +1535,6 @@ class _RequestsContentState extends State<RequestsContent> {
                 subtitle: const Text("Choose image from your photo album"),
                 onTap: () => Navigator.pop(context, 'gallery'),
               ),
-              ListTile(
-                leading: const Icon(Icons.folder_open, color: Color(0xFF1E855A)),
-                title: const Text("Choose Files"),
-                subtitle: const Text("Select image or scanned document file"),
-                onTap: () => Navigator.pop(context, 'files'),
-              ),
               const SizedBox(height: 8),
             ],
           ),
@@ -1098,21 +1575,6 @@ class _RequestsContentState extends State<RequestsContent> {
           if (!kIsWeb) {
             try {
               selectedFile = File(image.path);
-            } catch (_) {}
-          }
-        }
-      } else if (selection == 'files') {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-          withData: true,
-        );
-        if (result != null && result.files.isNotEmpty) {
-          selectedBytes = result.files.single.bytes;
-          if (!kIsWeb && result.files.single.path != null) {
-            try {
-              selectedFile = File(result.files.single.path!);
-              selectedBytes ??= await selectedFile.readAsBytes();
             } catch (_) {}
           }
         }
@@ -1337,9 +1799,38 @@ class _RequestsContentState extends State<RequestsContent> {
       try {
         url = await supabase.storage
             .from('request-documents')
-            .createSignedUrl(filePath, 60 * 60 * 24 * 30);
+            .createSignedUrl(filePath, 60 * 60 * 24 * 365);
       } catch (_) {
         url = supabase.storage.from('request-documents').getPublicUrl(filePath);
+      }
+
+      final effectiveIsBarangay = _roleLocked ? isBarangay : (_selectedRoleKey == 'barangay');
+      final isRoleDocUpload =
+          (effectiveIsBarangay && type == "Barangay Certificate") ||
+          (!effectiveIsBarangay && type == "Business Permit");
+      bool replacedVerifiedRoleDoc = false;
+
+      if (isRoleDocUpload && _roleLocked) {
+        final nowIso = DateTime.now().toUtc().toIso8601String();
+        try {
+          await supabase.from('profiles').update({
+            'role_document_url': url,
+            'role_document_updated_at': nowIso,
+            'role_doc_renewal_required': false,
+            'role_doc_renewal_reason': null,
+            'documents_verified': false,
+            'documents_verified_at': null,
+          }).eq('id', user.id);
+          replacedVerifiedRoleDoc = _documentsVerified || _roleDocRenewalRequired;
+          _savedRoleDocumentUrl = url;
+          _roleDocumentUpdatedAt = DateTime.now().toUtc();
+          _roleDocRenewalRequired = false;
+          _roleDocRenewalReason = null;
+          _documentsVerified = false;
+        } catch (_) {}
+      } else if (isRoleDocUpload) {
+        _savedRoleDocumentUrl = url;
+        _roleDocumentUpdatedAt = DateTime.now().toUtc();
       }
 
       setState(() {
@@ -1357,7 +1848,11 @@ class _RequestsContentState extends State<RequestsContent> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text("✓ $type verified and uploaded successfully"),
+            content: Text(
+              replacedVerifiedRoleDoc
+                  ? "✓ $type updated on your profile — it will be re-verified once on your next booking"
+                  : "✓ $type verified and uploaded successfully",
+            ),
             backgroundColor: const Color(0xFF1E855A),
           ),
         );
@@ -1580,11 +2075,17 @@ class _RequestsContentState extends State<RequestsContent> {
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
+    final chosenDocUrl = isChoosingBarangay ? barangayCertificateUrl : businessPermitUrl;
+    final nowUtc = DateTime.now().toUtc();
     setState(() {
       isBarangay = isChoosingBarangay;
       _isRoleLocked = true;
+      _savedRoleDocumentUrl = chosenDocUrl;
+      _roleDocumentUpdatedAt = nowUtc;
+      _roleDocRenewalRequired = false;
+      _roleDocRenewalReason = null;
       if (isChoosingBarangay) {
         _savedMunicipality = (selectedMunicipality ?? '').trim();
         _savedBarangay = (selectedBarangay ?? '').trim();
@@ -1616,11 +2117,13 @@ class _RequestsContentState extends State<RequestsContent> {
         await supabase.from('profiles').update({
           'dealer_category': chosenRole,
           'role_confirmed': true,
-          'municipality': isChoosingBarangay ? _savedMunicipality : null,
           'barangay': isChoosingBarangay ? selectedBarangay : null,
           'market_name': !isChoosingBarangay ? _marketNameController.text.trim() : null,
           'stall_number': !isChoosingBarangay ? _marketStallController.text.trim() : null,
-          'role_document_url': isChoosingBarangay ? barangayCertificateUrl : businessPermitUrl,
+          'role_document_url': chosenDocUrl,
+          'role_document_updated_at': nowUtc.toIso8601String(),
+          'role_doc_renewal_required': false,
+          'role_doc_renewal_reason': null,
         }).eq('id', user.id);
       } catch (_) {
         try {
@@ -1630,28 +2133,279 @@ class _RequestsContentState extends State<RequestsContent> {
             'barangay': isChoosingBarangay ? selectedBarangay : null,
             'market_name': !isChoosingBarangay ? _marketNameController.text.trim() : null,
             'stall_number': !isChoosingBarangay ? _marketStallController.text.trim() : null,
-            'role_document_url': isChoosingBarangay ? barangayCertificateUrl : businessPermitUrl,
+            'role_document_url': chosenDocUrl,
           }).eq('id', user.id);
         } catch (_) {}
+      }
+      // If completing an Admin-approved Barangay <-> Market role switch,
+      // finalize the switch atomically via RPC so Meat Dealers Directory updates too.
+      final pendingSwitch = _activeRoleChangeRequest;
+      if (pendingSwitch != null &&
+          pendingSwitch['status'] == 'approved_awaiting_verification') {
+        try {
+          await supabase.rpc(
+            'complete_dealer_role_switch',
+            params: {
+              'p_request_id': pendingSwitch['id'],
+              'p_new_role': chosenRole,
+            },
+          );
+        } catch (e) {
+          debugPrint('complete_dealer_role_switch RPC notice: $e');
+        }
+        if (mounted) {
+          setState(() => _activeRoleChangeRequest = null);
+        }
       }
     }
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("Role permanently set to $roleTitle. You may now create your request."),
+        content: Text("Role verified and set to $roleTitle. You may now create your request."),
         backgroundColor: const Color(0xFF1E855A),
       ),
     );
   }
 
+  Future<void> _showLockedRolePrompt() async {
+    if (_isSubmittingRoleChange) return;
+    final currentLabel = isBarangay ? 'Barangay Dealer' : 'Market Dealer';
+    final targetLabel = isBarangay ? 'Market Dealer' : 'Barangay Dealer';
+
+    if (_activeRoleChangeRequest?['status'] == 'pending') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Your request to switch to $targetLabel is already pending Admin approval.',
+          ),
+          backgroundColor: const Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
+
+    final wantSwitch = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.lock_outline, color: Color(0xFF1E855A), size: 22),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Account Role Locked',
+                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Your account is permanently locked as a $currentLabel based on your initial role selection.\n\nDo you want to request a role change to $targetLabel?',
+          style: const TextStyle(fontSize: 13.5, height: 1.45, color: Color(0xFF334155)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E855A),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Request Role Change'),
+          ),
+        ],
+      ),
+    );
+
+    if (wantSwitch == true && mounted) {
+      await _showRequestRoleChangeDialog();
+    }
+  }
+
+  Future<void> _showRequestRoleChangeDialog() async {
+    final currentRole = isBarangay ? 'barangay' : 'market';
+    final targetRole = isBarangay ? 'market' : 'barangay';
+    final currentLabel = isBarangay ? 'Barangay Dealer' : 'Market Dealer';
+    final targetLabel = isBarangay ? 'Market Dealer' : 'Barangay Dealer';
+    final reasonCtrl = TextEditingController();
+
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.swap_horiz_rounded, color: Color(0xFF1E855A), size: 24),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Request Switch to $targetLabel',
+                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your account is currently registered as a $currentLabel. Submit a request to the Slaughterhouse Admin to switch to $targetLabel.\n\nOnce approved, you will complete the formal role verification form (with updated details and supporting document) before the change takes effect.',
+                style: const TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF334155)),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 3,
+                minLines: 2,
+                decoration: InputDecoration(
+                  labelText: 'Reason for role switch (optional)',
+                  hintText: 'e.g., Now operating a registered stall at Tabaco Public Market...',
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E855A),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Send Request'),
+          ),
+        ],
+      ),
+    );
+
+    if (submitted != true || !mounted) return;
+
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+
+    setState(() => _isSubmittingRoleChange = true);
+    try {
+      final customerName = _customerNameController.text.trim().isNotEmpty
+          ? _customerNameController.text.trim()
+          : (_customerName.isNotEmpty ? _customerName : (user.email ?? 'Dealer'));
+      final inserted = await supabase
+          .from('dealer_role_change_requests')
+          .insert({
+            'user_id': user.id,
+            'customer_name': customerName,
+            'from_role': currentRole,
+            'requested_role': targetRole,
+            'reason': reasonCtrl.text.trim(),
+            'status': 'pending',
+          })
+          .select()
+          .single();
+
+      // Notify Admin staff bell (best-effort)
+      try {
+        await supabase.from('staff_notifications').insert({
+          'target_role': 'Admin',
+          'type': 'dealer_role_change',
+          'title': 'Dealer Role Change Request',
+          'message': '$customerName requested to switch from $currentLabel to $targetLabel.',
+        });
+      } catch (_) {}
+
+      if (mounted) {
+        setState(() {
+          _activeRoleChangeRequest = Map<String, dynamic>.from(inserted);
+        });
+        _syncPendingRoleChangePolling();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Request to switch to $targetLabel sent to Admin for approval.'),
+            backgroundColor: const Color(0xFF1E855A),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not submit role change request: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingRoleChange = false);
+    }
+  }
+
   Widget _buildRoleSelectionView(BuildContext context) {
     final bool isChoosingBarangay = _selectedRoleKey == 'barangay';
+    final bool isApprovedRoleSwitch =
+        _activeRoleChangeRequest?['status'] == 'approved_awaiting_verification';
+    final String approvedTargetLabel =
+        (_activeRoleChangeRequest?['requested_role'] == 'market')
+            ? 'Market Dealer'
+            : 'Barangay Dealer';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (isApprovedRoleSwitch) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF34D399)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.verified_user_outlined, color: Color(0xFF047857), size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Role Switch Approved — Verify as $approvedTargetLabel',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF065F46),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Admin approved your request to become a $approvedTargetLabel. Complete this formal verification step and upload the required document to finalize your new role.',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF047857), height: 1.35),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           // Stepper indicator: Choose Role -> Create Request -> Submit
           Container(
             width: double.infinity,
@@ -1763,25 +2517,24 @@ class _RequestsContentState extends State<RequestsContent> {
                       ),
                       const SizedBox(height: 12),
                       if (isChoosingBarangay) ...[
-                        DropdownButtonFormField<String>(
+                        const Text(
+                          "City / Municipality *",
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                        ),
+                        const SizedBox(height: 6),
+                        AnimatedSelectDropdown<String?>(
                           value: firstDistrictAlbayMunicipalities.any((m) => m['name'] == selectedMunicipality)
                               ? selectedMunicipality
                               : null,
+                          items: firstDistrictAlbayMunicipalities.map((m) => m['name']!).toList(),
+                          labelBuilder: (m) => m ?? 'Select City / Municipality',
+                          placeholder: 'Select City / Municipality',
                           isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: "City / Municipality *",
-                            filled: true,
-                            fillColor: Colors.white,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          hint: const Text("Select City / Municipality"),
-                          items: firstDistrictAlbayMunicipalities
-                              .map((m) => DropdownMenuItem(
-                                    value: m['name'],
-                                    child: Text(m['name']!, overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
+                          backgroundColor: Colors.white,
+                          borderColor: const Color(0xFFCBD5E1),
+                          textColor: const Color(0xFF1E293B),
+                          iconColor: const Color(0xFF64748B),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           onChanged: (val) {
                             if (val == null) return;
                             final selected = firstDistrictAlbayMunicipalities.firstWhere(
@@ -1796,32 +2549,33 @@ class _RequestsContentState extends State<RequestsContent> {
                           },
                         ),
                         const SizedBox(height: 12),
-                        DropdownButtonFormField<String>(
+                        const Text(
+                          "Barangay Name *",
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                        ),
+                        const SizedBox(height: 6),
+                        AnimatedSelectDropdown<String?>(
                           value: barangays.any((b) => b['name'] == selectedBarangay)
                               ? selectedBarangay
                               : null,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: "Barangay Name *",
-                            filled: true,
-                            fillColor: selectedMunicipality == null ? Colors.grey.shade100 : Colors.white,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          hint: Text(
-                            selectedMunicipality == null
-                                ? "Select Municipality first"
-                                : (_isLoadingBarangays ? "Loading barangays..." : "Select Barangay"),
-                          ),
                           items: barangays
-                              .map((b) => DropdownMenuItem<String>(
-                                    value: b['name']?.toString(),
-                                    child: Text(b['name']?.toString() ?? '', overflow: TextOverflow.ellipsis),
-                                  ))
+                              .map((b) => b['name']?.toString() ?? '')
+                              .where((n) => n.isNotEmpty)
                               .toList(),
-                          onChanged: selectedMunicipality == null || _isLoadingBarangays
-                              ? null
-                              : (val) => setState(() => selectedBarangay = val),
+                          labelBuilder: (b) => b ?? (selectedMunicipality == null
+                              ? 'Select Municipality first'
+                              : (_isLoadingBarangays ? 'Loading barangays...' : 'Select Barangay')),
+                          placeholder: selectedMunicipality == null
+                              ? 'Select Municipality first'
+                              : (_isLoadingBarangays ? 'Loading barangays...' : 'Select Barangay'),
+                          isExpanded: true,
+                          enabled: selectedMunicipality != null && !_isLoadingBarangays,
+                          backgroundColor: selectedMunicipality == null ? Colors.grey.shade100 : Colors.white,
+                          borderColor: const Color(0xFFCBD5E1),
+                          textColor: const Color(0xFF1E293B),
+                          iconColor: const Color(0xFF64748B),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          onChanged: (val) => setState(() => selectedBarangay = val),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
@@ -2167,6 +2921,51 @@ class _RequestsContentState extends State<RequestsContent> {
                       ),
                     ),
                     const SizedBox(height: 24),
+                    if (!_isFacilityOperational) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFF59E0B), width: 1.5),
+                          ),
+                          child: const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 24),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Facility Temporarily Suspended / On Holiday',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                    SizedBox(height: 4),
+                                    Text(
+                                      'Slaughterhouse intake and new mobile bookings are temporarily paused. Please check back once normal operations resume.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF78350F),
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     if (!_roleLocked) ...[
                       _buildRoleSelectionView(context),
                       const SizedBox(height: 40),
@@ -2224,13 +3023,7 @@ class _RequestsContentState extends State<RequestsContent> {
                                       child: GestureDetector(
                                         onTap: () {
                                           if (!isBarangay) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  "Your account is permanently locked as a Market Dealer based on your initial role selection.",
-                                                ),
-                                              ),
-                                            );
+                                            _showLockedRolePrompt();
                                           }
                                         },
                                         child: Container(
@@ -2263,13 +3056,7 @@ class _RequestsContentState extends State<RequestsContent> {
                                       child: GestureDetector(
                                         onTap: () {
                                           if (isBarangay) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  "Your account is permanently locked as a Barangay Dealer based on your initial role selection.",
-                                                ),
-                                              ),
-                                            );
+                                            _showLockedRolePrompt();
                                           }
                                         },
                                         child: Container(
@@ -2316,6 +3103,23 @@ class _RequestsContentState extends State<RequestsContent> {
                                       ),
                                     ),
                                   ),
+                                  if (_activeRoleChangeRequest?['status'] == 'pending')
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: const Color(0xFFF59E0B)),
+                                      ),
+                                      child: const Text(
+                                        'Switch Pending Admin',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF92400E),
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 20),
@@ -2442,28 +3246,27 @@ class _RequestsContentState extends State<RequestsContent> {
                       const SizedBox(height: 16),
 
                       // MUNICIPALITY
-                      DropdownButtonFormField<String>(
-                        value: selectedMunicipality,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: "Municipality",
-                          filled: true,
-                          fillColor: Colors.grey.shade100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Municipality",
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF1E293B)),
                         ),
-                        items: municipalities.map<DropdownMenuItem<String>>((city) {
-                          return DropdownMenuItem<String>(
-                            value: city['name'],
-                            child: Text(
-                              city['name'],
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        }).toList(),
+                      ),
+                      const SizedBox(height: 6),
+                      AnimatedSelectDropdown<String?>(
+                        value: selectedMunicipality,
+                        items: municipalities.map<String>((city) => city['name'].toString()).toList(),
+                        labelBuilder: (c) => c ?? 'Select Municipality',
+                        placeholder: 'Select Municipality',
+                        isExpanded: true,
+                        backgroundColor: Colors.grey.shade100,
+                        borderColor: const Color(0xFFE2E8F0),
+                        textColor: const Color(0xFF1E293B),
+                        iconColor: const Color(0xFF64748B),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                         onChanged: (value) {
+                          if (value == null) return;
                           final selected = municipalities.firstWhere(
                             (m) => m['name'] == value,
                           );
@@ -2480,29 +3283,33 @@ class _RequestsContentState extends State<RequestsContent> {
                       const SizedBox(height: 16),
 
                       // BARANGAY
-                      DropdownButtonFormField<String>(
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Barangay",
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF1E293B)),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      AnimatedSelectDropdown<String?>(
                         value: barangays.any((b) => b['name'] == selectedBarangay)
                             ? selectedBarangay
                             : null,
+                        items: barangays
+                            .map<String>((b) => b['name']?.toString() ?? '')
+                            .where((n) => n.isNotEmpty)
+                            .toList(),
+                        labelBuilder: (b) => b ?? 'Select Barangay',
+                        placeholder: selectedMunicipality == null
+                            ? 'Select Municipality first'
+                            : (_isLoadingBarangays ? 'Loading barangays...' : 'Select Barangay'),
                         isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: "Barangay",
-                          filled: true,
-                          fillColor: Colors.grey.shade100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        items: barangays.map<DropdownMenuItem<String>>((b) {
-                          return DropdownMenuItem<String>(
-                            value: b['name'],
-                            child: Text(
-                              b['name'],
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        }).toList(),
+                        enabled: selectedMunicipality != null && !_isLoadingBarangays,
+                        backgroundColor: Colors.grey.shade100,
+                        borderColor: const Color(0xFFE2E8F0),
+                        textColor: const Color(0xFF1E293B),
+                        iconColor: const Color(0xFF64748B),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                         onChanged: (value) {
                           setState(() {
                             selectedBarangay = value;
@@ -2616,11 +3423,7 @@ class _RequestsContentState extends State<RequestsContent> {
                       _buildRequiredDocsList(),
                       const SizedBox(height: 32),
 
-                      // 6. Report Illegal Slaughter
-                      _buildReportButton(),
-                      const SizedBox(height: 32),
-
-                      // 7. Footer Buttons
+                      // 6. Footer Buttons
                       Row(
                         children: [
                           Expanded(
@@ -2643,10 +3446,12 @@ class _RequestsContentState extends State<RequestsContent> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: ElevatedButton(
-                              onPressed: isLoading ? null : submitRequest,
+                              onPressed: (isLoading || !_isFacilityOperational) ? null : submitRequest,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF1E855A),
+                                disabledBackgroundColor: Colors.grey.shade400,
                                 foregroundColor: Colors.white,
+                                disabledForegroundColor: Colors.white,
                                 elevation: 0,
                                 padding: const EdgeInsets.symmetric(vertical: 16),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -2660,7 +3465,12 @@ class _RequestsContentState extends State<RequestsContent> {
                                         color: Colors.white,
                                       ),
                                     )
-                                  : const Text("Submit Requests"),
+                                  : Text(
+                                      _isFacilityOperational
+                                          ? "Submit Requests"
+                                          : "Bookings Suspended",
+                                      textAlign: TextAlign.center,
+                                    ),
                             ),
                           ),
                         ],
@@ -2731,24 +3541,17 @@ class _RequestsContentState extends State<RequestsContent> {
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
+        AnimatedSelectDropdown<String?>(
           value: selectedLivestock,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Colors.grey.shade100,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          ),
-          hint: const Text("Select type", style: TextStyle(color: Colors.grey, fontSize: 14)),
-          items: options.map((String value) {
-            return DropdownMenuItem<String>(
-              value: value,
-              child: Text(value, style: const TextStyle(fontSize: 14)),
-            );
-          }).toList(),
+          items: options,
+          labelBuilder: (v) => v ?? 'Select type',
+          placeholder: 'Select type',
+          isExpanded: true,
+          backgroundColor: Colors.grey.shade100,
+          borderColor: const Color(0xFFE2E8F0),
+          textColor: const Color(0xFF1E293B),
+          iconColor: const Color(0xFF64748B),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           onChanged: (newValue) {
             setState(() {
               selectedLivestock = newValue;
@@ -2771,11 +3574,26 @@ class _RequestsContentState extends State<RequestsContent> {
           onTap: () async {
             final now = DateTime.now();
             final today = DateTime(now.year, now.month, now.day);
+            final maxDate = today.add(const Duration(days: 7));
+            DateTime initial = today;
+            final existingParts = _dateController.text.trim().split('/');
+            if (existingParts.length == 3) {
+              final d = int.tryParse(existingParts[0]);
+              final m = int.tryParse(existingParts[1]);
+              final y = int.tryParse(existingParts[2]);
+              if (d != null && m != null && y != null) {
+                final parsed = DateTime(y, m, d);
+                if (!parsed.isBefore(today) && !parsed.isAfter(maxDate)) {
+                  initial = parsed;
+                }
+              }
+            }
             DateTime? pickedDate = await showDatePicker(
               context: context,
-              initialDate: today,
+              initialDate: initial,
               firstDate: today,
-              lastDate: DateTime(today.year + 2, 12, 31),
+              lastDate: maxDate,
+              helpText: 'SELECT PREFERRED DATE (MAX 7 DAYS)',
               builder: (context, child) {
                 return Theme(
                   data: Theme.of(context).copyWith(
@@ -2794,6 +3612,7 @@ class _RequestsContentState extends State<RequestsContent> {
               setState(() {
                 _dateController.text = formattedDate;
               });
+              _loadCapacityForDate(pickedDate);
             }
           },
           decoration: InputDecoration(
@@ -2809,84 +3628,588 @@ class _RequestsContentState extends State<RequestsContent> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
         ),
+        const SizedBox(height: 4),
+        Text(
+          "You can book up to 7 days in advance.",
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+        ),
+        if (_isLoadingDateCapacity) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 1.8, color: Color(0xFF1E855A)),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Checking daily slaughter capacity...',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ] else if (_selectedDateUsage != null && _dateController.text.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Builder(builder: (_) {
+            final slots = _computeRemainingSlots(_selectedDateUsage!);
+            final effectiveLeft = slots.remaining;
+            final isFull = effectiveLeft <= 0;
+            final isLow = !isFull && effectiveLeft <= 30;
+            final bg = isFull
+                ? const Color(0xFFFEF2F2)
+                : (isLow ? const Color(0xFFFFFBEB) : const Color(0xFFF0FDF4));
+            final border = isFull
+                ? const Color(0xFFFCA5A5)
+                : (isLow ? const Color(0xFFFCD34D) : const Color(0xFF86EFAC));
+            final fg = isFull
+                ? const Color(0xFFB91C1C)
+                : (isLow ? const Color(0xFFB45309) : const Color(0xFF15803D));
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: border),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isFull
+                        ? Icons.event_busy_outlined
+                        : (isLow ? Icons.warning_amber_rounded : Icons.event_available_outlined),
+                    size: 15,
+                    color: fg,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      isFull
+                          ? 'Daily handling capacity full on ${_dateController.text} — please pick another date.'
+                          : 'Available slots on ${_dateController.text}: $effectiveLeft / ${slots.max} heads left',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ],
     );
   }
 
-  Widget _buildUploadBox() {
-    final docOptions = isBarangay
-        ? ["Barangay Certificate", "Proof of Ownership", "Health certificate from veterinarian(optional)"]
-        : ["Business Permit", "Proof of Ownership", "Health certificate from veterinarian(optional)"];
+  String _friendlyDocLabel(String rawType) {
+    if (rawType.startsWith('Health certificate')) return 'Veterinary Health Certificate';
+    return rawType;
+  }
 
-    if (!docOptions.contains(selectedDocType)) {
-      selectedDocType = docOptions.first;
-    }
+  Future<void> _pickAndAutoDetectDocuments({required bool fromCamera}) async {
+    try {
+      final List<XFile> pickedFiles = [];
+      if (fromCamera) {
+        final XFile? shot = await picker.pickImage(
+          source: ImageSource.camera,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 70,
+        );
+        if (shot != null) pickedFiles.add(shot);
+      } else {
+        final List<XFile> multi = await picker.pickMultiImage(
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 70,
+        );
+        pickedFiles.addAll(multi);
+      }
 
-    return CustomPaint(
-      painter: DashRectPainter(color: Colors.grey.shade400, strokeWidth: 1, gap: 4),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          children: [
-            Icon(Icons.cloud_upload_outlined, size: 40, color: Colors.grey.shade400),
-            const SizedBox(height: 12),
-            const Text(
-              "Upload proof of ownership, barangay certificate and other required documents",
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              value: selectedDocType,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: "Uploading as",
-                filled: true,
-                fillColor: Colors.grey.shade100,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
+      if (pickedFiles.isEmpty || !mounted) return;
+
+      final roleDocLabel = isBarangay ? "Barangay Certificate" : "Business Permit";
+      final allowedTypes = <String>[
+        if (_needsRoleDocRenewal) roleDocLabel,
+        "Proof of Ownership",
+        "Health certificate from veterinarian(optional)",
+      ];
+
+      // Show OCR scanning progress dialog
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          content: Row(
+            children: [
+              const CircularProgressIndicator(color: Color(0xFF1E855A)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  pickedFiles.length == 1
+                      ? 'Scanning & detecting document type...'
+                      : 'Scanning & auto-detecting ${pickedFiles.length} documents...',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
-              items: docOptions
-                  .map((d) => DropdownMenuItem(
-                        value: d,
-                        child: Text(d, style: const TextStyle(fontSize: 13)),
-                      ))
-                  .toList(),
-              onChanged: (value) {
-                setState(() => selectedDocType = value!);
-              },
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () {
-                _pickDocument(selectedDocType);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black87,
-                elevation: 0,
-                side: BorderSide(color: Colors.grey.shade300),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ],
+          ),
+        ),
+      );
+
+      final List<Map<String, dynamic>> scanned = [];
+      final Set<String> seenTypes = {};
+
+      try {
+        for (final xf in pickedFiles) {
+          final bytes = await xf.readAsBytes();
+          final file = kIsWeb ? null : File(xf.path);
+          final res = await DocumentVerifier.autoDetectCertificate(
+            imageFile: file,
+            imageBytes: bytes,
+            allowedTypes: allowedTypes,
+          );
+
+          bool isDuplicate = false;
+          if (res.isValid && res.detectedType != null) {
+            if (seenTypes.contains(res.detectedType)) {
+              isDuplicate = true;
+            } else {
+              seenTypes.add(res.detectedType!);
+            }
+          }
+
+          scanned.add({
+            'xfile': xf,
+            'bytes': bytes,
+            'detectedType': isDuplicate ? null : res.detectedType,
+            'isValid': res.isValid && !isDuplicate,
+            'message': isDuplicate
+                ? 'Duplicate ${_friendlyDocLabel(res.detectedType!)} selected — keeping first one.'
+                : res.message,
+          });
+        }
+      } finally {
+        if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      if (!mounted) return;
+
+      final validItems = scanned.where((e) => e['isValid'] == true).toList();
+
+      // Single confirmation dialog showing all auto-detected documents
+      final bool? proceed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Row(
+            children: [
+              Icon(
+                validItems.isNotEmpty ? Icons.document_scanner_outlined : Icons.error_outline,
+                color: validItems.isNotEmpty ? const Color(0xFF1E855A) : Colors.red.shade700,
+                size: 22,
               ),
-              child: const Text("Choose files"),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Auto-Detected Documents',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 340,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: scanned.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, idx) {
+                  final item = scanned[idx];
+                  final isValid = item['isValid'] == true;
+                  final bytes = item['bytes'] as Uint8List;
+                  final label = item['detectedType'] != null
+                      ? _friendlyDocLabel(item['detectedType'].toString())
+                      : 'Not Recognized (Skipped)';
+                  return Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: isValid ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isValid ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(
+                            bytes,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    isValid ? Icons.check_circle : Icons.cancel,
+                                    size: 15,
+                                    color: isValid ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isValid ? const Color(0xFF166534) : const Color(0xFF991B1B),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (!isValid) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  item['message'].toString(),
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF991B1B), height: 1.25),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            if (validItems.isNotEmpty)
+              ElevatedButton.icon(
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.cloud_upload_outlined, size: 16, color: Colors.white),
+                label: Text(
+                  validItems.length == 1 ? 'Upload (1)' : 'Upload All (${validItems.length})',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E855A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+          ],
+        ),
+      );
+
+      if (proceed != true || validItems.isEmpty || !mounted) return;
+
+      final user = supabase.auth.currentUser;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Please login first")),
+        );
+        return;
+      }
+
+      // Upload all valid auto-detected documents
+      final List<String> uploadedLabels = [];
+      for (int i = 0; i < validItems.length; i++) {
+        final item = validItems[i];
+        final type = item['detectedType'].toString();
+        final bytes = item['bytes'] as Uint8List;
+        final fileName = "${DateTime.now().millisecondsSinceEpoch}_$i.jpg";
+        final filePath = "${user.id}/$fileName";
+
+        await supabase.storage.from('request-documents').uploadBinary(
+          filePath,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+        );
+        String url;
+        try {
+          url = await supabase.storage
+              .from('request-documents')
+              .createSignedUrl(filePath, 60 * 60 * 24 * 365);
+        } catch (_) {
+          url = supabase.storage.from('request-documents').getPublicUrl(filePath);
+        }
+
+        final isRoleDocUpload =
+            (isBarangay && type == "Barangay Certificate") ||
+            (!isBarangay && type == "Business Permit");
+        if (isRoleDocUpload) {
+          final nowUtc = DateTime.now().toUtc();
+          try {
+            await supabase.from('profiles').update({
+              'role_document_url': url,
+              'role_document_updated_at': nowUtc.toIso8601String(),
+              'role_doc_renewal_required': false,
+              'role_doc_renewal_reason': null,
+              'documents_verified': false,
+              'documents_verified_at': null,
+            }).eq('id', user.id);
+          } catch (_) {}
+          _savedRoleDocumentUrl = url;
+          _roleDocumentUpdatedAt = nowUtc;
+          _roleDocRenewalRequired = false;
+          _roleDocRenewalReason = null;
+          _documentsVerified = false;
+        }
+
+        setState(() {
+          if (type == "Barangay Certificate") {
+            barangayCertificateUrl = url;
+          } else if (type == "Business Permit") {
+            businessPermitUrl = url;
+          } else if (type == "Proof of Ownership") {
+            ownershipUrl = url;
+          } else if (type == "Health certificate from veterinarian(optional)") {
+            vetCertificateUrl = url;
+          }
+        });
+        uploadedLabels.add(_friendlyDocLabel(type));
+      }
+
+      if (mounted && uploadedLabels.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✓ Auto-detected & uploaded: ${uploadedLabels.join(', ')}'),
+            backgroundColor: const Color(0xFF1E855A),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Upload error: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showAutoDetectSourceChooser() async {
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const Text(
+              "Upload Documents",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+              child: Text(
+                "Please provide a scanned copy or clear photo of the official document.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Color(0xFF1E855A)),
+              title: const Text("Take Photo"),
+              subtitle: const Text("Capture the physical certificate directly"),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Color(0xFF1E855A)),
+              title: const Text("Select from Gallery"),
+              subtitle: const Text("Choose image from your photo album"),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
     );
+    if (source == 'gallery') {
+      await _pickAndAutoDetectDocuments(fromCamera: false);
+    } else if (source == 'camera') {
+      await _pickAndAutoDetectDocuments(fromCamera: true);
+    }
+  }
+
+  Widget _buildUploadBox() {
+    final roleDocLabel = isBarangay ? "Barangay Certificate" : "Business Permit";
+    final hasPermanentRoleDoc = !_needsRoleDocRenewal &&
+        (isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null);
+
+    return Column(
+      children: [
+        if (hasPermanentRoleDoc) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF86EFAC)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.verified_rounded, color: Color(0xFF15803D), size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "$roleDocLabel — Permanent on File ✓",
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        "Saved permanently on your account — just upload Proof of Ownership (+ optional Vet Cert) below.",
+                        style: TextStyle(fontSize: 11, color: Color(0xFF15803D), height: 1.3),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFF59E0B)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309), size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        "Action Required: Upload Updated $roleDocLabel",
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _effectiveRenewalReason,
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.3),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _pickDocument(roleDocLabel),
+                    icon: const Icon(Icons.upload_file, size: 16, color: Colors.white),
+                    label: Text(
+                      "Upload Updated $roleDocLabel",
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        CustomPaint(
+          painter: DashRectPainter(color: Colors.grey.shade400, strokeWidth: 1, gap: 4),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.cloud_upload_outlined, size: 36, color: Colors.grey.shade400),
+                const SizedBox(height: 10),
+                Text(
+                  hasPermanentRoleDoc
+                      ? "Upload proof of ownership and optional veterinary health certificate"
+                      : "Upload your updated $roleDocLabel, proof of ownership, and optional veterinary health certificate",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: _showAutoDetectSourceChooser,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black87,
+                    elevation: 0,
+                    side: BorderSide(color: Colors.grey.shade300),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: const Text("Choose files"),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildRequiredDocsList() {
-    List<String> docs = isBarangay
-        ? ["Barangay Certificate", "Proof of Ownership", "Health certificate from veterinarian(optional)"]
-        : ["Business Permit", "Proof of Ownership", "Health certificate from veterinarian(optional)"];
+    final roleDocLabel = isBarangay ? "Barangay Certificate" : "Business Permit";
+    final docs = [
+      roleDocLabel,
+      "Proof of Ownership",
+      "Health certificate from veterinarian(optional)",
+    ];
 
     return Container(
       width: double.infinity,
@@ -2897,50 +4220,53 @@ class _RequestsContentState extends State<RequestsContent> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: docs.map((doc) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline, size: 16, color: Color(0xFF1976D2)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  doc,
-                  style: const TextStyle(fontSize: 14, color: Color(0xFF1976D2)),
+        children: docs.map((doc) {
+          final isRoleDoc = doc == roleDocLabel;
+          final isAttached = isRoleDoc
+              ? (!_needsRoleDocRenewal && (isBarangay ? barangayCertificateUrl != null : businessPermitUrl != null))
+              : (doc == "Proof of Ownership" && ownershipUrl != null) ||
+                (doc == "Health certificate from veterinarian(optional)" && vetCertificateUrl != null);
+          String displayLabel = doc;
+          if (isRoleDoc) {
+            displayLabel = isAttached
+                ? "$doc (Permanent on file)"
+                : "$doc (Renewal required by Admin)";
+          } else if (doc == "Proof of Ownership") {
+            displayLabel = isAttached
+                ? "Proof of Ownership (Uploaded)"
+                : "Proof of Ownership (Required per booking)";
+          }
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(
+                  isAttached
+                      ? Icons.check_circle
+                      : (isRoleDoc ? Icons.warning_amber_rounded : Icons.info_outline),
+                  size: 16,
+                  color: isAttached
+                      ? Colors.green
+                      : (isRoleDoc ? const Color(0xFFD97706) : const Color(0xFF1976D2)),
                 ),
-              ),
-              if ((doc == "Barangay Certificate" && barangayCertificateUrl != null) ||
-                  (doc == "Business Permit" && businessPermitUrl != null) ||
-                  (doc == "Proof of Ownership" && ownershipUrl != null) ||
-                  (doc == "Health certificate from veterinarian(optional)" && vetCertificateUrl != null))
-                const Icon(Icons.check_circle, color: Colors.green, size: 18),
-            ],
-          ),
-        )).toList(),
-      ),
-    );
-  }
-
-  Widget _buildReportButton() {
-    return OutlinedButton.icon(
-      onPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const ReportIllegalSlaughterScreen(),
-          ),
-        );
-      },
-      icon: const Icon(Icons.report_problem_outlined, color: Colors.red),
-      label: const Text(
-        "Report or Complaint Illegal Slaughter",
-        style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-      ),
-      style: OutlinedButton.styleFrom(
-        side: const BorderSide(color: Colors.red),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        minimumSize: const Size(double.infinity, 50),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    displayLabel,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: isAttached
+                          ? const Color(0xFF166534)
+                          : (isRoleDoc ? const Color(0xFF92400E) : const Color(0xFF1976D2)),
+                      fontWeight: isAttached || isRoleDoc ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                if (isAttached) const Icon(Icons.check_circle, color: Colors.green, size: 18),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -3084,22 +4410,17 @@ class _RequestsContentState extends State<RequestsContent> {
                         children: [
                           Text('Sex *', style: TextStyle(fontSize: 12, color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
                           const SizedBox(height: 4),
-                          DropdownButtonFormField<String>(
-                            initialValue: entry.sex,
-                            isDense: true,
+                          AnimatedSelectDropdown<String>(
+                            value: const ['', 'Male', 'Female'].contains(entry.sex) ? entry.sex : '',
+                            items: const ['', 'Male', 'Female'],
+                            labelBuilder: (s) => s.isEmpty ? 'Select' : s,
                             isExpanded: true,
-                            decoration: InputDecoration(
-                              filled: true,
-                              fillColor: Colors.white,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            ),
-                            items: const [
-                              DropdownMenuItem(value: '', child: Text('—', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'Male', child: Text('Male', overflow: TextOverflow.ellipsis)),
-                              DropdownMenuItem(value: 'Female', child: Text('Female', overflow: TextOverflow.ellipsis)),
-                            ],
-                            onChanged: (val) => setState(() => entry.sex = val ?? ''),
+                            backgroundColor: Colors.white,
+                            borderColor: const Color(0xFFCBD5E1),
+                            textColor: const Color(0xFF1E293B),
+                            iconColor: const Color(0xFF64748B),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                            onChanged: (val) => setState(() => entry.sex = val),
                           ),
                         ],
                       ),

@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
 import '../services/csv_export_helper.dart';
+import '../widgets/animated_select_dropdown.dart';
+import '../theme.dart';
 
 /// Admin-only immutable Staff Activity & Audit Trail Viewer (`public.audit_logs`).
 class AuditLogsTab extends StatefulWidget {
@@ -20,9 +24,11 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
   String _moduleFilter = 'All';
   String _searchQuery = '';
   bool _useActiveDateRange = false;
+  StreamSubscription<String>? _realtimeSub;
 
   static const List<String> _modules = [
     'All',
+    'Authentication',
     'Receiving',
     'Document Verification',
     'Slaughter & Inspection',
@@ -37,6 +43,18 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
   void initState() {
     super.initState();
     _loadLogs();
+    _realtimeSub = AdminRealtimeHub.instance.listen(
+      const {'audit_logs', 'requests', 'payments', 'slaughter_inspection', 'regular_dealers'},
+      () {
+        if (mounted) _loadLogs(silent: true);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _realtimeSub?.cancel();
+    super.dispose();
   }
 
   @override
@@ -47,11 +65,13 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
     }
   }
 
-  Future<void> _loadLogs() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  Future<void> _loadLogs({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final rows = await AuditLogService.instance.fetchLogs(
         range: _useActiveDateRange ? widget.activeDateRange : null,
@@ -62,10 +82,11 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
         setState(() {
           _logs = rows;
           _isLoading = false;
+          _error = null;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           _error = 'Unable to load audit logs. Ensure the 20261120_audit_logs_and_cancellation.sql migration has been applied in Supabase.\nDetails: $e';
           _isLoading = false;
@@ -100,7 +121,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
       case 'cashier':
         return const Color(0xFF0369A1);
       default:
-        return const Color(0xFF475569);
+        return AppColors.inkSecondary;
     }
   }
 
@@ -155,7 +176,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
@@ -176,20 +197,20 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                       color: const Color(0xFF2D6A4F).withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.verified_user_outlined, color: Color(0xFF1B4332), size: 20),
+                    child: Icon(Icons.verified_user_outlined, color: AppColors.accentEmerald, size: 20),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Immutable Staff Audit Trail',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A202C)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                         ),
                         Text(
                           'Tamper-evident log of approvals, inspections, cash verifications, releases, and system changes (Admin-Only)',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -212,26 +233,22 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEDF2F7),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _moduleFilter,
-                        items: _modules
-                            .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 12.5))))
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _moduleFilter = val);
-                            _loadLogs();
-                          }
-                        },
-                      ),
-                    ),
+                  AnimatedSelectDropdown<String>(
+                    value: _moduleFilter,
+                    items: _modules,
+                    labelBuilder: (m) => m == 'All' ? 'All Modules' : m,
+                    minMenuWidth: 210,
+                    backgroundColor: AppColors.surfaceBorder,
+                    borderColor: AppColors.surfaceBorderInput,
+                    textColor: AppColors.inkPrimary,
+                    iconColor: const Color(0xFF2D6A4F),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    onChanged: (val) {
+                      if (val != _moduleFilter) {
+                        setState(() => _moduleFilter = val);
+                        _loadLogs();
+                      }
+                    },
                   ),
                   SizedBox(
                     width: 260,
@@ -248,7 +265,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                         contentPadding: const EdgeInsets.symmetric(horizontal: 10),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
+                          borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                         ),
                       ),
                     ),
@@ -262,11 +279,6 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                       _loadLogs();
                     },
                   ),
-                  IconButton(
-                    onPressed: _loadLogs,
-                    tooltip: 'Refresh audit logs',
-                    icon: const Icon(Icons.refresh, color: Color(0xFF2D6A4F)),
-                  ),
                 ],
               ),
             ],
@@ -276,15 +288,15 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
         const SizedBox(height: 16),
 
         if (_isLoading)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 48),
-            child: Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F))),
+            child: Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft)),
           )
         else if (_error != null)
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.orange.shade50,
+              color: AppColors.badgeBg(const Color(0xFFFFF7ED), const Color(0xFFF97316)),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Colors.orange.shade200),
             ),
@@ -301,7 +313,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
@@ -310,7 +322,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                 const SizedBox(height: 10),
                 Text(
                   'No audit log entries recorded yet for this filter.',
-                  style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 14, color: AppColors.inkMuted),
                 ),
               ],
             ),
@@ -319,14 +331,14 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: AppColors.surfaceBorder),
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(
-                headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
                 dataRowMinHeight: 48,
                 dataRowMaxHeight: 72,
                 columns: const [
@@ -355,7 +367,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                             ),
                             Text(
                               (row['actor_email'] ?? '').toString(),
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                             ),
                           ],
                         ),
@@ -378,7 +390,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEDF2F7),
+                            color: AppColors.surfaceBorder,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -395,7 +407,7 @@ class _AuditLogsTabState extends State<AuditLogsTab> {
                             _formatDetails(row['details']),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary),
                           ),
                         ),
                       ),

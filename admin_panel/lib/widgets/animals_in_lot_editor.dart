@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'animated_select_dropdown.dart';
+import '../utils/text_capitalization_formatters.dart';
+import '../theme.dart';
 
 /// Represents one animal head inside a slaughter request's `animals_in_lot` JSONB list.
 class AnimalLotItem {
@@ -171,18 +174,18 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F6F9),
+        color: AppColors.surfaceBg,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+          style: TextStyle(fontSize: 12, color: AppColors.inkPrimary),
           children: [
             TextSpan(
               text: '$label: ',
-              style: const TextStyle(
-                color: Color(0xFF475569),
+              style: TextStyle(
+                color: AppColors.inkSecondary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -260,23 +263,23 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
           children: [
             Text(
               'Animals in Lot ($count ${count == 1 ? 'head' : 'heads'})',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF1A202C),
+                color: AppColors.inkPrimary,
               ),
             ),
             if (!widget.tagOnlyMode)
               OutlinedButton.icon(
                 onPressed: _addHead,
-                icon: const Icon(Icons.add, size: 16, color: Color(0xFF1A202C)),
-                label: const Text(
+                icon: Icon(Icons.add, size: 16, color: AppColors.inkPrimary),
+                label: Text(
                   'Add Head',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF1A202C)),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
                 ),
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: const Color(0xFFF1F5F9),
-                  side: BorderSide(color: Colors.grey.shade300),
+                  backgroundColor: AppColors.surfaceAlt,
+                  side: BorderSide(color: AppColors.surfaceBorderInput),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
@@ -296,10 +299,10 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: tagError != null ? Colors.red.shade400 : const Color(0xFFE2E8F0),
+                  color: tagError != null ? Colors.red.shade400 : AppColors.surfaceBorder,
                   width: tagError != null ? 1.4 : 1.0,
                 ),
               ),
@@ -314,15 +317,15 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD1FAE5),
+                            color: AppColors.badgeBg(const Color(0xFFD1FAE5), const Color(0xFF10B981)),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             'Head #${i + 1}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF047857),
+                              color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)),
                             ),
                           ),
                         ),
@@ -330,10 +333,11 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextFormField(
-                          initialValue: item.earTag,
+                          initialValue: item.earTag.toUpperCase(),
                           textCapitalization: TextCapitalization.characters,
+                          inputFormatters: const [UpperCaseTextFormatter()],
                           onChanged: (v) {
-                            item.earTag = v;
+                            item.earTag = v.toUpperCase();
                             setState(() {});
                             widget.onChanged(widget.items);
                           },
@@ -344,7 +348,7 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                             errorMaxLines: 2,
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -378,7 +382,7 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
               color: const Color(0xFFFAFBFD),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: tagError != null ? Colors.red.shade400 : Colors.grey.shade300,
+                color: tagError != null ? Colors.red.shade400 : AppColors.surfaceBorderInput,
                 width: tagError != null ? 1.4 : 1.0,
               ),
             ),
@@ -390,10 +394,11 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        initialValue: item.earTag,
+                        initialValue: item.earTag.toUpperCase(),
                         textCapitalization: TextCapitalization.characters,
+                        inputFormatters: const [UpperCaseTextFormatter()],
                         onChanged: (v) {
-                          item.earTag = v;
+                          item.earTag = v.toUpperCase();
                           setState(() {});
                           widget.onChanged(widget.items);
                         },
@@ -404,7 +409,7 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                           errorMaxLines: 2,
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
@@ -419,7 +424,7 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                           hintText: 'e.g. White',
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
@@ -443,29 +448,25 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                           hintText: widget.defaultOrigin.isNotEmpty ? widget.defaultOrigin : 'Tabaco City',
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: const ['', 'Male', 'Female'].contains(item.sex) ? item.sex : '',
-                        decoration: InputDecoration(
-                          labelText: 'Sex (opt.)',
-                          isDense: true,
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: '', child: Text('—')),
-                          DropdownMenuItem(value: 'Male', child: Text('Male')),
-                          DropdownMenuItem(value: 'Female', child: Text('Female')),
-                        ],
+                      child: AnimatedSelectDropdown<String>(
+                        value: const ['', 'Male', 'Female'].contains(item.sex) ? item.sex : '',
+                        items: const ['', 'Male', 'Female'],
+                        labelBuilder: (s) => s.isEmpty ? 'Sex (opt.)' : s,
+                        isExpanded: true,
+                        backgroundColor: AppColors.surfaceCard,
+                        borderColor: AppColors.surfaceBorderInput,
+                        textColor: AppColors.inkPrimary,
+                        iconColor: AppColors.inkMuted,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                         onChanged: (v) {
-                          setState(() => item.sex = v ?? '');
+                          setState(() => item.sex = v);
                         },
                       ),
                     ),
@@ -487,7 +488,7 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                           hintText: '0.0',
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
@@ -503,7 +504,7 @@ class _AnimalsInLotEditorState extends State<AnimalsInLotEditor> {
                       style: IconButton.styleFrom(
                         backgroundColor: widget.items.length > 1
                             ? const Color(0xFFFEF2F2)
-                            : Colors.grey.shade100,
+                            : AppColors.surfaceAlt,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
@@ -546,19 +547,19 @@ class AnimalsInLotReadOnlyList extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Animals in Lot (${list.length} ${list.length == 1 ? 'head' : 'heads'})',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 8),
@@ -567,13 +568,13 @@ class AnimalsInLotReadOnlyList extends StatelessWidget {
             child: Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Table(
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                border: const TableBorder(
-                  horizontalInside: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+                border: TableBorder(
+                  horizontalInside: BorderSide(color: AppColors.surfaceBorder, width: 1),
                 ),
                 columnWidths: const {
                   0: FixedColumnWidth(32),
@@ -584,8 +585,8 @@ class AnimalsInLotReadOnlyList extends StatelessWidget {
                   5: FlexColumnWidth(1.2),
                 },
                 children: [
-                  const TableRow(
-                    decoration: BoxDecoration(color: Color(0xFFF1F5F9)),
+                  TableRow(
+                    decoration: BoxDecoration(color: AppColors.surfaceAlt),
                     children: [
                       _LotHeaderCell('#'),
                       _LotHeaderCell('Ear-Tag #'),
@@ -599,7 +600,7 @@ class AnimalsInLotReadOnlyList extends StatelessWidget {
                     final item = list[i];
                     final tag = item.earTag.isNotEmpty ? item.earTag : 'Pending';
                     return TableRow(
-                      decoration: const BoxDecoration(color: Colors.white),
+                      decoration: BoxDecoration(color: AppColors.surfaceCard),
                       children: [
                         _LotDataCell('${i + 1}'),
                         Padding(
@@ -610,8 +611,8 @@ class AnimalsInLotReadOnlyList extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
                                 color: item.earTag.isNotEmpty
-                                    ? const Color(0xFFD1FAE5)
-                                    : const Color(0xFFFEF3C7),
+                                    ? AppColors.badgeBg(const Color(0xFFD1FAE5), const Color(0xFF10B981))
+                                    : AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -621,8 +622,8 @@ class AnimalsInLotReadOnlyList extends StatelessWidget {
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: item.earTag.isNotEmpty
-                                      ? const Color(0xFF047857)
-                                      : const Color(0xFFB45309),
+                                      ? AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))
+                                      : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                 ),
                               ),
                             ),
@@ -660,10 +661,10 @@ class _LotHeaderCell extends StatelessWidget {
       child: Text(
         text,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF475569),
+          color: AppColors.inkSecondary,
         ),
       ),
     );
@@ -681,9 +682,9 @@ class _LotDataCell extends StatelessWidget {
       child: Text(
         text,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
-          color: Color(0xFF0F172A),
+          color: AppColors.inkPrimary,
         ),
       ),
     );

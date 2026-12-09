@@ -3,7 +3,7 @@ title: "Tabaco City Slaughterhouse System - Master Map of Content (MOC)"
 vault_type: "System Index & Development Audit Vault"
 target_system: "Tabaco City 'AA' Slaughterhouse Management Application"
 created: 2026-09-26
-last_updated: 2026-09-26
+last_updated: 2026-11-29
 status: active
 tags:
   - moc
@@ -30,7 +30,7 @@ tags:
 
 Detailed technical blueprints, state machines, and integration patterns powering the application ecosystem:
 
-1. [[High-Level System Architecture]] — Macro architecture, multi-tier Flutter clients, Supabase BaaS, and PayMongo gateway.
+1. [[High-Level System Architecture]] — Macro architecture, multi-tier Flutter clients (Vercel Web + Android APK), Supabase BaaS, Xendit, FCM v1, and Gmail SMTP.
 2. [[End-to-End Workflow State Machine]] — Full request lifecycle (`pending` -> `approved` -> `doc_verified` -> `slaughter_started` -> `releasable` -> `paid` -> `completed`).
 3. [[Flutter Mobile App Architecture]] — Citizen/Client app (`mobile_app`), auth flows, offline considerations, and state management.
 4. [[Flutter Admin Panel Architecture]] — Meat inspection staff & cashier web portal (`admin_panel`), module shell, and data grids.
@@ -94,6 +94,7 @@ Granular documentation for every operational module in both applications:
 
 Chronological records of architectural decisions, feature implementations, and sprint audits:
 
+- [[2026-11-29 - Production Modernization, Deployment & ISO 25010 Evaluation]] — Super Admin RBAC, FCM v1 push, Gmail SMTP NMIS dispatch, Vercel & APK deployment, Black-Box testing (10/10), and ISO/IEC 25010:2023 IT evaluation (*n* = 3, Mean 4.32/5.00).
 - [[2026-09-26 - Initial System Audit & Vault Setup]] — Full system baseline audit and documentation initialization.
 - [[Feature Backlog & Remediation Plan]] — Immediate bug fixes, security hardening, and future feature implementations.
 

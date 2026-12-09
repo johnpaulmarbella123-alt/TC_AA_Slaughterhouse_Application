@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/notification_service.dart';
 import '../services/staff_notification_service.dart';
 import '../services/inspection_documents_pdf_generator.dart';
@@ -16,9 +17,11 @@ import '../services/regular_dealers_service.dart';
 import '../services/walk_in_sms_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/daily_queue_filter.dart';
-import '../widgets/staff_notification_bell.dart';
+import '../utils/confinement_schedule_helper.dart';
+import '../utils/admin_responsive.dart';
 import '../widgets/animals_in_lot_editor.dart';
 import '../widgets/walk_in_sms_helper.dart';
+import '../theme.dart';
 
 class SlaughterInspectionPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -39,7 +42,27 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
   StreamSubscription<String>? _realtimeSub;
   final Set<String> _shownAnteMortemAlertIds = {};
   final Set<String> _updatingAutoStageIds = {};
+  final Set<String> _autoFlaggingMissedIds = {};
   final ScrollController _tableScrollController = ScrollController();
+
+  /// Returns true when a request is still Pending in Ante-Mortem past 5:00 PM
+  /// on its scheduled `preferred_date` (and has not been rescheduled).
+  static bool isPastMissedScheduleCutoff(Map<String, dynamic> req, {DateTime? nowOverride}) {
+    final anti = (req['anti_mortem'] ?? 'Pending').toString();
+    if (anti != 'Pending' && anti.isNotEmpty) return false;
+    final status = (req['status'] ?? '').toString().toLowerCase();
+    if (status != 'doc_verified') return false;
+    if (req['rescheduled_date'] != null && req['rescheduled_date'].toString().trim().isNotEmpty) {
+      return false;
+    }
+    final prefStr = req['preferred_date']?.toString();
+    if (prefStr == null || prefStr.isEmpty) return false;
+    final sched = DateTime.tryParse(prefStr);
+    if (sched == null) return false;
+    final now = nowOverride ?? DateTime.now();
+    final cutoff = DateTime(sched.year, sched.month, sched.day, 17, 0); // 5:00 PM local time
+    return !now.isBefore(cutoff);
+  }
   Map<String, List<Map<String, dynamic>>> _walkInSmsRepliesByReqId = {};
 
   static const List<String> _autoSlaughterStages = [
@@ -228,7 +251,23 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
       final data = await supabase
           .from('requests')
           .select('*, slaughter_inspection(*)')
-          .inFilter('status', ['doc_verified', 'slaughter_started', 'releasable', 'delay_error', 'completed', 'anti_mortem_failed', 'pickup_scheduled', 'taken_back', 'post_mortem_failed', 'condemned', 'mic_generated'])
+          .inFilter('status', [
+            'doc_verified',
+            'slaughter_started',
+            'releasable',
+            'delay_error',
+            'payment_pending',
+            'paid',
+            'out_for_delivery',
+            'released',
+            'completed',
+            'anti_mortem_failed',
+            'pickup_scheduled',
+            'taken_back',
+            'post_mortem_failed',
+            'condemned',
+            'mic_generated',
+          ])
           .order('created_at', ascending: false);
 
       // Seamlessly sync response from system_settings ante_mortem_alerts & pickup_penalty_tracking
@@ -285,6 +324,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           r['ante_mortem_passed_at'] = inspection['ante_mortem_passed_at'];
           r['passed_count'] = inspection['passed_count'] ?? r['passed_count'];
           r['condemned_count'] = inspection['condemned_count'] ?? r['condemned_count'];
+          r['customer_acknowledged_at'] = inspection['customer_acknowledged_at'];
         }
         // Enforce Ante-Mortem stage while ante-mortem inspection is still pending
         final rawAm = (r['anti_mortem'] ?? 'Pending').toString();
@@ -337,7 +377,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               concludedStatuses: const {
                 'releasable',
                 'mic_generated',
+                'payment_pending',
                 'paid',
+                'out_for_delivery',
                 'released',
                 'completed',
                 'condemned',
@@ -356,10 +398,211 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           _isLoading = false;
         });
         _tickAutoSlaughterProgression();
+        _autoEvaluateMissedSchedules(visibleRequests, trackingMap);
+        _notifyEndedConfinements(visibleRequests);
       }
     } catch (e) {
       debugPrint('SlaughterInspection load error: $e');
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Sends a deduplicated Inspector staff bell alert once a confined animal's
+  /// 2-calendar-day observation period has ended (8:00 AM opening time).
+  Future<void> _notifyEndedConfinements(List<Map<String, dynamic>> requests) async {
+    for (final r in requests) {
+      final status = (r['status'] ?? '').toString().toLowerCase();
+      final am = (r['anti_mortem'] ?? '').toString();
+      if (status != 'anti_mortem_failed' && am != 'Failed') continue;
+      if (!ConfinementScheduleHelper.isConfinementEnded(r)) continue;
+      final reqId = (r['id'] is num) ? (r['id'] as num).toInt() : int.tryParse('${r['id']}');
+      if (reqId == null) continue;
+      final refNo = _refNo(r);
+      final customer = (r['customer_name'] ?? 'Customer').toString();
+      final livestock = (r['livestock_type'] ?? 'Livestock').toString();
+      await StaffNotificationService.sendStaffNotification(
+        targetRole: 'Inspector',
+        type: 'confinement_ended',
+        title: '2-Day Confinement Ended — Evaluate $refNo',
+        message:
+            '$refNo ($customer • $livestock) has completed its 2-day confinement. Please evaluate and notify the customer whether to continue slaughter or condemn.',
+        requestId: reqId,
+        referenceNo: refNo,
+        dedupKey: 'req_${reqId}_confinement_ended',
+      );
+    }
+  }
+
+  /// Automatically flags Pending Ante-Mortem requests past 5:00 PM on their
+  /// scheduled date so inspectors never have to manually press a Missed Schedule checkbox.
+  Future<void> _autoEvaluateMissedSchedules(
+    List<Map<String, dynamic>> requests,
+    Map<String, dynamic> existingTrackingMap,
+  ) async {
+    final List<Map<String, dynamic>> overdue = [];
+    for (final r in requests) {
+      final idStr = r['id']?.toString() ?? '';
+      if (idStr.isEmpty) continue;
+      if (_autoFlaggingMissedIds.contains(idStr)) continue;
+      if (existingTrackingMap.containsKey(idStr)) continue;
+      if (r['penalty_reason'] != null || r['is_warning_only'] == true) continue;
+      if (!isPastMissedScheduleCutoff(r)) continue;
+      overdue.add(r);
+    }
+    if (overdue.isEmpty) return;
+
+    for (final r in overdue) {
+      _autoFlaggingMissedIds.add(r['id'].toString());
+    }
+
+    try {
+      // Load latest tracking + customer missed history once for the batch
+      Map<String, dynamic> trackMap = Map<String, dynamic>.from(existingTrackingMap);
+      Map<String, dynamic> allHist = {};
+      try {
+        final rows = await supabase
+            .from('system_settings')
+            .select('key, value')
+            .inFilter('key', ['pickup_penalty_tracking', 'customer_missed_schedule_history']);
+        for (final row in List<Map<String, dynamic>>.from(rows)) {
+          if (row['key'] == 'pickup_penalty_tracking' && row['value'] is Map) {
+            trackMap = Map<String, dynamic>.from(row['value']);
+          } else if (row['key'] == 'customer_missed_schedule_history' && row['value'] is Map) {
+            allHist = Map<String, dynamic>.from(row['value']);
+          }
+        }
+      } catch (_) {}
+
+      final nowStr = DateTime.now().toLocal().toIso8601String().split('T')[0];
+      bool changed = false;
+
+      for (final r in overdue) {
+        final reqId = r['id'];
+        final idStr = reqId.toString();
+        if (trackMap.containsKey(idStr)) continue;
+
+        final customerKey = (r['user_id'] ?? r['contact_number'] ?? r['customer_name'] ?? '')
+            .toString()
+            .trim();
+        final cEntry = customerKey.isNotEmpty && allHist[customerKey] is Map
+            ? Map<String, dynamic>.from(allHist[customerKey] as Map)
+            : <String, dynamic>{};
+        final recordsList = List<Map<String, dynamic>>.from((cEntry['records'] as List?) ?? []);
+        final priorCount = recordsList
+            .where((rec) => rec['request_id']?.toString() != idStr)
+            .length;
+        final isRepeatOffense = priorCount >= 1;
+        final offenseLevel = isRepeatOffense ? (priorCount + 1) : 1;
+        final double penaltyFee = isRepeatOffense ? 500.0 : 0.0;
+        final penaltyReason = isRepeatOffense
+            ? 'Auto Missed Schedule past 5:00 PM (Repeat #$offenseLevel — ₱500 Penalty)'
+            : 'Auto Missed Schedule past 5:00 PM (1st Offense — Warning)';
+
+        trackMap[idStr] = {
+          'penalty_fee': penaltyFee,
+          'penalty_reason': penaltyReason,
+          'is_warning_only': !isRepeatOffense,
+          'offense_level': offenseLevel,
+          'actual_date': nowStr,
+          'auto_flagged_at': DateTime.now().toIso8601String(),
+        };
+
+        final refNum = _refNo(r);
+        recordsList.removeWhere((rec) => rec['request_id']?.toString() == idStr);
+        recordsList.add({
+          'request_id': reqId,
+          'reference_no': refNum,
+          'scheduled_date': r['preferred_date'],
+          'actual_date': nowStr,
+          'offense_level': offenseLevel,
+          'action': isRepeatOffense ? 'penalty_charged' : 'warning_issued',
+          'penalty_fee': penaltyFee,
+          'auto_flagged': true,
+          'recorded_at': DateTime.now().toIso8601String(),
+        });
+        cEntry['count'] = recordsList.length;
+        cEntry['records'] = recordsList;
+        if (customerKey.isNotEmpty) {
+          allHist[customerKey] = cEntry;
+        }
+
+        // Update in-memory row immediately
+        r['penalty_fee'] = penaltyFee;
+        r['penalty_reason'] = penaltyReason;
+        r['is_warning_only'] = !isRepeatOffense;
+        r['offense_level'] = offenseLevel;
+        r['actual_date'] = nowStr;
+        changed = true;
+
+        // Notify customer once
+        final userId = r['user_id']?.toString();
+        if (userId != null && userId.isNotEmpty) {
+          final prefStr = r['preferred_date']?.toString() ?? 'scheduled date';
+          String schedDisplay = prefStr;
+          try {
+            schedDisplay = DateFormat('MMMM d, yyyy').format(DateTime.parse(prefStr));
+          } catch (_) {}
+          if (!isRepeatOffense) {
+            await NotificationService.sendNotificationSafely(
+              supabase,
+              userId: userId,
+              title: '⚠️ Schedule Notice: 1st Offense Warning (Fee Waived)',
+              message:
+                  'Your livestock for $refNum did not arrive for ante-mortem inspection before the 5:00 PM cutoff on $schedDisplay. Under Tabaco City abattoir guidelines, grace is granted for your 1st offense (₱0.00 penalty). Repeat missed schedules will automatically incur a ₱500.00 Wasted Slot Penalty.',
+              type: 'missed_schedule_warning',
+              referenceNo: refNum,
+              data: {
+                'request_id': reqId,
+                'reference_no': refNum,
+                'offense_level': 1,
+                'penalty_fee': 0.0,
+                'is_warning_only': true,
+                'scheduled_date': prefStr,
+                'actual_date': nowStr,
+                'auto_flagged': true,
+              },
+            );
+          } else {
+            await NotificationService.sendNotificationSafely(
+              supabase,
+              userId: userId,
+              title: '⛔ Missed Schedule Penalty Applied (₱500.00)',
+              message:
+                  'Your livestock for $refNum did not arrive for ante-mortem inspection before the 5:00 PM cutoff on $schedDisplay. Having previously received a formal warning, an automatic ₱500.00 Wasted Slot Penalty has been added to your bill (Repeat Offense #$offenseLevel).',
+              type: 'missed_schedule_penalty',
+              referenceNo: refNum,
+              data: {
+                'request_id': reqId,
+                'reference_no': refNum,
+                'offense_level': offenseLevel,
+                'penalty_fee': 500.0,
+                'is_warning_only': false,
+                'scheduled_date': prefStr,
+                'actual_date': nowStr,
+                'auto_flagged': true,
+              },
+            );
+          }
+        }
+      }
+
+      if (changed) {
+        await supabase.from('system_settings').upsert({
+          'key': 'pickup_penalty_tracking',
+          'value': trackMap,
+        });
+        await supabase.from('system_settings').upsert({
+          'key': 'customer_missed_schedule_history',
+          'value': allHist,
+        });
+        if (mounted) setState(() {});
+      }
+    } catch (e) {
+      debugPrint('Auto missed-schedule evaluation error: $e');
+    } finally {
+      for (final r in overdue) {
+        _autoFlaggingMissedIds.remove(r['id'].toString());
+      }
     }
   }
 
@@ -385,7 +628,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     final stage = stageRaw == 'Scalding/Plucking' ? 'Scalding/Dehairing' : stageRaw;
     final weight = double.tryParse((r['carcass_weight'] ?? '').toString());
 
-    // 1. Failed / Condemned (Ante-Mortem OR Post-Mortem)
+    // 1. Failed / Condemned (Ante-Mortem OR Whole Post-Mortem)
+    // Note: 'Partially Condemned' proceeds to Weighing / Completed (healthy carcass parts are dispatched).
     if (status == 'anti_mortem_failed' ||
         status == 'pickup_scheduled' ||
         status == 'taken_back' ||
@@ -399,15 +643,15 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
 
     // 2. Completed
     if (stage == 'Complete' ||
-        ['releasable', 'mic_generated', 'paid', 'released', 'completed'].contains(status)) {
+        ['releasable', 'mic_generated', 'payment_pending', 'paid', 'out_for_delivery', 'released', 'completed'].contains(status)) {
       return 'completed';
     }
 
-    // 3. Separate Facility or Post-Mortem Passed awaiting weight -> Weighing
+    // 3. Separate Facility or Post-Mortem Passed / Partially Condemned awaiting weight -> Weighing
     if (stage == 'Weighing' ||
         stage == 'Separate Facility (Weighing)' ||
         anti == 'Separate Facility' ||
-        (post == 'Passed' && (weight == null || weight <= 0))) {
+        ((post == 'Passed' || post == 'Partially Condemned') && (weight == null || weight <= 0))) {
       return 'weighing';
     }
 
@@ -423,6 +667,19 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
 
     // 6. Active floor slaughter operations (Preparation, Stunning, Bleeding, Scalding/Dehairing, Delay)
     return 'slaughter_ops';
+  }
+
+  List<Map<String, dynamic>> _baseFilteredRequests() {
+    final q = _searchController.text.toLowerCase().trim();
+    return _allRequests.where((r) {
+      final name = (r['customer_name'] ?? '').toString().toLowerCase();
+      final ref = _refNo(r).toLowerCase();
+      final reqType = (r['request_type'] ?? 'barangay').toString().toLowerCase();
+
+      final matchesSearch = q.isEmpty || name.contains(q) || ref.contains(q);
+      final matchesType = _typeFilter == 'all' || reqType == _typeFilter;
+      return matchesSearch && matchesType;
+    }).toList();
   }
 
   List<Map<String, dynamic>> _filteredList(List<Map<String, dynamic>> list) {
@@ -455,21 +712,19 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('EEEE, MMMM d, yyyy').format(DateTime.now());
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
-          _buildHeader(dateStr),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF2D6A4F)))
+                ? Center(child: CircularProgressIndicator(color: AppColors.accentEmeraldSoft))
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: AdminResponsive.pagePadding(context),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -494,47 +749,6 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     );
   }
 
-  Widget _buildHeader(String dateStr) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Slaughter & Inspection',
-                  style: TextStyle(fontSize: 24, height: 32 / 24, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Process logging, post-mortem inspection, MIC generation',
-                  style: TextStyle(fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w400, color: Color(0xFF475569)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          StaffNotificationBell(onNavigate: widget.onNavigate ?? (_, [_]) {}),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey.shade300),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(dateStr, style: const TextStyle(fontSize: 12, color: Color(0xFF4A5568))),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildFilterRow() {
     Widget buildTypeChip(String key, String label) {
       final selected = _typeFilter == key;
@@ -545,9 +759,12 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
+            color: selected ? AppColors.segmentActiveBg : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
-            boxShadow: selected
+            border: selected && AppColors.isDarkMode
+                ? Border.all(color: AppColors.pillActiveBorder.withValues(alpha: 0.6))
+                : null,
+            boxShadow: selected && !AppColors.isDarkMode
                 ? [
                     BoxShadow(
                       color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -562,7 +779,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? const Color(0xFF0F5132) : const Color(0xFF64748B),
+              color: selected ? AppColors.segmentActiveText : AppColors.inkMuted,
             ),
           ),
         ),
@@ -590,11 +807,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
               prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: AppColors.surfaceAlt,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: BorderSide(color: AppColors.surfaceBorder),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -608,7 +825,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           height: 36,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: const Color(0xFFEDF2F7),
+            color: AppColors.surfaceBorder,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -629,52 +846,56 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 _searchController.clear();
               });
             },
-            icon: const Icon(Icons.restart_alt, size: 16, color: Color(0xFF475569)),
-            label: const Text('Reset Filters', style: TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
+            icon: Icon(Icons.restart_alt, size: 16, color: AppColors.inkSecondary),
+            label: Text('Reset Filters', style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary)),
           ),
       ],
     );
   }
 
   Widget _buildStatsCards() {
+    final scopedRequests = _baseFilteredRequests();
     int inProcess = 0, complete = 0, micGen = 0, total = 0;
-    for (final r in _allRequests) {
+    for (final r in scopedRequests) {
       total++;
-      final stage = r['process_stage']?.toString() ?? '';
-      if (stage == 'Complete') {
+      final stage = (r['process_stage'] ?? '').toString();
+      final status = (r['status'] ?? '').toString().toLowerCase();
+      final isPassedDone = stage == 'Complete' ||
+          ['releasable', 'mic_generated', 'payment_pending', 'paid', 'out_for_delivery', 'released', 'completed']
+              .contains(status);
+      final isConcludedFailed = status == 'condemned' ||
+          status == 'taken_back' ||
+          stage == 'Operation Concluded';
+      if (isPassedDone) {
         complete++;
-      } else {
+      } else if (!isConcludedFailed) {
         inProcess++;
       }
-      if ((r['status'] ?? '') == 'mic_generated' ||
+      if (status == 'mic_generated' ||
           (r['process_notes']?.toString().contains('MIC Generated') ?? false) ||
-          r['status'] == 'paid' ||
-          r['status'] == 'released') {
+          status == 'paid' ||
+          status == 'out_for_delivery' ||
+          status == 'released' ||
+          status == 'completed') {
         micGen++;
       }
     }
 
-    return Row(
-      children: [
-        _statCard('In Process', inProcess.toString(), Colors.blue),
-        const SizedBox(width: 16),
-        _statCard('Complete', complete.toString(), Colors.green),
-        const SizedBox(width: 16),
-        _statCard('MIC Generated', micGen.toString(), Colors.green, icon: Icons.check_circle_outline),
-        const SizedBox(width: 16),
-        _statCard('Today\'s Total', total.toString(), Colors.orange),
-      ],
-    );
+    return AdminResponsive.kpiGrid([
+      _statCard('In Process', inProcess.toString(), Colors.blue),
+      _statCard('Complete', complete.toString(), Colors.green),
+      _statCard('MIC Generated', micGen.toString(), Colors.green, icon: Icons.check_circle_outline),
+      _statCard('Today\'s Total', total.toString(), Colors.orange),
+    ], spacing: 12);
   }
 
   Widget _statCard(String label, String value, Color accent, {IconData? icon}) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
+    return Container(
+      padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.surfaceBorder),
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -702,10 +923,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+            Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
           ],
         ),
-      ),
     );
   }
 
@@ -717,7 +937,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     int compCount = 0;
     int failCount = 0;
 
-    for (final r in _allRequests) {
+    final scopedRequests = _baseFilteredRequests();
+    for (final r in scopedRequests) {
       switch (_stageBucket(r)) {
         case 'ante_mortem':
           anteCount++;
@@ -741,7 +962,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     }
 
     final buttons = [
-      (key: 'all', label: 'All', count: _allRequests.length, accent: const Color(0xFF0F5132)),
+      (key: 'all', label: 'All', count: scopedRequests.length, accent: const Color(0xFF0F5132)),
       (key: 'ante_mortem', label: 'Ante-Mortem', count: anteCount, accent: const Color(0xFF2563EB)),
       (key: 'slaughter_ops', label: 'Slaughter Ops', count: opsCount, accent: const Color(0xFFD97706)),
       (key: 'post_mortem', label: 'Post-Mortem', count: postCount, accent: const Color(0xFF0D9488)),
@@ -766,12 +987,20 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             duration: const Duration(milliseconds: 140),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: isSelected ? b.accent : Colors.white,
+              color: isSelected
+                  ? (AppColors.isDarkMode
+                      ? b.accent.withValues(alpha: 0.22)
+                      : b.accent)
+                  : AppColors.surfaceElevated,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isSelected ? b.accent : const Color(0xFFE2E8F0),
+                color: isSelected
+                    ? (AppColors.isDarkMode && b.key == 'all'
+                        ? AppColors.darkAccent
+                        : b.accent)
+                    : AppColors.surfaceBorder,
               ),
-              boxShadow: isSelected
+              boxShadow: isSelected && !AppColors.isDarkMode
                   ? [
                       BoxShadow(
                         color: b.accent.withValues(alpha: 0.22),
@@ -789,7 +1018,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                    color: isSelected ? Colors.white : const Color(0xFF334155),
+                    color: isSelected
+                        ? (AppColors.isDarkMode
+                            ? (b.key == 'all' ? AppColors.darkAccent : AppColors.darkText)
+                            : Colors.white)
+                        : AppColors.inkSecondary,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -797,10 +1030,12 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? Colors.white.withValues(alpha: 0.22)
+                        ? (AppColors.isDarkMode
+                            ? AppColors.darkBg.withValues(alpha: 0.45)
+                            : Colors.white.withValues(alpha: 0.22))
                         : (b.count > 0
-                            ? b.accent.withValues(alpha: 0.12)
-                            : const Color(0xFFF1F5F9)),
+                            ? b.accent.withValues(alpha: AppColors.isDarkMode ? 0.20 : 0.12)
+                            : AppColors.surfaceAlt),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -809,8 +1044,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: isSelected
-                          ? Colors.white
-                          : (b.count > 0 ? b.accent : const Color(0xFF94A3B8)),
+                          ? (AppColors.isDarkMode ? AppColors.darkText : Colors.white)
+                          : (b.count > 0 ? b.accent : AppColors.inkMuted),
                     ),
                   ),
                 ),
@@ -827,9 +1062,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -851,7 +1086,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
@@ -883,7 +1118,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: tableWidth),
                       child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
+                        headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
                         dataRowMinHeight: 60,
                         dataRowMaxHeight: 80,
                         columnSpacing: colSpacing,
@@ -913,7 +1148,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                   final isPostMortemFailed = status == 'post_mortem_failed';
                   final isCondemnedStatus = status == 'condemned';
                   final isCondemned = req['condemnation_reason'] != null || isCondemnedStatus;
-                  final isCondemnationAcknowledged = req['condemnation_acknowledged'] == true || isCondemnedStatus;
+                  final customerAckAt = req['customer_acknowledged_at']?.toString();
+                  final isCondemnationAcknowledged =
+                      (customerAckAt != null && customerAckAt.isNotEmpty) ||
+                      req['condemnation_acknowledged'] == true ||
+                      isCondemnedStatus;
                   final customerResponse = req['anti_mortem_response']?.toString();
                   final isSeparateFacility = (antiMortem == 'Separate Facility') ||
                       stage.contains('Separate Facility') ||
@@ -988,7 +1227,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                               decoration: BoxDecoration(
-                                color: isMarketRow ? const Color(0xFFEFF6FF) : const Color(0xFFECFDF5),
+                                color: isMarketRow ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)) : AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
                                   color: isMarketRow ? const Color(0xFFBFDBFE) : const Color(0xFFA7F3D0),
@@ -1000,7 +1239,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
-                                  color: isMarketRow ? const Color(0xFF1D4ED8) : const Color(0xFF047857),
+                                  color: isMarketRow ? AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)) : AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)),
                                 ),
                               ),
                             ),
@@ -1133,7 +1372,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                               fontWeight: FontWeight.w600,
                               color: stage == 'Evisceration'
                                   ? const Color(0xFF0D9488)
-                                  : const Color(0xFFB45309),
+                                  : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                             ),
                           ),
                         ],
@@ -1150,8 +1389,23 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildBadge(postMortem.toString().toUpperCase(), postMortem == 'PASSED' ? Colors.grey : (postMortem == 'FAILED' ? Colors.red : Colors.grey), outline: true),
-                        if (isCondemned) const Text('Condemned!', style: TextStyle(fontSize: 10, color: Colors.red)),
+                        if (postMortem.toString().toUpperCase() == 'PARTIALLY CONDEMNED') ...[
+                          _buildBadge('PARTIAL CONDEMN', const Color(0xFFD97706), light: true),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Part Condemned • Carcass Passed',
+                            style: TextStyle(fontSize: 9.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)), fontWeight: FontWeight.w600),
+                          ),
+                        ] else ...[
+                          _buildBadge(
+                            postMortem.toString().toUpperCase(),
+                            postMortem.toString().toUpperCase() == 'PASSED'
+                                ? Colors.grey
+                                : (postMortem.toString().toUpperCase() == 'FAILED' ? Colors.red : Colors.grey),
+                            outline: true,
+                          ),
+                          if (isCondemned) const Text('Condemned!', style: TextStyle(fontSize: 10, color: Colors.red)),
+                        ],
                       ],
                     )),
                     // Customer Response column
@@ -1187,7 +1441,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             })
                           : ((req['user_id'] ?? '').toString().trim().isEmpty ||
                                   (req['special_instruction'] ?? '').toString().contains('[WALK_IN]') ||
-                                  (req['contact_number'] ?? '').toString().trim().isNotEmpty)
+                                  ((req['contact_number'] ?? '').toString().trim().isNotEmpty &&
+                                      !((isPostMortemFailed || isCondemnedStatus) &&
+                                          (req['user_id'] ?? '').toString().trim().isNotEmpty)))
                               ? _buildWalkInCustomerResponseCell(
                                   req,
                                   isAntiMortemFailed: isAntiMortemFailed,
@@ -1220,34 +1476,38 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                   ),
                                 )
                               : isAntiMortemFailed
-                              ? (customerResponse == null
-                                  ? _buildBadge('Awaiting', Colors.orange, light: true)
-                                  : customerResponse == 'confine'
-                                      ? GestureDetector(
-                                          onTap: () => _openAntiMortemResponseDialog(req),
-                                          child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              _buildBadge('Confine', Colors.blue, light: true),
-                                              const SizedBox(height: 2),
-                                              Text('Tap to manage', style: TextStyle(fontSize: 9, color: Colors.blue.shade400)),
-                                            ],
+                              ? Builder(builder: (_) {
+                                  final confEnd = ConfinementScheduleHelper.resolveConfinementEnd(req);
+                                  final isEnded = ConfinementScheduleHelper.isConfinementEnded(req);
+                                  final endShort = ConfinementScheduleHelper.formatShortEndLabel(confEnd);
+                                  final remaining = ConfinementScheduleHelper.formatRemainingLabel(confEnd);
+                                  return GestureDetector(
+                                    onTap: () => _showClearConfinementDialog(req),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        _buildBadge(
+                                          isEnded
+                                              ? 'Confinement Ended'
+                                              : 'Ends $endShort',
+                                          isEnded ? Colors.green : Colors.blue,
+                                          light: true,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          isEnded
+                                              ? 'Ready to evaluate'
+                                              : '$remaining • Tap to view',
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: isEnded ? FontWeight.w700 : FontWeight.w500,
+                                            color: isEnded ? const Color(0xFF15803D) : Colors.blue.shade500,
                                           ),
-                                        )
-                                      : GestureDetector(
-                                          onTap: () => _openAntiMortemResponseDialog(req),
-                                          child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              _buildBadge('Take Back', Colors.deepOrange, light: true),
-                                              const SizedBox(height: 2),
-                                              if (req['pickup_approved'] == true)
-                                                _buildBadge('Approved', Colors.green, light: true)
-                                              else
-                                                Text('Tap to approve', style: TextStyle(fontSize: 9, color: Colors.deepOrange.shade400)),
-                                            ],
-                                          ),
-                                        ))
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                })
                               : isDelayed
                                   ? (customerResponse == null
                                       ? _buildBadge('Awaiting Fee Response', Colors.orange, light: true)
@@ -1315,7 +1575,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: Colors.red.shade50,
+                                                color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                                                 borderRadius: BorderRadius.circular(12),
                                                 border: Border.all(color: Colors.red.shade200),
                                               ),
@@ -1341,7 +1601,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: Colors.orange.shade50,
+                                                color: AppColors.badgeBg(const Color(0xFFFFF7ED), const Color(0xFFF97316)),
                                                 borderRadius: BorderRadius.circular(12),
                                                 border: Border.all(color: Colors.orange.shade200),
                                               ),
@@ -1357,7 +1617,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                           'Facility Delay (₱0 Penalty)',
                                           style: TextStyle(
                                             fontSize: 11,
-                                            color: Colors.grey.shade700,
+                                            color: AppColors.inkSecondary,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -1378,7 +1638,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                                 Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                                   decoration: BoxDecoration(
-                                                    color: Colors.amber.shade50,
+                                                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                                                     borderRadius: BorderRadius.circular(12),
                                                     border: Border.all(color: Colors.amber.shade300),
                                                   ),
@@ -1413,7 +1673,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                                 Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                                   decoration: BoxDecoration(
-                                                    color: Colors.red.shade50,
+                                                    color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                                                     borderRadius: BorderRadius.circular(12),
                                                     border: Border.all(color: Colors.red.shade200),
                                                   ),
@@ -1439,7 +1699,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                       ? Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFFEDE9FE),
+                                            color: AppColors.badgeBg(const Color(0xFFEDE9FE), const Color(0xFF8B5CF6)),
                                             borderRadius: BorderRadius.circular(4),
                                             border: Border.all(color: const Color(0xFFDDD6FE)),
                                           ),
@@ -1463,8 +1723,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                       onDone: _loadRequests,
                                     ),
                                   ),
-                                  icon: const Icon(Icons.print, size: 14, color: Color(0xFF2D6A4F)),
-                                  label: const Text('Printed / View', style: TextStyle(fontSize: 11, color: Color(0xFF2D6A4F), fontWeight: FontWeight.bold)),
+                                  icon: Icon(Icons.print, size: 14, color: AppColors.accentEmeraldSoft),
+                                  label: Text('Printed / View', style: TextStyle(fontSize: 11, color: AppColors.accentEmeraldSoft, fontWeight: FontWeight.bold)),
                                   style: OutlinedButton.styleFrom(
                                     side: BorderSide(color: Colors.green.shade600),
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
@@ -1506,7 +1766,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                     style: OutlinedButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(horizontal: 10),
                                       minimumSize: const Size(0, 32),
-                                      side: BorderSide(color: Colors.grey.shade300),
+                                      side: BorderSide(color: AppColors.surfaceBorderInput),
                                       disabledForegroundColor: Colors.grey.shade400,
                                     ),
                                     child: const Text('Pending Arrival', style: TextStyle(fontSize: 11.5)),
@@ -1535,45 +1795,79 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                           style: OutlinedButton.styleFrom(
                                             padding: const EdgeInsets.symmetric(horizontal: 12),
                                             minimumSize: const Size(0, 32),
-                                            side: BorderSide(color: Colors.grey.shade300),
+                                            side: BorderSide(color: AppColors.surfaceBorderInput),
                                           ),
-                                          child: const Text('Update', style: TextStyle(fontSize: 12, color: Color(0xFF4A5568))),
+                                          child: Text('Update', style: TextStyle(fontSize: 12, color: AppColors.inkSecondary)),
                                         ),
                           if (isPostMortemFailed || isCondemnedStatus || isCondemned) ...[
                             const SizedBox(width: 6),
-                            OutlinedButton(
-                              onPressed: () => showDialog(
-                                context: context,
-                                builder: (_) => _CondemnationSlipDialog(
-                                  request: req,
-                                  condemnationReason: req['condemnation_reason']?.toString() ?? 'Condemned after post-mortem inspection',
-                                  inspectorName: req['inspector_name']?.toString() ?? 'Meat Inspector',
-                                  carcassWeight: req['carcass_weight']?.toString() ?? '',
-                                  supabase: supabase,
-                                  onDone: _loadRequests,
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                                minimumSize: const Size(0, 32),
-                                side: BorderSide(color: Colors.red.shade300),
-                              ),
-                              child: Text('Slip', style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                            Builder(
+                              builder: (_) {
+                                final rawReason = req['condemnation_reason']?.toString() ?? '';
+                                final isPartialSlip = rawReason.contains('[Partial Condemnation') ||
+                                    postMortem.toString().toUpperCase() == 'PARTIALLY CONDEMNED';
+                                final slipMatch = RegExp(r'Slip:\s*([^|\]]+)').firstMatch(rawReason);
+                                final wtMatch = RegExp(r'Weight:\s*([0-9.]+)').firstMatch(rawReason);
+                                return OutlinedButton(
+                                  onPressed: () => showDialog(
+                                    context: context,
+                                    builder: (_) => _CondemnationSlipDialog(
+                                      request: req,
+                                      condemnationReason: rawReason.isNotEmpty
+                                          ? rawReason
+                                          : 'Condemned after post-mortem inspection',
+                                      inspectorName: req['inspector_name']?.toString() ?? 'Meat Inspector',
+                                      carcassWeight: isPartialSlip && wtMatch != null
+                                          ? (wtMatch.group(1) ?? '')
+                                          : (req['carcass_weight']?.toString() ?? ''),
+                                      supabase: supabase,
+                                      isPartialCondemnation: isPartialSlip,
+                                      slipNumber: slipMatch?.group(1)?.trim(),
+                                      onDone: _loadRequests,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    minimumSize: const Size(0, 32),
+                                    side: BorderSide(
+                                      color: isPartialSlip ? Colors.orange.shade400 : Colors.red.shade300,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    isPartialSlip ? 'Partial Slip' : 'Slip',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isPartialSlip ? Colors.orange.shade800 : Colors.red.shade700,
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ],
                           if (isAntiMortemFailed && statusLower != 'taken_back') ...[
                             const SizedBox(width: 6),
-                            ElevatedButton.icon(
-                              icon: const Icon(Icons.fact_check_outlined, size: 13),
-                              onPressed: () => _showClearConfinementDialog(req),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF1E855A),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                                minimumSize: const Size(0, 32),
-                              ),
-                              label: const Text('Evaluate Confinement', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                            ),
+                            Builder(builder: (_) {
+                              final isEnded = ConfinementScheduleHelper.isConfinementEnded(req);
+                              return ElevatedButton.icon(
+                                icon: Icon(
+                                  isEnded ? Icons.fact_check_outlined : Icons.schedule_outlined,
+                                  size: 13,
+                                ),
+                                onPressed: () => _showClearConfinementDialog(req),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: isEnded
+                                      ? const Color(0xFF1E855A)
+                                      : const Color(0xFF1E40AF),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  minimumSize: const Size(0, 32),
+                                ),
+                                label: Text(
+                                  isEnded ? 'Evaluate Confinement' : 'Confinement Info',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              );
+                            }),
                           ] else if (isDelayed) ...[
                             const SizedBox(width: 6),
                             if (status == 'pickup_scheduled')
@@ -1640,21 +1934,21 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
           decoration: BoxDecoration(
-            color: const Color(0xFFFEF3C7),
+            color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.6)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.assignment_outlined, size: 12, color: Color(0xFFB45309)),
+              Icon(Icons.assignment_outlined, size: 12, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
               SizedBox(width: 4),
               Text(
                 'Special Note',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFFB45309),
+                  color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                 ),
               ),
             ],
@@ -1665,6 +1959,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
   }
 
   void _showSpecialInstructionDialog(BuildContext context, String text, {String? customerName, String? refNo}) {
+    final cleanedText = text
+        .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+        .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+        .trim();
+    if (cleanedText.isEmpty) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1674,10 +1973,10 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
+                color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.assignment_outlined, color: Color(0xFFB45309), size: 20),
+              child: Icon(Icons.assignment_outlined, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), size: 20),
             ),
             const SizedBox(width: 10),
             const Text('Customer Special Instructions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -1691,11 +1990,11 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               Row(
                 children: [
                   if (refNo != null)
-                    Text(refNo, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF2D6A4F))),
+                    Text(refNo, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.accentEmeraldSoft)),
                   if (refNo != null && customerName != null)
                     const Text(' • ', style: TextStyle(color: Colors.grey)),
                   if (customerName != null)
-                    Text(customerName, style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568), fontWeight: FontWeight.w500)),
+                    Text(customerName, style: TextStyle(fontSize: 13, color: AppColors.inkSecondary, fontWeight: FontWeight.w500)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1704,12 +2003,12 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFFDE68A)),
+                border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
               ),
               child: Text(
-                text,
+                cleanedText,
                 style: const TextStyle(fontSize: 13.5, color: Color(0xFF78350F), height: 1.4),
               ),
             ),
@@ -1864,8 +2163,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isPenaltyAccepted
-                      ? const Color(0xFFECFDF5)
-                      : (isConfine ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2)),
+                      ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981))
+                      : (isConfine ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444))),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isPenaltyAccepted
@@ -1893,12 +2192,31 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                               fontWeight: FontWeight.bold,
                               color: isPenaltyAccepted
                                   ? const Color(0xFF15803D)
-                                  : (isConfine ? const Color(0xFFB45309) : const Color(0xFFDC2626)),
+                                  : (isConfine ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)) : const Color(0xFFDC2626)),
                             ),
                           ),
                         ),
                       ],
                     ),
+                    if (!isPenaltyAccepted && isConfine) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(Icons.event_available_outlined, size: 14, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '2-Day Confinement Ends: ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1907,9 +2225,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 isPenaltyAccepted
                     ? 'The customer accepted the ₱500 legal finality fee to keep livestock in the facility for resumed slaughter. Please select the rescheduled date.'
                     : (isConfine
-                        ? 'The customer agreed to confine the animal in the corral under observation. Once cleared by the veterinarian, you can resume slaughter.'
+                        ? 'The animal will remain under 2-day observation until ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}. Once confinement ends, evaluate whether to continue slaughter or condemn and notify the customer.'
                         : 'The customer chose to retrieve their livestock. Please set the pickup schedule so the customer knows when to collect the animal at the corral.'),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568)),
+                style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
               ),
             ],
           ),
@@ -2012,7 +2330,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
               style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: hasReplies ? FontWeight.w600 : FontWeight.w400,
-                color: hasReplies ? const Color(0xFF0F5132) : const Color(0xFF64748B),
+                color: hasReplies ? const Color(0xFF0F5132) : AppColors.inkMuted,
               ),
             ),
           ],
@@ -2051,30 +2369,30 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                     Container(
                       padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD1FAE5),
+                        color: AppColors.badgeBg(const Color(0xFFD1FAE5), const Color(0xFF10B981)),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.forum_outlined, color: Color(0xFF0F5132), size: 22),
+                      child: Icon(Icons.forum_outlined, color: AppColors.accentEmerald, size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Walk-In Customer SMS Responses',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '$customerName • $refNo${contactNo.isNotEmpty ? ' • $contactNo' : ''}',
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+                            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
+                      icon: Icon(Icons.close, size: 18, color: AppColors.inkMuted),
                       onPressed: () => Navigator.pop(ctx),
                     ),
                   ],
@@ -2087,24 +2405,24 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: AppColors.surfaceAlt,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppColors.surfaceBorder),
                           ),
-                          child: const Column(
+                          child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.mark_chat_unread_outlined, size: 28, color: Color(0xFF94A3B8)),
                               SizedBox(height: 8),
                               Text(
                                 'No SMS reply received yet from this walk-in customer.',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                               ),
                               SizedBox(height: 4),
                               Text(
                                 'Replies sent to your TextBee gateway SIM appear here automatically, or you can log a phone/SMS reply below.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
                               ),
                             ],
                           ),
@@ -2136,9 +2454,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                             return Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: AppColors.surfaceAlt,
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: AppColors.surfaceBorder),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2149,21 +2467,21 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                                       const SizedBox(width: 8),
                                       Text(
                                         source == 'manual_log' ? 'Logged by Staff' : 'Received via SMS',
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                        style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                                       ),
                                       const Spacer(),
                                       Text(
                                         timeLabel,
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                        style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 8),
                                   SelectableText(
                                     msg,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13.5,
-                                      color: Color(0xFF0F172A),
+                                      color: AppColors.inkPrimary,
                                       height: 1.4,
                                     ),
                                   ),
@@ -2174,9 +2492,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                         ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Log Phone / SMS Reply Manually (Fallback)',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                 ),
                 const SizedBox(height: 6),
                 Row(
@@ -2190,7 +2508,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                           hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                         ),
@@ -2317,7 +2635,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFF2D6A4F).withValues(alpha: 0.3)),
         ),
-        child: const Text('Taken Back (Released)', style: TextStyle(fontSize: 10, color: Color(0xFF2D6A4F), fontWeight: FontWeight.w600)),
+        child: Text('Taken Back (Released)', style: TextStyle(fontSize: 10, color: AppColors.accentEmeraldSoft, fontWeight: FontWeight.w600)),
       );
     }
     if (status == 'pickup_scheduled') {
@@ -2341,18 +2659,18 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFFBEB),
+          color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFFCD34D)),
         ),
-        child: const Text('Confined (Under Observation)', style: TextStyle(fontSize: 10, color: Color(0xFFB45309), fontWeight: FontWeight.w600)),
+        child: Text('Confined (Under Observation)', style: TextStyle(fontSize: 10, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), fontWeight: FontWeight.w600)),
       );
     }
     if (customerResponse == 'take_back') {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
+          color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFFCA5A5)),
         ),
@@ -2362,7 +2680,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.red.shade50,
+        color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.red.shade200),
       ),
@@ -2376,119 +2694,217 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
     final livestock = req['livestock_type'] ?? 'Livestock';
     final count = req['animal_count'] ?? 1;
     final reasonCtrl = TextEditingController();
+    final confStart = ConfinementScheduleHelper.resolveConfinementStart(req);
+    final confEnd = ConfinementScheduleHelper.resolveConfinementEnd(req);
+    final isEnded = ConfinementScheduleHelper.isConfinementEnded(req);
+    final startLabel = ConfinementScheduleHelper.formatStartLabel(confStart);
+    final endLabel = ConfinementScheduleHelper.formatEndLabel(confEnd);
+    final remainingLabel = ConfinementScheduleHelper.formatRemainingLabel(confEnd);
+    bool earlyOverride = false;
 
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.local_hospital_outlined, color: Color(0xFF185FA5), size: 24),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Evaluate Confined Livestock',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'This livestock was placed in facility confinement after failing ante-mortem inspection. Update its veterinary evaluation below:',
-                style: TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFCD34D)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final canEvaluate = isEnded || earlyOverride;
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.local_hospital_outlined, color: Color(0xFF185FA5), size: 24),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Evaluate Confined Livestock',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                 ),
+              ],
+            ),
+            content: SizedBox(
+              width: 500,
+              child: SingleChildScrollView(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Order: $ref | $customer', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E))),
-                    const SizedBox(height: 4),
-                    Text('Livestock: $livestock ($count head)', style: const TextStyle(fontSize: 12, color: Color(0xFF92400E))),
-                    const SizedBox(height: 4),
-                    const Text('Current Status: Confined (Awaiting Inspector Evaluation)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFB45309))),
+                    const Text(
+                      'This livestock was placed in 2-day facility confinement after failing ante-mortem inspection. Once the confinement period ends, notify the customer whether slaughter will continue or if the livestock must be condemned:',
+                      style: TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isEnded ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isEnded ? const Color(0xFF6EE7B7) : const Color(0xFFFCD34D),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Order: $ref | $customer',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: isEnded ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Livestock: $livestock ($count head)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isEnded ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Confinement Started: $startLabel',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isEnded ? AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)) : AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '2-Day Confinement Ends: $endLabel',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isEnded ? const Color(0xFF065F46) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(
+                                isEnded ? Icons.check_circle_outline : Icons.hourglass_top_rounded,
+                                size: 14,
+                                color: isEnded ? const Color(0xFF059669) : const Color(0xFFD97706),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  isEnded
+                                      ? 'Confinement Ended — Ready to Notify Customer (Continue or Condemn)'
+                                      : 'Under 2-Day Observation ($remainingLabel)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isEnded ? const Color(0xFF059669) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!isEnded) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.surfaceBorder),
+                        ),
+                        child: CheckboxListTile(
+                          value: earlyOverride,
+                          onChanged: (v) => setDialogState(() => earlyOverride = v ?? false),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          activeColor: const Color(0xFF1E855A),
+                          title: Text(
+                            'Early Veterinary Override',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                          ),
+                          subtitle: Text(
+                            'Unlock Continue / Condemn decision before $endLabel for urgent veterinary clearance or condemnation.',
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Text(
+                      'Inspector Remarks / Condemnation Reason',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: reasonCtrl,
+                      maxLines: 2,
+                      textCapitalization: TextCapitalization.sentences,
+                      inputFormatters: const [SentencesCapitalizationFormatter()],
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'Enter clearance notes or reason if condemning livestock...',
+                        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 12.5),
+                        filled: true,
+                        fillColor: AppColors.tableHeaderBg,
+                        contentPadding: const EdgeInsets.all(10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: AppColors.surfaceBorderInput),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: AppColors.surfaceBorderInput),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-              const Text(
-                'Inspector Remarks / Condemnation Reason',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)),
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
               ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: reasonCtrl,
-                maxLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: const [SentencesCapitalizationFormatter()],
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Enter clearance notes or reason if condemning livestock...',
-                  hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 12.5),
-                  filled: true,
-                  fillColor: const Color(0xFFF7FAFC),
-                  contentPadding: const EdgeInsets.all(10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
-                  ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.gpp_bad_outlined, size: 16),
+                onPressed: !canEvaluate
+                    ? null
+                    : () async {
+                        final reason = reasonCtrl.text.trim().isNotEmpty
+                            ? reasonCtrl.text.trim()
+                            : 'Condemned following ante-mortem confinement evaluation';
+                        Navigator.pop(ctx);
+                        await _condemnConfinedLivestock(req, reason);
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFC0392B),
+                  foregroundColor: Colors.white,
                 ),
+                label: const Text('Condemn Livestock'),
+              ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.play_arrow, size: 16),
+                onPressed: !canEvaluate
+                    ? null
+                    : () async {
+                        final notes = reasonCtrl.text.trim();
+                        Navigator.pop(ctx);
+                        await _clearConfinementAndResumeSlaughter(req, notes: notes);
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E855A),
+                  foregroundColor: Colors.white,
+                ),
+                label: const Text('Cleared & Resume Slaughter'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.gpp_bad_outlined, size: 16),
-            onPressed: () async {
-              final reason = reasonCtrl.text.trim().isNotEmpty
-                  ? reasonCtrl.text.trim()
-                  : 'Condemned following ante-mortem confinement evaluation';
-              Navigator.pop(ctx);
-              await _condemnConfinedLivestock(req, reason);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFC0392B),
-              foregroundColor: Colors.white,
-            ),
-            label: const Text('Condemn Livestock'),
-          ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.play_arrow, size: 16),
-            onPressed: () async {
-              final notes = reasonCtrl.text.trim();
-              Navigator.pop(ctx);
-              await _clearConfinementAndResumeSlaughter(req, notes: notes);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1E855A),
-              foregroundColor: Colors.white,
-            ),
-            label: const Text('Cleared & Resume Slaughter'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -2726,9 +3142,9 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Order: $ref | $customer', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF991B1B))),
+                    Text('Order: $ref | $customer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)))),
                     const SizedBox(height: 4),
-                    Text('Livestock: $livestock ($count head)', style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B))),
+                    Text('Livestock: $livestock ($count head)', style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)))),
                   ],
                 ),
               ),
@@ -2848,12 +3264,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
   TextEditingController? _condemnedWeightCtrlField;
   TextEditingController? _condemnationReasonCtrlField;
   bool? _condemnationSlipGeneratedField = false;
-  bool? _showCondemnationFormField = false;
   int _condemnedCount = 1;
   int _confinementDays = 2;
-
-  bool get _showCondemnationForm => _showCondemnationFormField == true;
-  set _showCondemnationForm(bool v) => _showCondemnationFormField = v;
 
   String get _resolvedCondemnationType =>
       (_condemnationType == 'Whole Condemnation')
@@ -2950,7 +3362,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
   }
 
   int get _totalHeads => int.tryParse(widget.request['animal_count']?.toString() ?? '1') ?? 1;
-  bool get _hasHealthFailure => _antiMortem == 'Failed' || _postMortem == 'Failed' || _healthIssueDetected;
+  bool get _isPartialPartCondemnation =>
+      _postMortem == 'Failed' && _resolvedCondemnationType == 'Partial Condemnation';
+  bool get _isWholeCondemnation =>
+      _postMortem == 'Failed' && _resolvedCondemnationType == 'Whole Condemnation';
+  bool get _hasHealthFailure => _antiMortem == 'Failed' || _isWholeCondemnation;
   int get _effectivePassedCount {
     if (!_hasHealthFailure) return _totalHeads;
     return (_totalHeads - _condemnedCount).clamp(0, _totalHeads);
@@ -2969,28 +3385,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     'Other Non-Infectious Cause',
   ];
 
-  (double min, double max) _getAcceptableWeightRange(String? type, int count) {
-    final t = (type ?? '').toLowerCase();
-    final heads = count > 0 ? count : 1;
-    if (t.contains('cattle') || t.contains('cow') || t.contains('carabao')) {
-      return (100.0 * heads, 500.0 * heads);
-    } else if (t.contains('goat') || t.contains('sheep')) {
-      return (10.0 * heads, 40.0 * heads);
-    } else if (t.contains('poultry') || t.contains('chicken')) {
-      return (0.8 * heads, 5.0 * heads);
-    }
-    // Default to Hog / Swine / Pig
-    return (40.0 * heads, 160.0 * heads);
-  }
-
-  bool _isWeightInRange(double weight, String? type, int count) {
-    final range = _getAcceptableWeightRange(type, count);
-    return weight >= range.$1 && weight <= range.$2;
-  }
-
   void _checkAutoDetermination() {
-    final count = _effectivePassedCount > 0 ? _effectivePassedCount : _totalHeads;
-    final type = widget.request['livestock_type']?.toString();
     final weight = double.tryParse(_carcassCtrl.text.trim());
 
     // 0. While Ante-Mortem is Pending, lock process stage at Ante-Mortem
@@ -3012,11 +3407,13 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
       }
     }
 
-    // 2. Early override / completion: auto-mark Complete if weight is entered & within acceptable range AND (Post-Mortem passes or partial batch has healthy heads)
-    if (weight != null && _isWeightInRange(weight, type, count) && (_postMortem == 'Passed' || _isPartialBatch)) {
+    // 2. Early override / completion: auto-mark Complete if a positive weight is entered AND (Post-Mortem passes, Partial Part Condemnation, or partial batch has healthy heads)
+    if (weight != null &&
+        weight > 0 &&
+        (_postMortem == 'Passed' || _isPartialPartCondemnation || _isPartialBatch)) {
       _processStage = 'Complete';
-    } else if (_processStage == 'Complete' && (weight == null || !_isWeightInRange(weight, type, count))) {
-      // Revert if weight is removed or not acceptable
+    } else if (_processStage == 'Complete' && (weight == null || weight <= 0)) {
+      // Revert if weight is removed or non-positive
       _processStage = _antiMortem == 'Separate Facility' ? 'Separate Facility (Weighing)' : 'Weighing';
     }
   }
@@ -3048,7 +3445,15 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     } else {
       _processStage = validStages.contains(normalizedReqStage) ? normalizedReqStage : 'Stunning';
     }
-    _postMortem = req['post_mortem'] ?? 'Pending';
+    final rawPostMortem = (req['post_mortem'] ?? 'Pending').toString();
+    if (rawPostMortem.toLowerCase() == 'partially condemned') {
+      _postMortem = 'Failed';
+      _condemnationType = 'Partial Condemnation';
+    } else if (['Pending', 'Passed', 'Failed'].contains(rawPostMortem)) {
+      _postMortem = rawPostMortem;
+    } else {
+      _postMortem = 'Pending';
+    }
     if (req['carcass_weight'] != null) _carcassCtrl.text = req['carcass_weight'].toString();
 
     final rawNotes = (req['process_notes'] ?? '').toString();
@@ -3076,13 +3481,13 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
       _notesCtrl.text = req['process_notes']
           .toString()
           .replaceAll(RegExp(r'\[AM_PASSED_AT:[^\]]+\]\s*\|?\s*'), '')
+          .replaceAll(RegExp(r'\[COMPLETED_AT:[^\]]+\]\s*\|?\s*'), '')
           .trim();
     }
     if (req['condemnation_reason'] != null && req['condemnation_reason'].toString().trim().isNotEmpty) {
       final rawReason = req['condemnation_reason'].toString().trim();
       _condemnationCtrl.text = rawReason;
       _condemnationSlipGenerated = true;
-      _showCondemnationForm = true;
       if (rawReason.contains('[Partial Condemnation')) {
         _condemnationType = 'Partial Condemnation';
         _healthIssueDetected = false;
@@ -3116,17 +3521,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     }
     // Technical Error/Delay dialog toggle removed
 
-    final prefDateStr = req['preferred_date']?.toString();
-    if (prefDateStr != null && prefDateStr.isNotEmpty) {
-      try {
-        final sched = DateTime.parse(prefDateStr);
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
-        final schedDate = DateTime(sched.year, sched.month, sched.day);
-        if (schedDate.isBefore(today) && req['rescheduled_date'] == null) {
-          _isMissedSchedule = true;
-        }
-      } catch (_) {}
+    if (_SlaughterInspectionPageState.isPastMissedScheduleCutoff(req)) {
+      _isMissedSchedule = true;
     }
     if (req['penalty_fee'] != null && (double.tryParse(req['penalty_fee'].toString()) ?? 0.0) > 0) {
       _isMissedSchedule = true;
@@ -3206,6 +3602,33 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
       }
     }
 
+    // Validate condemnation details whenever Post-Mortem Failed is selected
+    if (_postMortem == 'Failed' && !notifyDelay) {
+      final part = _condemnedPartCtrl.text.trim();
+      final reason = _condemnationReasonCtrl.text.trim();
+      if (_isPartialPartCondemnation && part.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter the condemned part (e.g., Liver, Lungs) for Partial Condemnation.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+      if (reason.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter the condemnation reason before saving Post-Mortem Failed.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+      _condemnationCtrl.text = _buildStructuredCondemnationSummary();
+      _condemnationSlipGenerated = true;
+      _healthIssueDetected = _isWholeCondemnation;
+    }
+
     setState(() => _isLoading = true);
     try {
       final reqId = widget.request['id'];
@@ -3280,8 +3703,10 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
         _processStage = 'Ante-Mortem';
         final livestockType = widget.request['livestock_type'] ?? 'Livestock';
         final vetFindings = _notesCtrl.text.isNotEmpty ? _notesCtrl.text : 'Health issue detected during ante-mortem inspection';
-        notifTitle = '$livestockType — Placed in Confinement (Ante-Mortem Failed)';
-        notifMessage = 'Ante-mortem inspection failed. Your livestock has been placed in facility confinement while awaiting an update from the inspector on whether it can still be slaughtered or if it must be condemned.';
+        final confEnd = ConfinementScheduleHelper.computeConfinementEnd(DateTime.now());
+        final confEndLabel = ConfinementScheduleHelper.formatEndLabel(confEnd);
+        notifTitle = '$livestockType — Placed in 2-Day Confinement (Ante-Mortem Failed)';
+        notifMessage = 'Ante-mortem inspection failed ($vetFindings). Your livestock has been placed in 2-day facility confinement ending on $confEndLabel. Once the 2-day confinement ends, the inspector will re-evaluate and notify you whether slaughter will continue or if it must be condemned.';
         notifType = 'anti_mortem_failed';
         notifData = {
           'request_id': reqId,
@@ -3289,6 +3714,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
           'veterinary_findings': vetFindings,
           'inspector_name': _inspectorCtrl.text,
           'animal_count': widget.request['animal_count'],
+          'confinement_ends_at': confEnd.toUtc().toIso8601String(),
+          'confinement_ends_label': confEndLabel,
         };
       } else if (notifyDelay) {
         newStatus = 'delay_error';
@@ -3307,13 +3734,15 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
           'is_delayed': true,
           'actual_date': DateTime.now().toLocal().toIso8601String().split('T')[0],
         };
-      } else if (!isPartialBatch && _postMortem == 'Failed') {
+      } else if (!isPartialBatch && _isWholeCondemnation) {
         newStatus = 'post_mortem_failed';
-        _processStage = 'Post-Mortem Inspection'; // Optional: keep it descriptive
+        _processStage = 'Condemned';
         final livestockType = widget.request['livestock_type'] ?? 'Livestock';
-        final reason = _healthIssueDetected ? _condemnationCtrl.text : 'Condemned after slaughter';
-        notifTitle = '$livestockType — Post-Mortem Failed';
-        notifMessage = 'Health issues were found during post-mortem inspection after slaughter. Please review condemnation slip.';
+        final reason = _condemnationCtrl.text.trim().isNotEmpty
+            ? _condemnationCtrl.text.trim()
+            : 'Condemned after slaughter';
+        notifTitle = '$livestockType — Post-Mortem Failed (Whole Condemnation)';
+        notifMessage = 'Health issues were found during post-mortem inspection after slaughter. Please review the condemnation slip.';
         notifType = 'post_mortem_failed';
         notifData = {
           'request_id': reqId,
@@ -3325,6 +3754,46 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
           'carcass_weight': _carcassCtrl.text,
           'process_notes': _notesCtrl.text,
         };
+      } else if (!isPartialBatch && _isPartialPartCondemnation) {
+        final livestockType = widget.request['livestock_type'] ?? 'Livestock';
+        final animalCount = widget.request['animal_count'] ?? 1;
+        final refNo = 'MI-${DateTime.now().year}-${reqId.toString().padLeft(3, '0')}';
+        final partName = _condemnedPartCtrl.text.trim();
+        final partWt = _condemnedWeightCtrl.text.trim();
+        final reasonSummary = _condemnationCtrl.text.trim();
+        final weightStr = _carcassCtrl.text.trim();
+        final weightInfo = weightStr.isNotEmpty ? ' ($weightStr kg usable carcass)' : '';
+
+        if (_processStage == 'Complete') {
+          newStatus = 'releasable';
+          final isMarket = (widget.request['request_type'] ?? '').toString().toLowerCase() == 'market';
+          notifTitle = isMarket
+              ? 'Partially Condemned — Healthy Carcass Ready for Delivery'
+              : 'Partially Condemned — Healthy Carcass Ready for Collection';
+          notifMessage = isMarket
+              ? 'Partial condemnation recorded for $livestockType ($refNo): $partName (${partWt}kg) condemned under Slip $_condemnationSlipNo. The remaining healthy carcass$weightInfo passed inspection and is ready for delivery — please settle payment via online payment or cashier.'
+              : 'Partial condemnation recorded for $livestockType ($refNo): $partName (${partWt}kg) condemned under Slip $_condemnationSlipNo. The remaining healthy carcass$weightInfo passed inspection and is ready for collection — please settle payment at the cashier counter before pickup.';
+          notifType = 'slaughter_completed';
+          notifData = {
+            'request_id': reqId,
+            'livestock_type': livestockType,
+            'animal_count': animalCount,
+            'carcass_weight': double.tryParse(_carcassCtrl.text),
+            'inspector_name': _inspectorCtrl.text,
+            'post_mortem': 'Partially Condemned',
+            'process_stage': _processStage,
+            'condemnation_reason': reasonSummary,
+            'condemned_part': partName,
+            'condemned_weight': partWt,
+            'slip_number': _condemnationSlipNo,
+            'is_partial_condemnation': true,
+            'penalty_fee': computedPenaltyFee,
+            'is_warning_only': !isRepeatOffense,
+            'offense_level': offenseLevel,
+          };
+        } else {
+          newStatus = 'slaughter_started';
+        }
       } else if (!isPartialBatch && _processStage == 'Complete' && _postMortem != 'Failed') {
         newStatus = 'releasable';
         final livestockType = widget.request['livestock_type'] ?? 'Livestock';
@@ -3509,11 +3978,23 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
       String processNotes = _notesCtrl.text
           .trim()
           .replaceAll(RegExp(r'\[AM_PASSED_AT:[^\]]+\]\s*\|?\s*'), '')
+          .replaceAll(RegExp(r'\[COMPLETED_AT:[^\]]+\]\s*\|?\s*'), '')
           .replaceAll(RegExp(r'\[PARTIAL BATCH:[^\]]+\]\s*\|?\s*', caseSensitive: false), '')
           .trim();
       if (resolvedAmPassedIso != null) {
         final amTag = '[AM_PASSED_AT:$resolvedAmPassedIso]';
         processNotes = processNotes.isEmpty ? amTag : '$amTag | $processNotes';
+      }
+      final bool isConcludingNow = _processStage == 'Complete' ||
+          const {'releasable', 'mic_generated', 'post_mortem_failed', 'condemned'}.contains(newStatus);
+      if (isConcludingNow) {
+        final existingCompleted = RegExp(r'\[COMPLETED_AT:([^\]]+)\]')
+            .firstMatch((widget.request['process_notes'] ?? '').toString())
+            ?.group(1)
+            ?.trim();
+        final completedIso = existingCompleted ?? DateTime.now().toUtc().toIso8601String();
+        final completedTag = '[COMPLETED_AT:$completedIso]';
+        processNotes = processNotes.isEmpty ? completedTag : '$completedTag | $processNotes';
       }
       if (isPartialBatch) {
         final partialTag = '[PARTIAL BATCH: $passedCount Passed, $condemnedCount Condemned]';
@@ -3541,11 +4022,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
         'request_id': reqId,
         'anti_mortem': isPartialAnteConfinement ? 'Passed' : _antiMortem,
         'process_stage': _processStage,
-        'post_mortem': _postMortem,
+        'post_mortem': _isPartialPartCondemnation ? 'Partially Condemned' : _postMortem,
         'carcass_weight': double.tryParse(_carcassCtrl.text),
         'inspector_name': _inspectorCtrl.text,
         'process_notes': processNotes,
-        'condemnation_reason': (_healthIssueDetected || (isPartialBatch && !isPartialAnteConfinement)) ? _condemnationCtrl.text : null,
+        'condemnation_reason': (_postMortem == 'Failed' || (isPartialBatch && !isPartialAnteConfinement)) ? _condemnationCtrl.text : null,
         'veterinary_findings': (_antiMortem == 'Failed' && !isPartialAnteConfinement) ? _notesCtrl.text : null,
         'ante_mortem_passed_at': ?resolvedAmPassedIso,
         if (isPartialAnteConfinement) ...{
@@ -3865,8 +4346,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
             backgroundColor: Colors.green.shade600,
           ),
         );
-        // Auto-show Condemnation Slip only when post-mortem failed or health issue condemnation checkbox is checked
-        if (_postMortem == 'Failed' || _healthIssueDetected) {
+        // Auto-show Condemnation Slip only when post-mortem failed (Partial or Whole)
+        if (_postMortem == 'Failed') {
           final ctx = context;
           final slipReq = {
             ...widget.request,
@@ -3875,6 +4356,12 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
               'condemned_count': condemnedCount,
             },
           };
+          final isPartialSlip = _isPartialPartCondemnation;
+          final slipWeight = isPartialSlip &&
+                  _condemnedWeightCtrl.text.trim().isNotEmpty &&
+                  _condemnedWeightCtrl.text.trim() != '0'
+              ? _condemnedWeightCtrl.text.trim()
+              : _carcassCtrl.text;
           Future.delayed(const Duration(milliseconds: 300), () {
             if (ctx.mounted) {
               showDialog(
@@ -3883,8 +4370,10 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                   request: slipReq,
                   condemnationReason: _condemnationCtrl.text,
                   inspectorName: _inspectorCtrl.text,
-                  carcassWeight: _carcassCtrl.text,
+                  carcassWeight: slipWeight,
                   supabase: widget.supabase,
+                  isPartialCondemnation: isPartialSlip,
+                  slipNumber: _condemnationSlipNo,
                   onDone: widget.onDone,
                 ),
               );
@@ -3903,11 +4392,193 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     }
   }
 
+  String? _vetCertificateUrl() {
+    final s = widget.request['vet_certificate']?.toString().trim() ?? '';
+    return s.isNotEmpty ? s : null;
+  }
+
+  void _showVetCertificateDialog(BuildContext context, String refNo, String url) {
+    final isHardCopy = url.startsWith('hard_copy://');
+    final canAutoPassAnteMortem = _antiMortem == 'Pending';
+    final alreadyPassed = _antiMortem == 'Passed';
+
+    showDialog(
+      context: context,
+      builder: (dCtx) => Dialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: Container(
+          width: 560,
+          constraints: const BoxConstraints(maxHeight: 620),
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.medical_services_outlined, color: Color(0xFF047857), size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Veterinary Health Certificate — $refNo',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(dCtx),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.surfaceBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Submitted Veterinary Health Certificate',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkPrimary,
+                                ),
+                              ),
+                            ),
+                            if (!isHardCopy)
+                              TextButton.icon(
+                                onPressed: () async {
+                                  final uri = Uri.tryParse(url);
+                                  if (uri != null && await canLaunchUrl(uri)) {
+                                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                  }
+                                },
+                                icon: const Icon(Icons.open_in_new, size: 14),
+                                label: const Text('Open Full Size', style: TextStyle(fontSize: 12)),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        if (isHardCopy)
+                          Text(
+                            'Physical hard copy Veterinary Health Certificate presented on-site.',
+                            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
+                          )
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              url,
+                              height: 300,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Container(
+                                height: 80,
+                                alignment: Alignment.center,
+                                color: Colors.grey.shade200,
+                                child: const Text(
+                                  'Preview unavailable — click Open Full Size to view',
+                                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (alreadyPassed) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF6EE7B7)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle, size: 15, color: Color(0xFF047857)),
+                          SizedBox(width: 6),
+                          Text(
+                            'Ante-Mortem Already Passed',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                  ],
+                  TextButton(
+                    onPressed: () => Navigator.pop(dCtx),
+                    child: const Text('Close', style: TextStyle(color: Colors.grey)),
+                  ),
+                  if (canAutoPassAnteMortem) ...[
+                    const SizedBox(width: 10),
+                    ElevatedButton.icon(
+                      onPressed: _isLoading
+                          ? null
+                          : () {
+                              Navigator.pop(dCtx);
+                              const autoNote = 'Verified Veterinary Health Certificate — Ante-Mortem auto-passed.';
+                              setState(() {
+                                _antiMortem = 'Passed';
+                                _healthIssueDetected = false;
+                                if (_processStage == 'Ante-Mortem' || _processStage == 'Pending') {
+                                  _processStage = 'Slaughtering';
+                                }
+                                final existing = _notesCtrl.text.trim();
+                                if (!existing.contains(autoNote)) {
+                                  _notesCtrl.text = existing.isEmpty ? autoNote : '$existing\n$autoNote';
+                                }
+                              });
+                              _updateProcess();
+                            },
+                      icon: const Icon(Icons.verified_rounded, size: 16, color: Colors.white),
+                      label: const Text(
+                        'Verify Vet Cert & Pass Ante-Mortem',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12.5),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F5132),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ref = 'MI-${DateTime.now().year}-${widget.request['id'].toString().padLeft(3, '0')}';
     final cust = widget.request['customer_name']?.toString() ?? 'Unknown';
     final type = widget.request['request_type'] == 'market' ? 'Market' : 'Barangay';
+    final vetCertUrl = _vetCertificateUrl();
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -3919,9 +4590,32 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Update Slaughter Process', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              const Text('Update the process stage and inspection results.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Update Slaughter Process', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        SizedBox(height: 4),
+                        Text('Update the process stage and inspection results.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  if (vetCertUrl != null)
+                    OutlinedButton.icon(
+                      onPressed: () => _showVetCertificateDialog(context, ref, vetCertUrl),
+                      icon: const Icon(Icons.medical_services_outlined, size: 16),
+                      label: const Text('View Vet Certificate', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF047857),
+                        side: const BorderSide(color: Color(0xFF6EE7B7)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                    ),
+                ],
+              ),
               if (widget.request['animals_in_lot'] is List &&
                   (widget.request['animals_in_lot'] as List).isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -3957,7 +4651,8 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 builder: (_) {
                   final cleanedInstr = (widget.request['special_instruction'] ?? '')
                       .toString()
-                      .replaceAll('[WALK_IN]', '')
+                      .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+                      .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
                       .trim();
                   if (cleanedInstr.isEmpty) return const SizedBox.shrink();
                   return Container(
@@ -3965,25 +4660,25 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     margin: const EdgeInsets.only(bottom: 20),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.speaker_notes, color: Color(0xFFB45309), size: 18),
+                        Icon(Icons.speaker_notes, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), size: 18),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Customer Special Instructions:',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12.5,
-                                  color: Color(0xFF92400E),
+                                  color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -4004,11 +4699,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 },
               ),
               
-              const Text('Ante-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+              Text('Ante-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(8)),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
@@ -4021,7 +4716,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             : e,
                         style: TextStyle(
                           fontWeight: e == 'Separate Facility' ? FontWeight.bold : FontWeight.normal,
-                          color: e == 'Separate Facility' ? const Color(0xFFC2410C) : Colors.black87,
+                          color: e == 'Separate Facility' ? const Color(0xFFC2410C) : AppColors.inkPrimary,
                         ),
                       ),
                     )).toList(),
@@ -4074,7 +4769,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surfaceCard,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: const Color(0xFFFED7AA)),
                         ),
@@ -4103,11 +4798,11 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Process Stage', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Process Stage', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                          decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(8)),
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
                               isExpanded: true,
@@ -4133,7 +4828,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                     color: e == 'Technical Error/Delay' ? Colors.redAccent : Colors.transparent,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: Text(e, style: TextStyle(color: e == 'Technical Error/Delay' ? Colors.white : Colors.black87)),
+                                  child: Text(e, style: TextStyle(color: e == 'Technical Error/Delay' ? Colors.white : AppColors.inkPrimary)),
                                 ),
                               )).toList(),
                               onChanged: _antiMortem == 'Pending'
@@ -4170,7 +4865,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           style: TextStyle(
                             fontSize: 11,
                             color: _antiMortem == 'Pending'
-                                ? const Color(0xFF64748B)
+                                ? AppColors.inkMuted
                                 : const Color(0xFF0F5132),
                           ),
                         ),
@@ -4182,14 +4877,14 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Carcass Weight (kg)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Carcass Weight (kg)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         TextField(
                           controller: _carcassCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: InputDecoration(
                             filled: true,
-                            fillColor: Colors.grey.shade100,
+                            fillColor: AppColors.surfaceAlt,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                             hintText: 'e.g. 75.0',
@@ -4200,36 +4895,10 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           builder: (context) {
                             final count = _effectivePassedCount > 0 ? _effectivePassedCount : _totalHeads;
                             final type = widget.request['livestock_type']?.toString() ?? 'Livestock';
-                            final range = _getAcceptableWeightRange(type, count);
-                            final w = double.tryParse(_carcassCtrl.text.trim());
-                            if (w == null) {
-                              return Text(
-                                'Acceptable range: ${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg ($count head $type)',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                              );
-                            }
-                            final inRange = _isWeightInRange(w, type, count);
-                            return Row(
-                              children: [
-                                Icon(
-                                  inRange ? Icons.check_circle_outline : Icons.info_outline,
-                                  size: 13,
-                                  color: inRange ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    inRange
-                                        ? 'Within acceptable range (${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg)'
-                                        : 'Outside typical range (${range.$1.toStringAsFixed(0)}–${range.$2.toStringAsFixed(0)} kg)',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      color: inRange ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            final unit = count == 1 ? 'head' : 'heads';
+                            return Text(
+                              '$count $unit $type',
+                              style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                             );
                           },
                         ),
@@ -4246,24 +4915,29 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Post-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Post-Mortem Result', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                          decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(8)),
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
                               isExpanded: true,
                               value: _postMortem,
                               items: ['Pending', 'Passed', 'Failed'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
                               onChanged: (v) {
-                              if (v != null) {
-                                setState(() {
-                                  _postMortem = v;
-                                  _checkAutoDetermination();
-                                });
-                              }
-                            },
+                                if (v != null) {
+                                  setState(() {
+                                    _postMortem = v;
+                                    if (v == 'Failed') {
+                                      _healthIssueDetected = _resolvedCondemnationType == 'Whole Condemnation';
+                                    } else {
+                                      _healthIssueDetected = false;
+                                    }
+                                    _checkAutoDetermination();
+                                  });
+                                }
+                              },
                             ),
                           ),
                         ),
@@ -4275,7 +4949,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Inspector Name', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+                        Text('Inspector Name', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                         const SizedBox(height: 6),
                         _buildInspectorField(),
                       ],
@@ -4284,7 +4958,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text('Process Notes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+              Text('Process Notes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _notesCtrl,
@@ -4292,7 +4966,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                 inputFormatters: const [SentencesCapitalizationFormatter()],
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: AppColors.surfaceAlt,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                 ),
@@ -4370,7 +5044,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: AppColors.surfaceCard,
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(color: const Color(0xFFFDBA74)),
                                   ),
@@ -4400,7 +5074,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               decoration: BoxDecoration(
-                                color: _effectivePassedCount > 0 ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                                color: _effectivePassedCount > 0 ? AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)) : AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                   color: _effectivePassedCount > 0 ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5),
@@ -4409,14 +5083,14 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('Healthy / Passed Heads', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+                                  Text('Healthy / Passed Heads', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
                                   const SizedBox(height: 2),
                                   Text(
                                     '$_effectivePassedCount head(s)',
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold,
-                                      color: _effectivePassedCount > 0 ? const Color(0xFF15803D) : const Color(0xFFB91C1C),
+                                      color: _effectivePassedCount > 0 ? const Color(0xFF15803D) : AppColors.badgeFg(const Color(0xFFB91C1C), const Color(0xFFFCA5A5)),
                                     ),
                                   ),
                                 ],
@@ -4429,79 +5103,85 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                   ),
                 ),
               ],
-              // Record Condemnation Slip Checkbox + Collapsible Card
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  setState(() {
-                    final next = !_showCondemnationForm;
-                    _showCondemnationForm = next;
-                    if (!next && !_condemnationSlipGenerated) {
-                      _healthIssueDetected = false;
-                    }
-                  });
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: _showCondemnationForm,
-                        activeColor: const Color(0xFFD97706),
-                        onChanged: (v) {
-                          setState(() {
-                            final next = v == true;
-                            _showCondemnationForm = next;
-                            if (!next && !_condemnationSlipGenerated) {
-                              _healthIssueDetected = false;
-                            }
-                          });
-                        },
-                      ),
-                      const Expanded(
-                        child: Text(
-                          'Record Condemnation Slip (Optional \u2014 only if partial or whole condemnation)',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF92400E),
-                          ),
-                        ),
-                      ),
-                      if (_condemnationSlipGenerated)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFDCFCE7),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFF86EFAC)),
-                          ),
-                          child: Text(
-                            'Recorded ($_condemnationSlipNo)',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF166534),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_showCondemnationForm) ...[
+              // Condemnation Slip Section — hidden until Post-Mortem Result is set to Failed
+              if (_postMortem == 'Failed') ...[
                 const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
+                    color: _isPartialPartCondemnation
+                        ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B))
+                        : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    border: Border.all(
+                      color: _isPartialPartCondemnation
+                          ? const Color(0xFFFDE68A)
+                          : const Color(0xFFFECACA),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Row(
+                        children: [
+                          Icon(
+                            _isPartialPartCondemnation
+                                ? Icons.content_cut_rounded
+                                : Icons.report_gmailerrorred_rounded,
+                            size: 18,
+                            color: _isPartialPartCondemnation
+                                ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))
+                                : const Color(0xFFB91C1C),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _isPartialPartCondemnation
+                                  ? 'Partial Condemnation Slip ($_condemnationSlipNo)'
+                                  : 'Whole Condemnation Slip ($_condemnationSlipNo)',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: _isPartialPartCondemnation
+                                    ? AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))
+                                    : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
+                              ),
+                            ),
+                          ),
+                          if (_condemnationSlipGenerated)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: const Color(0xFF86EFAC)),
+                              ),
+                              child: const Text(
+                                'Slip Ready',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF166534),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _isPartialPartCondemnation
+                            ? 'Enter the total carcass weight above and the condemned part weight below — Payment & Cashiering will automatically deduct the condemned part weight and bill only the non-condemned portion.'
+                            : 'The entire carcass is condemned and blocked from dispatch. A Whole Condemnation Slip will be generated automatically upon saving.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: _isPartialPartCondemnation
+                              ? AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))
+                              : AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final isNarrow = constraints.maxWidth < 540;
@@ -4509,15 +5189,15 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           key: ValueKey(_resolvedCondemnationType),
                           initialValue: _resolvedCondemnationType,
                           isExpanded: true,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary, fontWeight: FontWeight.w500),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -4536,11 +5216,13 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                             if (v != null) {
                               setState(() {
                                 _condemnationType = v;
+                                _healthIssueDetected = (v == 'Whole Condemnation');
                                 if (v == 'Whole Condemnation' && _condemnedPartCtrl.text.trim().isEmpty) {
                                   _condemnedPartCtrl.text = 'Whole Carcass';
                                 } else if (v == 'Partial Condemnation' && _condemnedPartCtrl.text.trim() == 'Whole Carcass') {
                                   _condemnedPartCtrl.clear();
                                 }
+                                _checkAutoDetermination();
                               });
                             }
                           },
@@ -4549,21 +5231,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                         final partField = TextField(
                           controller: _condemnedPartCtrl,
                           textCapitalization: TextCapitalization.words,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             hintText: 'Condemned part (e.g., Liver, Lungs)',
                             hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -4576,23 +5258,23 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           controller: _condemnedWeightCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             hintText: '0',
                             suffixText: 'kg',
-                            suffixStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            suffixStyle: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                             hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -4605,21 +5287,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                           controller: _condemnationReasonCtrl,
                           textCapitalization: TextCapitalization.sentences,
                           inputFormatters: const [SentencesCapitalizationFormatter()],
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: AppColors.surfaceAlt,
                             hintText: 'Reason (e.g., Pneumonia, Bruising)',
                             hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -4671,103 +5353,88 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
               ),
               ],
 
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 16),
-
-              // Missed Schedule / Wasted Slot Penalty Section
-              Builder(
-                builder: (context) {
-                  final schedPref = widget.request['preferred_date']?.toString();
-                  String schedDisplay = 'scheduled date';
-                  if (schedPref != null && schedPref.isNotEmpty) {
-                    try {
-                      schedDisplay = DateFormat('MMMM d, yyyy').format(DateTime.parse(schedPref));
-                    } catch (_) {
-                      schedDisplay = schedPref;
+              // Auto-Detected Missed Schedule Banner (shown read-only only when past 5:00 PM cutoff)
+              if (_isMissedSchedule) ...[
+                const SizedBox(height: 16),
+                Builder(
+                  builder: (context) {
+                    final schedPref = widget.request['preferred_date']?.toString();
+                    String schedDisplay = 'scheduled date';
+                    if (schedPref != null && schedPref.isNotEmpty) {
+                      try {
+                        schedDisplay = DateFormat('MMMM d, yyyy').format(DateTime.parse(schedPref));
+                      } catch (_) {
+                        schedDisplay = schedPref;
+                      }
                     }
-                  }
-                  final bool isRepeat = _customerPriorMissedCount >= 1;
-                  final Color cardBg = !_isMissedSchedule
-                      ? const Color(0xFFF9FAFB)
-                      : (isRepeat ? const Color(0xFFFEF2F2) : const Color(0xFFFFFBEB));
-                  final Color cardBorder = !_isMissedSchedule
-                      ? Colors.grey.shade300
-                      : (isRepeat ? const Color(0xFFEF4444) : const Color(0xFFFDE68A));
-                  final Color primaryTextColor = !_isMissedSchedule
-                      ? Colors.black87
-                      : (isRepeat ? const Color(0xFF991B1B) : const Color(0xFF92400E));
-                  final Color checkboxActiveColor = isRepeat ? const Color(0xFFDC2626) : const Color(0xFFD97706);
+                    final bool isRepeat = _customerPriorMissedCount >= 1;
+                    final Color cardBg = isRepeat ? const Color(0xFFFEF2F2) : const Color(0xFFFFFBEB);
+                    final Color cardBorder = isRepeat ? const Color(0xFFEF4444) : AppColors.badgeBorder(const Color(0xFFF59E0B));
+                    final Color primaryTextColor = isRepeat ? const Color(0xFF991B1B) : const Color(0xFF92400E);
 
-                  return Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Checkbox(
-                              value: _isMissedSchedule,
-                              activeColor: checkboxActiveColor,
-                              onChanged: (v) => setState(() => _isMissedSchedule = v ?? false),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                !_isMissedSchedule
-                                    ? 'Missed Schedule / Wasted Slot Check'
-                                    : (isRepeat
-                                        ? 'Missed Schedule (Repeat Offense #${_customerPriorMissedCount + 1} — ₱500.00 Penalty)'
-                                        : 'Missed Schedule (1st Offense — Formal Warning)'),
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryTextColor,
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: cardBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                isRepeat ? Icons.event_busy : Icons.schedule_rounded,
+                                size: 18,
+                                color: primaryTextColor,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  isRepeat
+                                      ? 'Auto Missed Schedule (Repeat Offense #${_customerPriorMissedCount + 1} — ₱500.00 Penalty)'
+                                      : 'Auto Missed Schedule (1st Offense — Formal Warning)',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryTextColor,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (_isMissedSchedule)
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: isRepeat ? const Color(0xFFFEE2E2) : const Color(0xFFFEF3C7),
+                                  color: isRepeat ? AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)) : AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: isRepeat ? const Color(0xFFFCA5A5) : const Color(0xFFFCD34D),
                                   ),
                                 ),
                                 child: Text(
-                                  isRepeat ? '₱500.00 Penalty' : '₱0.00 Fee Waived',
+                                  isRepeat ? '₱500.00 Auto' : '₱0.00 Waived',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
-                                    color: isRepeat ? const Color(0xFFB91C1C) : const Color(0xFFB45309),
+                                    color: isRepeat ? AppColors.badgeFg(const Color(0xFFB91C1C), const Color(0xFFFCA5A5)) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 36, right: 8, bottom: 4),
-                          child: Text(
-                            !_isMissedSchedule
-                                ? 'Check if the customer arrived on a date later than their scheduled reservation ($schedDisplay).'
-                                : (isRepeat
-                                    ? 'Repeat Violation: Customer has $_customerPriorMissedCount previous missed schedule violation(s) on record. Under abattoir regulations, the statutory ₱500.00 Wasted Slot Penalty is automatically added to their cashiering bill.'
-                                    : '1st Offense Grace Policy: The customer failed to arrive on their scheduled slot ($schedDisplay). Valid excuses are granted grace with ₱0 penalty fee on their 1st offense. A formal warning notice will be issued to their mobile account explaining that subsequent missed bookings will incur an automatic ₱500 penalty.'),
-                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, height: 1.35),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                          const SizedBox(height: 6),
+                          Text(
+                            isRepeat
+                                ? 'Automatically flagged past the 5:00 PM cutoff for $schedDisplay. Because this customer has $_customerPriorMissedCount prior violation(s), the ₱500.00 Wasted Slot Penalty is automatically added to their cashiering bill.'
+                                : 'Automatically flagged past the 5:00 PM cutoff for $schedDisplay. 1st offense grace applies (₱0.00 penalty) with an automatic formal warning sent to the customer.',
+                            style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary, height: 1.35),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
 
               const SizedBox(height: 24),
               Row(
@@ -4776,7 +5443,7 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                   TextButton(
                     onPressed: _isLoading ? null : () => Navigator.pop(context),
                     style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16)),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.black87)),
+                    child: Text('Cancel', style: TextStyle(color: AppColors.inkPrimary)),
                   ),
                   const SizedBox(width: 12),
                   ElevatedButton(
@@ -4822,21 +5489,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.grey.shade100,
+          color: AppColors.surfaceAlt,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.grey.shade300),
+          border: Border.all(color: AppColors.surfaceBorderInput),
         ),
         child: Row(
           children: [
-            const Icon(Icons.verified_user_outlined, size: 18, color: Color(0xFF2D6A4F)),
+            Icon(Icons.verified_user_outlined, size: 18, color: AppColors.accentEmeraldSoft),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.inkPrimary,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -4869,21 +5536,21 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(color: AppColors.surfaceBorderInput),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
           value: currentValue,
-          icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF4A5568)),
+          icon: Icon(Icons.arrow_drop_down, color: AppColors.inkSecondary),
           items: _inspectors.map((inspectorName) {
             return DropdownMenuItem<String>(
               value: inspectorName,
               child: Row(
                 children: [
-                  const Icon(Icons.person_outline, size: 16, color: Color(0xFF2D6A4F)),
+                  Icon(Icons.person_outline, size: 16, color: AppColors.accentEmeraldSoft),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -4974,6 +5641,10 @@ class _MICDialogState extends State<_MICDialog> {
       final existing = await widget.supabase.from('slaughter_inspection').select('id, process_notes').eq('request_id', reqId).maybeSingle();
       if (existing != null) {
         String notes = (existing['process_notes'] ?? '').toString();
+        if (!notes.contains('[COMPLETED_AT:')) {
+          final completedTag = '[COMPLETED_AT:${DateTime.now().toUtc().toIso8601String()}]';
+          notes = notes.isEmpty ? completedTag : '$completedTag | $notes';
+        }
         if (!notes.contains('MIC Generated')) {
           notes = notes.isEmpty ? 'MIC Generated' : '$notes | MIC Generated';
         }
@@ -5045,7 +5716,7 @@ class _MICDialogState extends State<_MICDialog> {
     }
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
@@ -5263,7 +5934,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
     final timeNow = DateFormat('hh:mm a').format(DateTime.now());
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: Container(
@@ -5340,7 +6011,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
 
               // Table
               Table(
-                border: TableBorder.all(color: Colors.black87, width: 1),
+                border: TableBorder.all(color: AppColors.inkPrimary, width: 1),
                 columnWidths: const {
                   0: FlexColumnWidth(2),
                   1: FlexColumnWidth(1.5),
@@ -5381,7 +6052,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Text(widget.inspectorName.isNotEmpty ? widget.inspectorName : '', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         ),
@@ -5399,7 +6070,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Text(customerName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         ),
@@ -5424,7 +6095,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                         ),
                         const Text('Veterinarian/Meat Control Officer/Meat Inspector', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w500)),
@@ -5441,7 +6112,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
                         const SizedBox(height: 28),
                         Container(
                           width: 200,
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
                           padding: const EdgeInsets.only(bottom: 2),
                         ),
                         const Text('(Signature Over Printed Name)', style: TextStyle(fontSize: 9, fontStyle: FontStyle.italic)),
@@ -5482,7 +6153,7 @@ class _CondemnationSlipDialogState extends State<_CondemnationSlipDialog> {
         const SizedBox(width: 4),
         Expanded(
           child: Container(
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.black54))),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.inkSecondary))),
             padding: const EdgeInsets.only(bottom: 2),
             child: Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
           ),
@@ -5561,9 +6232,10 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
 
   bool get _hasCustomerAppResponse =>
       (widget.request['anti_mortem_response']?.toString() ?? '').isNotEmpty;
-  bool get _isPenaltyAccepted => _response == 'accept_penalty';
-  bool get _isConfine => _response == 'confine';
-  bool get _isTakeBack => _response == 'take_back';
+  bool get _isPenaltyAccepted => _isTechnicalDelay && _response == 'accept_penalty';
+  // Failed ante-mortem animals cannot be taken back; mandatory 2-day confinement always applies.
+  bool get _isConfine => !_isTechnicalDelay;
+  bool get _isTakeBack => _isTechnicalDelay && _response == 'take_back';
 
   Future<void> _pickDate() async {
     final date = await showDatePicker(
@@ -5853,9 +6525,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
         ? (_isPenaltyAccepted
             ? 'Technical Delay: Reschedule Slaughter (₱500 Fee)'
             : 'Technical Delay: Take Livestock Back')
-        : (_isConfine
-            ? 'Customer Chose: Confine'
-            : 'Customer Chose: Take Back');
+        : 'Mandatory 2-Day Confinement (Failed Ante-Mortem)';
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -5891,7 +6561,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                         const SizedBox(height: 2),
                         Text(
                           'Ref: $ref • $cust • ${_isTechnicalDelay ? "Technical Delay" : "Ante-Mortem Inspection"}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -5910,7 +6580,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
+                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: Colors.amber.shade300),
                   ),
@@ -5969,8 +6639,8 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: _isTechnicalDelay
-                      ? (_isPenaltyAccepted ? Colors.green.shade50 : Colors.deepOrange.shade50)
-                      : (_isConfine ? Colors.blue.shade50 : Colors.deepOrange.shade50),
+                      ? (_isPenaltyAccepted ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : Colors.deepOrange.shade50)
+                      : (_isConfine ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)) : Colors.deepOrange.shade50),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: _isTechnicalDelay
@@ -5999,9 +6669,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                                 ? (_isPenaltyAccepted
                                     ? 'Reschedule Slaughter (₱0 Facility Delay Penalty)'
                                     : 'Take Livestock Back (₱0 Facility Delay)')
-                                : (_isConfine
-                                    ? 'Confine in Slaughterhouse (Quarantine / Observation)'
-                                    : 'Take Livestock Back (₱0 Charge)'),
+                                : 'Mandatory 2-Day Confinement (Veterinary Observation)',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -6020,10 +6688,8 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                       _detailRow('Terms:', 'Customer agrees to ₱500 legal finality fee to reschedule operation.')
                     else if (_isTechnicalDelay && _isTakeBack)
                       _detailRow('Terms:', 'Livestock returned to customer. Technical delay penalty is waived (₱0).')
-                    else if (!_isTechnicalDelay && _isConfine)
-                      _detailRow('Terms:', 'Livestock placed in corral for veterinary observation (₱0 fee). Admin can resume slaughter once cleared.')
-                    else if (!_isTechnicalDelay && _isTakeBack)
-                      _detailRow('Terms:', 'Livestock returned to customer. No processing or penalty fee (₱0).'),
+                    else if (!_isTechnicalDelay)
+                      _detailRow('Terms:', 'Livestock with health issues cannot be returned to the owner. Confined for 2 days (48 hrs) before final evaluation to proceed to slaughter or condemn.'),
                     if (respondedAt != null)
                       _detailRow('Responded:', DateFormat('MMM d, yyyy h:mm a').format(DateTime.parse(respondedAt.toString()))),
                   ],
@@ -6040,7 +6706,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     : (_isConfine
                         ? 'Confirm Slaughterhouse Confinement'
                         : 'Schedule Livestock Pickup'),
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF4A5568)),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
               ),
               const SizedBox(height: 4),
               Text(
@@ -6048,10 +6714,8 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     ? (_isPenaltyAccepted
                         ? 'Select the date when this livestock slaughter will resume. The ₱500 legal finality fee will be applied to the customer\'s bill.'
                         : 'Approve a date and time for the customer to pick up their livestock. Technical delay penalty is waived (₱0).')
-                    : (_isConfine
-                        ? 'Confirm that this livestock is placed in facility confinement for veterinary observation. No penalty fee will be charged. Once cleared by the veterinarian, click "Cleared & Ready for Slaughter" on the table to resume.'
-                        : 'Approve a date and time for the customer to pick up their livestock. (₱0 fee applies).'),
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    : 'Confirm that this livestock is placed in mandatory 2-day facility confinement for veterinary observation. After 2 days, use "Evaluate Confinement" to either clear for slaughter or condemn.',
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
               ),
               const SizedBox(height: 12),
 
@@ -6063,13 +6727,13 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: AppColors.surfaceBorderInput),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.calendar_today, size: 18, color: Color(0xFF4A5568)),
+                        Icon(Icons.calendar_today, size: 18, color: AppColors.inkSecondary),
                         const SizedBox(width: 10),
                         Text(
                           _selectedDate != null
@@ -6077,7 +6741,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                               : (_isTakeBack ? 'Select pickup date...' : 'Select rescheduled slaughter date...'),
                           style: TextStyle(
                             fontSize: 14,
-                            color: _selectedDate != null ? Colors.black87 : Colors.grey.shade500,
+                            color: _selectedDate != null ? AppColors.inkPrimary : Colors.grey.shade500,
                           ),
                         ),
                       ],
@@ -6095,13 +6759,13 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: AppColors.surfaceBorderInput),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.access_time, size: 18, color: Color(0xFF4A5568)),
+                        Icon(Icons.access_time, size: 18, color: AppColors.inkSecondary),
                         const SizedBox(width: 10),
                         Text(
                           _selectedTime != null
@@ -6109,7 +6773,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                               : 'Select pickup time...',
                           style: TextStyle(
                             fontSize: 14,
-                            color: _selectedTime != null ? Colors.black87 : Colors.grey.shade500,
+                            color: _selectedTime != null ? AppColors.inkPrimary : Colors.grey.shade500,
                           ),
                         ),
                       ],
@@ -6119,7 +6783,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
               ],
 
               const SizedBox(height: 12),
-              const Text('Admin Notes (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
+              Text('Admin Notes (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
               const SizedBox(height: 6),
               TextField(
                 controller: _notesCtrl,
@@ -6130,7 +6794,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                   hintText: 'Add any notes for the customer...',
                   hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: AppColors.surfaceAlt,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                 ),
               ),
@@ -6145,7 +6809,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
                   TextButton(
                     onPressed: _isLoading ? null : () => Navigator.pop(context),
                     style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.black87)),
+                    child: Text('Cancel', style: TextStyle(color: AppColors.inkPrimary)),
                   ),
                   if (_isTechnicalDelay && _isPenaltyAccepted)
                     ElevatedButton.icon(
@@ -6201,7 +6865,7 @@ class _AntiMortemResponseDialogState extends State<_AntiMortemResponseDialog> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+        Text(label, style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

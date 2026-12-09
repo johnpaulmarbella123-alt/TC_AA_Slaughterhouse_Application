@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/staff_notification_service.dart';
 import '../services/notification_sound_service.dart';
+import '../theme.dart';
 
 /// Header bell for Admin / Clerk / Inspector dashboards.
 /// Shows unread count and a dropdown list of staff notifications.
@@ -37,17 +38,22 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
       listenable: _service,
       builder: (context, _) {
         final unread = _service.unreadCount;
+        final isDark = AppColors.isDark(context);
         return MenuAnchor(
           controller: _menuController,
           alignmentOffset: const Offset(-310, 6),
           style: MenuStyle(
             padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-            backgroundColor: const WidgetStatePropertyAll(Colors.white),
+            backgroundColor: WidgetStatePropertyAll(
+              isDark ? AppColors.darkCard : Colors.white,
+            ),
             elevation: const WidgetStatePropertyAll(8),
             shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                side: BorderSide(
+                  color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+                ),
               ),
             ),
           ),
@@ -55,9 +61,11 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
           builder: (context, controller, _) {
             return Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isDark ? AppColors.darkSurfaceAlt : Colors.white,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+                ),
               ),
               child: IconButton(
                 tooltip: 'Notifications',
@@ -75,7 +83,9 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                     Icon(
                       unread > 0 ? Icons.notifications_active_outlined : Icons.notifications_outlined,
                       size: 20,
-                      color: unread > 0 ? const Color(0xFF2D6A4F) : const Color(0xFF64748B),
+                      color: unread > 0
+                          ? (isDark ? AppColors.darkAccent : const Color(0xFF2D6A4F))
+                          : (isDark ? AppColors.darkSubtext : const Color(0xFF64748B)),
                     ),
                     if (unread > 0)
                       Positioned(
@@ -116,6 +126,7 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
       builder: (context, _) {
         final items = _service.items;
         final unread = _service.unreadCount;
+        final isDark = AppColors.isDark(context);
         return SizedBox(
           width: 360,
           child: Column(
@@ -127,21 +138,29 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
                 child: Row(
                   children: [
-                    const Text(
+                    Text(
                       'Notifications',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? AppColors.darkText : const Color(0xFF0F172A),
+                      ),
                     ),
                     if (unread > 0) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFEE2E2),
+                          color: isDark ? const Color(0xFF7F1D1D).withValues(alpha: 0.45) : const Color(0xFFFEE2E2),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           '$unread new',
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFB91C1C)),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+                          ),
                         ),
                       ),
                     ],
@@ -159,7 +178,9 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                           icon: Icon(
                             isMuted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
                             size: 18,
-                            color: isMuted ? const Color(0xFF94A3B8) : const Color(0xFF2D6A4F),
+                            color: isMuted
+                                ? const Color(0xFF94A3B8)
+                                : (isDark ? AppColors.darkAccent : const Color(0xFF2D6A4F)),
                           ),
                         );
                       },
@@ -172,19 +193,32 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                   ],
                 ),
               ),
-              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              Divider(
+                height: 1,
+                color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+              ),
               // Body
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 420),
                 child: items.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 36),
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 36),
                         child: Column(
                           children: [
-                            Icon(Icons.notifications_none, size: 36, color: Color(0xFFCBD5E1)),
-                            SizedBox(height: 8),
-                            Text("You're all caught up",
-                                style: TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                            Icon(
+                              Icons.notifications_none,
+                              size: 36,
+                              color: isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              "You're all caught up",
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark ? AppColors.darkSubtext : const Color(0xFF64748B),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ],
                         ),
                       )
@@ -192,7 +226,10 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                         shrinkWrap: true,
                         padding: EdgeInsets.zero,
                         itemCount: items.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                        separatorBuilder: (_, _) => Divider(
+                          height: 1,
+                          color: isDark ? AppColors.darkBorder : const Color(0xFFF1F5F9),
+                        ),
                         itemBuilder: (context, i) => _buildItem(items[i]),
                       ),
               ),
@@ -250,6 +287,8 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
         moduleLabel = 'Receiving';
     }
 
+    final isDark = AppColors.isDark(context);
+
     return InkWell(
       onTap: () {
         _service.markRead([n.id]);
@@ -257,7 +296,9 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
         widget.onNavigate(n.targetModule, n.targetTab);
       },
       child: Container(
-        color: isUnread ? const Color(0xFFF0FDF4) : Colors.white,
+        color: isUnread
+            ? (isDark ? AppColors.darkAccent.withValues(alpha: 0.10) : const Color(0xFFF0FDF4))
+            : (isDark ? AppColors.darkCard : Colors.white),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,7 +306,10 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
             Container(
               width: 34,
               height: 34,
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9)),
+              decoration: BoxDecoration(
+                color: isDark ? accent.withValues(alpha: 0.18) : bg,
+                borderRadius: BorderRadius.circular(9),
+              ),
               child: Icon(iconData, size: 18, color: accent),
             ),
             const SizedBox(width: 12),
@@ -278,7 +322,7 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: isUnread ? FontWeight.w800 : FontWeight.w600,
-                      color: const Color(0xFF0F172A),
+                      color: isDark ? AppColors.darkText : const Color(0xFF0F172A),
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -286,12 +330,19 @@ class _StaffNotificationBellState extends State<StaffNotificationBell> {
                     n.message,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.3),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? AppColors.darkSubtext : const Color(0xFF475569),
+                      height: 1.3,
+                    ),
                   ),
                   const SizedBox(height: 5),
                   Text(
                     '${_timeAgo(n.createdAt)} · $moduleLabel',
-                    style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isDark ? AppColors.darkSubtext.withValues(alpha: 0.75) : const Color(0xFF94A3B8),
+                    ),
                   ),
                 ],
               ),

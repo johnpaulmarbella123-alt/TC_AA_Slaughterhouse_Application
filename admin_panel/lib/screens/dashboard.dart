@@ -5,7 +5,11 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/app_settings_service.dart';
 import '../services/admin_realtime_hub.dart';
+import '../services/audit_log_service.dart';
+import '../services/notification_service.dart';
+import '../utils/confinement_schedule_helper.dart';
 import '../widgets/staff_notification_bell.dart';
+import '../theme.dart';
 
 class DashboardPage extends StatefulWidget {
   final void Function(int index, [String? tab])? onNavigate;
@@ -29,8 +33,10 @@ class _DashboardPageState extends State<DashboardPage> {
   List<Map<String, dynamic>> _allRequests = [];
   int _clerkStageFilterVal = 0;
   int get _clerkStageFilter => _clerkStageFilterVal;
+  int _clerkQueueTab = 0; // 0 = Active Queue, 1 = Completed Today
   int? _inspectorFloorFilterVal;
   int get _inspectorFloorFilter => _inspectorFloorFilterVal ?? 0;
+  int _inspectorQueueTab = 0; // 0 = Active on Floor, 1 = Completed Today
   TextEditingController? _queueSearchCtrl;
   TextEditingController get _queueCtrl => _queueSearchCtrl ??= TextEditingController();
 
@@ -62,6 +68,27 @@ class _DashboardPageState extends State<DashboardPage> {
   double _avgProcessingHours = 0.0;
   double _satisfactionRate = 0.0;
   bool _isLoading = true;
+
+  // Live Slaughter Floor Queue & Upcoming Schedule state
+  String _liveQueueTab = 'active'; // 'active' | 'upcoming' | 'completed'
+  bool _liveQueueExpanded = false;
+
+  // Operational strip stats (Collections Today + Inspection Outcomes)
+  double _cashTodayTotal = 0.0;
+  int _cashTodayCount = 0;
+  double _onlineTodayTotal = 0.0;
+  int _onlineTodayCount = 0;
+  int _inspectionPassedToday = 0;
+  int _inspectionConfinedNow = 0;
+  int _inspectionCondemnedToday = 0;
+
+  // Live Resource Capacity & Workforce Utilization stats (SOP Q4)
+  int _todayCapTotal = 0;
+  int _todayCapHog = 0;
+  int _todayCapCattle = 0;
+  int _todayCapCarabao = 0;
+  int _todayCapGoat = 0;
+  List<({String name, String role, int actions})> _todayWorkforceActivity = [];
 
   // Recent activity list
   List<Map<String, dynamic>> _recentActivities = [];
@@ -246,8 +273,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: isPenaltyAccepted
-                      ? const Color(0xFFECFDF5)
-                      : (isConfine ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2)),
+                      ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981))
+                      : (isConfine ? AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)) : AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444))),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isPenaltyAccepted
@@ -275,12 +302,31 @@ class _DashboardPageState extends State<DashboardPage> {
                               fontWeight: FontWeight.bold,
                               color: isPenaltyAccepted
                                   ? const Color(0xFF15803D)
-                                  : (isConfine ? const Color(0xFFB45309) : const Color(0xFFDC2626)),
+                                  : (isConfine ? AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)) : const Color(0xFFDC2626)),
                             ),
                           ),
                         ),
                       ],
                     ),
+                    if (!isPenaltyAccepted && isConfine) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(Icons.event_available_outlined, size: 14, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '2-Day Confinement Ends: ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -289,9 +335,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 isPenaltyAccepted
                     ? 'The customer accepted rescheduling to keep livestock in facility for resumed slaughter (₱0 facility delay fee). Go to Slaughter & Inspection to set the schedule.'
                     : (isConfine
-                        ? 'The customer agreed to confine the animal in the corral under observation. Once cleared by the veterinarian, you can resume slaughter.'
+                        ? 'The animal will remain under 2-day observation until ${ConfinementScheduleHelper.formatEndLabel(ConfinementScheduleHelper.resolveConfinementEnd(req))}. Once confinement ends, evaluate whether to continue slaughter or condemn and notify the customer.'
                         : 'The customer chose to retrieve their livestock. Please set the pickup schedule so the customer knows when to collect the animal at the corral.'),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568)),
+                style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
               ),
             ],
           ),
@@ -348,9 +394,81 @@ class _DashboardPageState extends State<DashboardPage> {
       _loadIllegalReportsData(),
       _loadRecentActivities(),
     ]);
+    await _loadWorkforceAndResourceStats();
 
     if (mounted) {
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadWorkforceAndResourceStats() async {
+    final now = DateTime.now();
+    final todayIso = DateFormat('yyyy-MM-dd').format(now);
+    int total = 0, hog = 0, cattle = 0, carabao = 0, goat = 0;
+
+    for (final r in _allRequests) {
+      final st = (r['status'] ?? '').toString().toLowerCase();
+      if (st == 'cancelled' || st == 'rejected') continue;
+
+      final pref = (r['preferred_date'] ?? '').toString().trim();
+      final created = (r['created_at'] ?? '').toString().trim();
+      final String targetDate = pref.length >= 10
+          ? pref.substring(0, 10)
+          : (DateTime.tryParse(created) != null
+              ? DateFormat('yyyy-MM-dd').format(DateTime.parse(created).toLocal())
+              : '');
+      if (targetDate != todayIso) continue;
+
+      final count = int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1;
+      final species = (r['livestock_type'] ?? '').toString().toLowerCase();
+      total += count;
+      if (species.contains('cattle') || species.contains('cow') || species.contains('bovine')) {
+        cattle += count;
+      } else if (species.contains('cara') || species.contains('buffalo')) {
+        carabao += count;
+      } else if (species.contains('goat') || species.contains('sheep') || species.contains('caprine')) {
+        goat += count;
+      } else {
+        hog += count;
+      }
+    }
+
+    final staffCounts = <String, ({String name, String role, int actions})>{};
+    try {
+      final todayStartUtc = DateTime(now.year, now.month, now.day).toUtc().toIso8601String();
+      final logs = await supabase
+          .from('audit_logs')
+          .select('actor_name, actor_role')
+          .gte('created_at', todayStartUtc)
+          .limit(300);
+      for (final row in (logs as List)) {
+        final role = (row['actor_role'] ?? '').toString().trim();
+        if (role.toLowerCase() == 'customer' || role.isEmpty) continue;
+        final name = (row['actor_name'] ?? 'Staff').toString().trim();
+        final key = '${name.toUpperCase()}|${role.toUpperCase()}';
+        final prev = staffCounts[key];
+        staffCounts[key] = (
+          name: name.isEmpty ? 'Staff' : name,
+          role: role,
+          actions: (prev?.actions ?? 0) + 1,
+        );
+      }
+    } catch (e) {
+      debugPrint('Dashboard workforce activity notice: $e');
+    }
+
+    final sortedStaff = staffCounts.values.toList()
+      ..sort((a, b) => b.actions.compareTo(a.actions));
+
+    if (mounted) {
+      setState(() {
+        _todayCapTotal = total;
+        _todayCapHog = hog;
+        _todayCapCattle = cattle;
+        _todayCapCarabao = carabao;
+        _todayCapGoat = goat;
+        _todayWorkforceActivity = sortedStaff.take(5).toList();
+      });
     }
   }
 
@@ -361,7 +479,7 @@ class _DashboardPageState extends State<DashboardPage> {
     try {
       final data = await supabase
           .from('requests')
-          .select('*, payments(*)')
+          .select('*, payments(*), slaughter_inspection(*)')
           .order('created_at', ascending: false);
 
       int pending = 0;
@@ -456,6 +574,17 @@ class _DashboardPageState extends State<DashboardPage> {
   // ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ
   // 2. DASHBOARD KPI STATS
   // ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ
+  bool _isOnlinePaymentMethod(dynamic raw) {
+    final m = (raw ?? '').toString().trim().toLowerCase();
+    return m.contains('gcash') ||
+        m.contains('online') ||
+        m.contains('xendit') ||
+        m.contains('paymongo') ||
+        m.contains('maya') ||
+        m.contains('qr') ||
+        m.contains('card');
+  }
+
   Future<void> _loadDashboardStats() async {
     try {
       final today = DateTime.now();
@@ -463,9 +592,16 @@ class _DashboardPageState extends State<DashboardPage> {
       double revenue = 0;
       int animals = 0;
       double avgHours = 0.0;
+      double cashTotal = 0.0;
+      int cashCount = 0;
+      double onlineTotal = 0.0;
+      int onlineCount = 0;
+      int passedToday = 0;
+      int confinedNow = 0;
+      int condemnedToday = 0;
       final countedRequestIds = <String>{};
 
-      // Fetch requests with inspection & payment details so Dashboard matches Reports & Records
+      // Fetch requests with inspection & payment details so Dashboard maintains continuous all-time totals
       try {
         final rawRequests = await supabase
             .from('requests')
@@ -505,17 +641,42 @@ class _DashboardPageState extends State<DashboardPage> {
           final condemnedCount = int.tryParse((insp?['condemned_count'] ?? r['condemned_count'] ?? '').toString()) ?? 0;
           final isPartialPassed = passedCount > 0 && condemnedCount > 0;
 
+          final releasedAt = DateTime.tryParse(r['released_at']?.toString() ?? '');
+          final payCreatedAt = DateTime.tryParse(payment?['created_at']?.toString() ?? '');
+          final inspUpdatedAt = DateTime.tryParse(insp?['updated_at']?.toString() ?? '');
+          final inspCreatedAt = DateTime.tryParse(insp?['created_at']?.toString() ?? '');
+          final createdAt = DateTime.tryParse(r['created_at']?.toString() ?? '');
+
+          final inspTimestamp = inspUpdatedAt ?? inspCreatedAt;
+          final inspectedToday = inspTimestamp != null && _isSameLocalDay(inspTimestamp, today);
+
+          final isCondemned = post == 'failed' ||
+              status == 'post_mortem_failed' ||
+              status == 'condemned' ||
+              (condReason.isNotEmpty && condReason != 'null');
+          final isConfinedNow = !isCondemned &&
+              post != 'passed' &&
+              !['releasable', 'paid', 'released', 'completed', 'cancelled', 'rejected', 'taken_back'].contains(status) &&
+              (status == 'confined' || status == 'anti_mortem_failed' || anti == 'failed');
+
+          if (isConfinedNow) {
+            confinedNow += int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1;
+            continue;
+          }
+
           final isFullHealthIssue = !isPartialPassed &&
-              (anti == 'failed' ||
-                  status == 'anti_mortem_failed' ||
+              (isCondemned ||
                   status == 'taken_back' ||
-                  post == 'failed' ||
-                  status == 'post_mortem_failed' ||
-                  status == 'condemned' ||
-                  (condReason.isNotEmpty && condReason != 'null') ||
                   (vetFindings.isNotEmpty && vetFindings != 'null' && anti != 'passed'));
 
-          if (isFullHealthIssue) continue;
+          if (isFullHealthIssue) {
+            if (isCondemned && inspectedToday) {
+              condemnedToday += condemnedCount > 0
+                  ? condemnedCount
+                  : (int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1);
+            }
+            continue;
+          }
 
           final isProcessed = post == 'passed' ||
               [
@@ -531,31 +692,22 @@ class _DashboardPageState extends State<DashboardPage> {
 
           if (!isProcessed) continue;
 
-          final releasedAt = DateTime.tryParse(r['released_at']?.toString() ?? '');
-          final payCreatedAt = DateTime.tryParse(payment?['created_at']?.toString() ?? '');
-          final inspUpdatedAt = DateTime.tryParse(insp?['updated_at']?.toString() ?? '');
-          final inspCreatedAt = DateTime.tryParse(insp?['created_at']?.toString() ?? '');
-          final preferredDate = DateTime.tryParse(r['preferred_date']?.toString() ?? '');
-          final createdAt = DateTime.tryParse(r['created_at']?.toString() ?? '');
-
-          final isToday = _isSameLocalDay(inspCreatedAt, today) ||
-              _isSameLocalDay(preferredDate, today) ||
-              _isSameLocalDay(releasedAt, today) ||
-              _isSameLocalDay(payCreatedAt, today) ||
-              _isSameLocalDay(inspUpdatedAt, today) ||
-              _isSameLocalDay(createdAt, today);
-
-          if (!isToday) continue;
-
           countedRequestIds.add(r['id'].toString());
 
-          // 1. Livestock Processed (Today)
+          if (isPartialPassed && condemnedCount > 0 && inspectedToday) {
+            condemnedToday += condemnedCount;
+          }
+
+          // 1. Livestock Processed (All-Time Cumulative) + Passed Today (only when inspection passed today)
           final headCount = isPartialPassed
               ? passedCount
               : (int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1);
           animals += headCount;
+          if (inspectedToday && (post == 'passed' || anti == 'passed')) {
+            passedToday += headCount;
+          }
 
-          // 2. Total Revenue (Today — matches Reports & Records _calcRequestFee)
+          // 2. Total Revenue & Collections Breakdown (All-Time Cumulative)
           double fee = 0;
           if (payment != null) {
             fee = double.tryParse((payment['total_amount'] ?? payment['amount'] ?? 0).toString()) ?? 0;
@@ -571,7 +723,20 @@ class _DashboardPageState extends State<DashboardPage> {
           }
           revenue += fee;
 
-          // 3. Avg Processing Time (Today — includes processed/paid/released transactions)
+          final payStatus = (payment?['status'] ?? '').toString().toLowerCase();
+          final isPaidReq = payStatus == 'paid' || ['paid', 'out_for_delivery', 'released', 'completed'].contains(status);
+          if (isPaidReq && fee > 0) {
+            final methodRaw = payment?['payment_method'] ?? r['payment_method'];
+            if (_isOnlinePaymentMethod(methodRaw)) {
+              onlineTotal += fee;
+              onlineCount++;
+            } else {
+              cashTotal += fee;
+              cashCount++;
+            }
+          }
+
+          // 3. Avg Processing Time (All-Time Cumulative)
           final isDoneOrNearDone = post == 'passed' ||
               ['releasable', 'paid', 'out_for_delivery', 'released', 'completed'].contains(status);
           final endTime = releasedAt ?? payCreatedAt ?? inspUpdatedAt ?? inspCreatedAt;
@@ -584,20 +749,27 @@ class _DashboardPageState extends State<DashboardPage> {
 
         if (completedCount > 0) avgHours = totalHours / completedCount;
 
-        // Also include any standalone paid payments today whose request wasn't counted above
+        // Also include any standalone paid payments whose request wasn't counted above (All-Time)
         try {
           final paymentsData = await supabase
               .from('payments')
-              .select('request_id, total_amount, status, created_at')
+              .select('request_id, total_amount, payment_method, status, created_at')
               .eq('status', 'paid');
 
           for (var p in List<Map<String, dynamic>>.from(paymentsData)) {
             final reqIdStr = p['request_id']?.toString() ?? '';
             if (reqIdStr.isNotEmpty && countedRequestIds.contains(reqIdStr)) continue;
-            final pCreated = DateTime.tryParse(p['created_at']?.toString() ?? '');
-            if (!_isSameLocalDay(pCreated, today)) continue;
             final amt = double.tryParse(p['total_amount']?.toString() ?? '0') ?? 0;
             revenue += amt;
+            if (amt > 0) {
+              if (_isOnlinePaymentMethod(p['payment_method'])) {
+                onlineTotal += amt;
+                onlineCount++;
+              } else {
+                cashTotal += amt;
+                cashCount++;
+              }
+            }
           }
         } catch (e) {
           debugPrint('Dashboard standalone payments query error: $e');
@@ -654,6 +826,13 @@ class _DashboardPageState extends State<DashboardPage> {
           _animalsProcessed = animals;
           _avgProcessingHours = avgHours;
           _satisfactionRate = satisfaction;
+          _cashTodayTotal = cashTotal;
+          _cashTodayCount = cashCount;
+          _onlineTodayTotal = onlineTotal;
+          _onlineTodayCount = onlineCount;
+          _inspectionPassedToday = passedToday;
+          _inspectionConfinedNow = confinedNow;
+          _inspectionCondemnedToday = condemnedToday;
         });
       }
     } catch (e) {
@@ -982,7 +1161,7 @@ class _DashboardPageState extends State<DashboardPage> {
               width: 460,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
@@ -1004,7 +1183,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           color: const Color(0xFFE8F5E9),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.check_circle_outline, color: Color(0xFF2D6A4F), size: 22),
+                        child: Icon(Icons.check_circle_outline, color: AppColors.accentEmeraldSoft, size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1013,11 +1192,11 @@ class _DashboardPageState extends State<DashboardPage> {
                           children: [
                             Text(
                               title,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                             ),
                             Text(
                               refNo,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                              style: TextStyle(fontSize: 13, color: AppColors.inkMuted, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
@@ -1031,7 +1210,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   const SizedBox(height: 16),
                   Text(
                     description,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+                    style: TextStyle(fontSize: 13, color: AppColors.inkSecondary, height: 1.4),
                   ),
                   const SizedBox(height: 24),
                   Row(
@@ -1039,7 +1218,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     children: [
                       TextButton(
                         onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Close', style: TextStyle(color: Color(0xFF64748B))),
+                        child: Text('Close', style: TextStyle(color: AppColors.inkMuted)),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
@@ -1089,7 +1268,7 @@ class _DashboardPageState extends State<DashboardPage> {
         }
 
         return Scaffold(
-          backgroundColor: const Color(0xFFF4F6F9),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
             child: Column(
@@ -1121,8 +1300,16 @@ class _DashboardPageState extends State<DashboardPage> {
                 _buildMiddleSection(),
                 const SizedBox(height: 24),
 
-                // â”€â”€â”€ 5. BOTTOM 6 MODULE QUICK NAVIGATION CARDS â”€â”€â”€
-                _buildModulesGrid(),
+                // ─── 5. OPERATIONAL STRIP: COLLECTIONS TODAY & INSPECTION OUTCOMES ───
+                _buildOperationalStrip(),
+                const SizedBox(height: 20),
+
+                // ─── 5B. WORKFORCE MANAGEMENT & RESOURCE CAPACITY UTILIZATION (SOP Q4) ───
+                _buildWorkforceAndResourceSection(),
+                const SizedBox(height: 20),
+
+                // ─── 6. BOTTOM LIVE OPERATIONS: SLAUGHTER FLOOR QUEUE & SCHEDULE ───
+                _buildLiveFloorQueueCard(),
                 const SizedBox(height: 20),
               ],
             ),
@@ -1136,95 +1323,110 @@ class _DashboardPageState extends State<DashboardPage> {
   // WIDGET 1: HEADER ROW
   // ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ
   Widget _buildHeaderRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        // Welcome Text
-        Column(
+    Widget buildWelcome() => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Welcome back, Admin',
+            Text(
+              'Welcome back, ${AppSettingsService.instance.currentRole}',
               style: TextStyle(
                 fontSize: 24,
                 height: 32 / 24,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
+                color: AppColors.inkPrimary,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 3),
             Text(
               _realtimeSubtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 height: 20 / 14,
-                color: Color(0xFF475569),
+                color: AppColors.inkSecondary,
                 fontWeight: FontWeight.w400,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
           ],
-        ),
+        );
 
-        // Right side: Search Box & Admin Avatar
-        Row(
-          children: [
-            // Search reference no.
-            Container(
-              width: 260,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
+    Widget buildSearchBox({double? width}) => Container(
+          width: width,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.surfaceBorder),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 4,
+                offset: const Offset(0, 1),
               ),
-              child: TextField(
-                controller: _searchCtrl,
-                onSubmitted: _handleSearch,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
-                decoration: InputDecoration(
-                  hintText: 'Search reference no.',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                  prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
-                  suffixIcon: _searchCtrl.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16, color: Color(0xFF94A3B8)),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                ),
-              ),
+            ],
+          ),
+          child: TextField(
+            controller: _searchCtrl,
+            onSubmitted: _handleSearch,
+            style: TextStyle(fontSize: 13, color: AppColors.inkPrimary),
+            decoration: InputDecoration(
+              hintText: 'Search reference no.',
+              hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+              prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
+              suffixIcon: _searchCtrl.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 16, color: Color(0xFF94A3B8)),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() {});
+                      },
+                    )
+                  : null,
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
             ),
-            const SizedBox(width: 8),
+          ),
+        );
 
-            // Staff notification bell
+    Widget buildActions() => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             StaffNotificationBell(
               onNavigate: (m, [tab]) => widget.onNavigate?.call(m, tab),
             ),
-            const SizedBox(width: 4),
-
-            // Refresh action
-            IconButton(
-              icon: const Icon(Icons.refresh, size: 20, color: Color(0xFF64748B)),
-              tooltip: 'Refresh data',
-              splashRadius: 18,
-              onPressed: () => _loadAllDashboardData(),
-            ),
           ],
-        ),
-      ],
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 760) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: buildWelcome()),
+              const SizedBox(width: 16),
+              buildSearchBox(width: 260),
+              const SizedBox(width: 8),
+              buildActions(),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildWelcome()),
+                const SizedBox(width: 8),
+                buildActions(),
+              ],
+            ),
+            const SizedBox(height: 12),
+            buildSearchBox(),
+          ],
+        );
+      },
     );
   }
 
@@ -1236,12 +1438,12 @@ class _DashboardPageState extends State<DashboardPage> {
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > 950;
         final card1 = _buildKpiCard(
-          iconWidget: const Text(
+          iconWidget: Text(
             '\u20B1',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F5132),
+              color: AppColors.accentEmerald,
             ),
           ),
           iconBgColor: const Color(0xFFECFDF5),
@@ -1260,17 +1462,17 @@ class _DashboardPageState extends State<DashboardPage> {
           iconBgColor: const Color(0xFFFCE7F3),
           title: 'LIVESTOCK PROCESSED',
           value: '$_animalsProcessed',
-          valueColor: const Color(0xFF0F172A),
+          valueColor: AppColors.inkPrimary,
           subtitleText: _animalsProcessed > 0 ? 'Livestock completed' : 'None processed yet',
-          subtitleColor: const Color(0xFF64748B),
+          subtitleColor: AppColors.inkMuted,
         );
 
         final card3 = _buildKpiCard(
-          iconWidget: const Icon(Icons.timer_outlined, size: 18, color: Color(0xFFB45309)),
+          iconWidget: Icon(Icons.timer_outlined, size: 18, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
           iconBgColor: const Color(0xFFFFFBEB),
           title: 'AVG PROCESSING TIME',
           value: _formatProcessingTime(_avgProcessingHours),
-          valueColor: const Color(0xFF0F172A),
+          valueColor: AppColors.inkPrimary,
           subtitleText: 'per livestock',
           subtitleColor: const Color(0xFFD97706),
         );
@@ -1279,13 +1481,13 @@ class _DashboardPageState extends State<DashboardPage> {
           onTap: () => widget.onNavigate?.call(6, 'Customer Reviews'),
           borderRadius: BorderRadius.circular(14),
           child: _buildKpiCard(
-            iconWidget: const Icon(Icons.star_rounded, size: 20, color: Color(0xFF1D4ED8)),
+            iconWidget: Icon(Icons.star_rounded, size: 20, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
             iconBgColor: const Color(0xFFEFF6FF),
             title: 'SATISFACTION RATE',
             value: '${_satisfactionRate.toStringAsFixed(0)}%',
-            valueColor: const Color(0xFF1D4ED8),
+            valueColor: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)),
             subtitleText: 'View customer feedback →',
-            subtitleColor: const Color(0xFF1D4ED8),
+            subtitleColor: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)),
           ),
         );
 
@@ -1322,16 +1524,17 @@ class _DashboardPageState extends State<DashboardPage> {
     required Color iconBgColor,
     required String title,
     required String value,
-    Color valueColor = const Color(0xFF0F172A),
+    Color? valueColor,
     required String subtitleText,
     required Color subtitleColor,
   }) {
+    final effectiveValueColor = valueColor ?? AppColors.inkPrimary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1351,10 +1554,10 @@ class _DashboardPageState extends State<DashboardPage> {
           // Uppercase Tracked Label
           Text(
             title.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
               letterSpacing: 0.6,
             ),
           ),
@@ -1366,7 +1569,7 @@ class _DashboardPageState extends State<DashboardPage> {
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w800,
-              color: valueColor,
+              color: effectiveValueColor,
               letterSpacing: -0.5,
               height: 1.15,
             ),
@@ -1395,9 +1598,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -1409,89 +1612,91 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             "Today's workflow",
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
+          Text(
             'Requests currently at each stage',
             style: TextStyle(
               fontSize: 13,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
             ),
           ),
           const SizedBox(height: 18),
 
-          // Horizontal 5-stage stepper
+          // Responsive 5-stage stepper (horizontal on desktop, 2-col grid on Android phones)
           LayoutBuilder(
             builder: (context, constraints) {
-              return Row(
-                children: [
-                  Expanded(
-                    child: _buildStageBox(
-                      count: _pendingCount,
-                      label: 'Receiving & new',
-                      isHighlighted: _pendingCount > 0,
-                      onTap: () => widget.onNavigate?.call(1),
-                      highlightBgColor: const Color(0xFFFEF2F2),
-                      highlightBorderColor: const Color(0xFFFECACA),
-                      highlightTextColor: const Color(0xFFDC2626),
-                    ),
-                  ),
-                  _buildChevron(),
-                  Expanded(
-                    child: _buildStageBox(
-                      count: _docVerifCount,
-                      label: 'Document verification',
-                      isHighlighted: _docVerifCount > 0,
-                      onTap: () => widget.onNavigate?.call(2),
-                      highlightBgColor: const Color(0xFFEFF6FF),
-                      highlightBorderColor: const Color(0xFFBFDBFE),
-                      highlightTextColor: const Color(0xFF2563EB),
-                    ),
-                  ),
-                  _buildChevron(),
-                  Expanded(
-                    child: _buildStageBox(
-                      count: _slaughterCount,
-                      label: 'Slaughter & inspection',
-                      isHighlighted: _slaughterCount > 0,
-                      onTap: () => widget.onNavigate?.call(3),
-                      highlightBgColor: const Color(0xFFF0FDF4),
-                      highlightBorderColor: const Color(0xFFBBF7D0),
-                      highlightTextColor: const Color(0xFF16A34A),
-                    ),
-                  ),
-                  _buildChevron(),
-                  Expanded(
-                    child: _buildStageBox(
-                      count: _paymentCount,
-                      label: 'Payment',
-                      isHighlighted: _paymentCount > 0,
-                      onTap: () => widget.onNavigate?.call(4),
-                      highlightBgColor: const Color(0xFFFFFBEB),
-                      highlightBorderColor: const Color(0xFFFDE68A),
-                      highlightTextColor: const Color(0xFFD97706),
-                    ),
-                  ),
-                  _buildChevron(),
-                  Expanded(
-                    child: _buildStageBox(
-                      count: _releasingCount,
-                      label: 'Meat releasing',
-                      isHighlighted: _releasingCount > 0,
-                      onTap: () => widget.onNavigate?.call(5),
-                      highlightBgColor: const Color(0xFFFAF5FF),
-                      highlightBorderColor: const Color(0xFFE9D5FF),
-                      highlightTextColor: const Color(0xFF9333EA),
-                    ),
-                  ),
-                ],
+              final boxes = [
+                _buildStageBox(
+                  count: _pendingCount,
+                  label: 'Receiving & new',
+                  isHighlighted: _pendingCount > 0,
+                  onTap: () => widget.onNavigate?.call(1),
+                  highlightBgColor: const Color(0xFFFEF2F2),
+                  highlightBorderColor: AppColors.badgeBorder(const Color(0xFFEF4444)),
+                  highlightTextColor: const Color(0xFFDC2626),
+                ),
+                _buildStageBox(
+                  count: _docVerifCount,
+                  label: 'Document verification',
+                  isHighlighted: _docVerifCount > 0,
+                  onTap: () => widget.onNavigate?.call(2),
+                  highlightBgColor: const Color(0xFFEFF6FF),
+                  highlightBorderColor: AppColors.badgeBorder(const Color(0xFF3B82F6)),
+                  highlightTextColor: const Color(0xFF2563EB),
+                ),
+                _buildStageBox(
+                  count: _slaughterCount,
+                  label: 'Slaughter & inspection',
+                  isHighlighted: _slaughterCount > 0,
+                  onTap: () => widget.onNavigate?.call(3),
+                  highlightBgColor: const Color(0xFFF0FDF4),
+                  highlightBorderColor: const Color(0xFFBBF7D0),
+                  highlightTextColor: const Color(0xFF16A34A),
+                ),
+                _buildStageBox(
+                  count: _paymentCount,
+                  label: 'Payment',
+                  isHighlighted: _paymentCount > 0,
+                  onTap: () => widget.onNavigate?.call(4),
+                  highlightBgColor: const Color(0xFFFFFBEB),
+                  highlightBorderColor: AppColors.badgeBorder(const Color(0xFFF59E0B)),
+                  highlightTextColor: const Color(0xFFD97706),
+                ),
+                _buildStageBox(
+                  count: _releasingCount,
+                  label: 'Meat releasing',
+                  isHighlighted: _releasingCount > 0,
+                  onTap: () => widget.onNavigate?.call(5),
+                  highlightBgColor: const Color(0xFFFAF5FF),
+                  highlightBorderColor: const Color(0xFFE9D5FF),
+                  highlightTextColor: const Color(0xFF9333EA),
+                ),
+              ];
+
+              if (constraints.maxWidth >= 680) {
+                return Row(
+                  children: [
+                    for (int i = 0; i < boxes.length; i++) ...[
+                      if (i > 0) _buildChevron(),
+                      Expanded(child: boxes[i]),
+                    ],
+                  ],
+                );
+              }
+
+              final cardW = (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: boxes.map((b) => SizedBox(width: cardW, child: b)).toList(),
               );
             },
           ),
@@ -1501,9 +1706,9 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildChevron() {
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(horizontal: 6),
-      child: Icon(Icons.chevron_right, size: 18, color: Color(0xFFCBD5E1)),
+      child: Icon(Icons.chevron_right, size: 18, color: AppColors.surfaceBorderInput),
     );
   }
 
@@ -1513,19 +1718,30 @@ class _DashboardPageState extends State<DashboardPage> {
     bool isHighlighted = false,
     required VoidCallback onTap,
     Color highlightBgColor = const Color(0xFFFFFBEB),
-    Color highlightBorderColor = const Color(0xFFFDE68A),
+    Color? highlightBorderColor,
     Color highlightTextColor = const Color(0xFFD97706),
   }) {
+    final effectiveBg = isHighlighted
+        ? (AppColors.isDarkMode
+            ? highlightTextColor.withValues(alpha: 0.14)
+            : highlightBgColor)
+        : AppColors.surfaceElevated;
+    final effectiveBorder = isHighlighted
+        ? (highlightBorderColor ??
+            (AppColors.isDarkMode
+                ? highlightTextColor.withValues(alpha: 0.42)
+                : const Color(0xFFFDE68A)))
+        : AppColors.surfaceBorder;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: isHighlighted ? highlightBgColor : Colors.white,
+          color: effectiveBg,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isHighlighted ? highlightBorderColor : const Color(0xFFE2E8F0),
+            color: effectiveBorder,
             width: 1,
           ),
         ),
@@ -1537,16 +1753,16 @@ class _DashboardPageState extends State<DashboardPage> {
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
-                color: isHighlighted ? highlightTextColor : const Color(0xFF0F172A),
+                color: isHighlighted ? highlightTextColor : AppColors.inkPrimary,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF64748B),
+                color: AppColors.inkMuted,
               ),
               overflow: TextOverflow.ellipsis,
             ),
@@ -1596,18 +1812,18 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Needs attention',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppColors.inkPrimary,
           ),
         ),
         const SizedBox(height: 2),
-        const Text(
+        Text(
           'Items waiting for an admin decision',
-          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
         ),
         const SizedBox(height: 14),
 
@@ -1615,9 +1831,9 @@ class _DashboardPageState extends State<DashboardPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.surfaceBorder),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.02),
@@ -1631,13 +1847,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
+                    color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(Icons.check_circle_outline, size: 20, color: Color(0xFF16A34A)),
                 ),
                 const SizedBox(width: 14),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1646,13 +1862,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E293B),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       SizedBox(height: 2),
                       Text(
                         'No requests or citizen reports currently requiring immediate action.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                       ),
                     ],
                   ),
@@ -1666,16 +1882,16 @@ class _DashboardPageState extends State<DashboardPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
+                color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFEE2E2)),
+                border: Border.all(color: AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444))),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
+                      color: AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.warning_amber_rounded, size: 20, color: Color(0xFFDC2626)),
@@ -1687,17 +1903,17 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         Text(
                           '$_unreviewedIllegalReports new illegal slaughter report${_unreviewedIllegalReports == 1 ? '' : 's'}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         if (_oldestIllegalReportAgo.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
                             _oldestIllegalReportAgo,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                           ),
                         ],
                       ],
@@ -1726,16 +1942,16 @@ class _DashboardPageState extends State<DashboardPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFEF3C7)),
+                border: Border.all(color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B))),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.description_outlined, size: 20, color: Color(0xFFD97706)),
@@ -1747,16 +1963,16 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         Text(
                           '$_docVerifCount request${_docVerifCount == 1 ? '' : 's'} awaiting document check',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Barangay certificate / proof of ownership',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -1785,18 +2001,18 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Recent activity',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppColors.inkPrimary,
           ),
         ),
         const SizedBox(height: 2),
-        const Text(
+        Text(
           'Latest operations',
-          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
         ),
         const SizedBox(height: 14),
 
@@ -1804,9 +2020,9 @@ class _DashboardPageState extends State<DashboardPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: AppColors.surfaceBorder),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
@@ -1816,7 +2032,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           child: _recentActivities.isEmpty
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Row(
                     children: [
@@ -1826,7 +2042,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         'No activity recorded today.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF475569),
+                          color: AppColors.inkSecondary,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -1859,10 +2075,10 @@ class _DashboardPageState extends State<DashboardPage> {
                     Expanded(
                       child: Text(
                         act['title'].toString(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
+                          color: AppColors.inkPrimary,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1888,108 +2104,380 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildModulesGrid() {
+  // ═══════════════════════════════════════════════════════════
+  // WIDGET 5A: OPERATIONAL STRIP (COLLECTIONS TODAY & INSPECTION OUTCOMES)
+  // ═══════════════════════════════════════════════════════════
+  // ═══════════════════════════════════════════════════════════
+  // WIDGET 5B: WORKFORCE MANAGEMENT & RESOURCE UTILIZATION (SOP Q4)
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildWorkforceAndResourceSection() {
+    final settings = AppSettingsService.instance;
+    final cap = settings.scheduleCapacity;
+    final staff = settings.staffAccounts.where((s) => s.isActive).toList();
+    final adminCount = staff
+        .where((s) => StaffAccount.normalizeRole(s.role) == 'Admin')
+        .length;
+    final clerkCount = staff
+        .where((s) => StaffAccount.normalizeRole(s.role) == 'Clerk')
+        .length;
+    final inspectorCount = staff
+        .where((s) => StaffAccount.normalizeRole(s.role) == 'Inspector')
+        .length;
+
+    final maxTotal = cap.maxHeadsPerDay > 0 ? cap.maxHeadsPerDay : 300;
+    final totalPct = (_todayCapTotal / maxTotal).clamp(0.0, 1.0);
+    final totalPctLabel = '${(totalPct * 100).round()}%';
+    final remainingTotal = (maxTotal - _todayCapTotal).clamp(0, maxTotal);
+
+    Color barColorFor(double ratio) {
+      if (ratio >= 0.90) return const Color(0xFFDC2626);
+      if (ratio >= 0.70) return const Color(0xFFD97706);
+      return const Color(0xFF10B981);
+    }
+
+    Widget speciesCountChip(String label, int count, Color accent, Color lightBg) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.badgeBg(lightBg, accent),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.badgeBorder(accent)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$count',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: accent),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget roleBadge(String label, int count, Color accent, Color lightBg) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.badgeBg(lightBg, accent),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.badgeBorder(accent)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$count',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: accent),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final resourceCard = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.speed_rounded, size: 19, color: AppColors.accentEmerald),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Resource Capacity Utilization (Today)',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.badgeBg(const Color(0xFFECFDF5), barColorFor(totalPct)),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.badgeBorder(barColorFor(totalPct))),
+                ),
+                child: Text(
+                  '$_todayCapTotal / $maxTotal • $totalPctLabel',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: barColorFor(totalPct),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            cap.isOperational
+                ? 'Facility Operational • Cutoff ${cap.cutoffTime} • Daily head-count allocation'
+                : 'Facility Paused • New mobile bookings are temporarily locked',
+            style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Total Daily Handling Capacity',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+              ),
+              Text(
+                '$remainingTotal slots remaining',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: barColorFor(totalPct)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: totalPct,
+              minHeight: 11,
+              backgroundColor: AppColors.surfaceBorder,
+              valueColor: AlwaysStoppedAnimation<Color>(barColorFor(totalPct)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Today\'s Species Breakdown (Shared Capacity)',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              speciesCountChip('Hogs', _todayCapHog, const Color(0xFF10B981), const Color(0xFFECFDF5)),
+              speciesCountChip('Cattle', _todayCapCattle, const Color(0xFF3B82F6), const Color(0xFFEFF6FF)),
+              speciesCountChip('Carabao', _todayCapCarabao, const Color(0xFF8B5CF6), const Color(0xFFF5F3FF)),
+              speciesCountChip('Goat / Sheep', _todayCapGoat, const Color(0xFFD97706), const Color(0xFFFFFBEB)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => widget.onNavigate?.call(7, 'schedule'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accentEmeraldSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Configure Capacity →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final workforceCard = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, size: 19, color: AppColors.accentEmerald),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Workforce Overview & Today\'s Activity',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                ),
+              ),
+              Text(
+                '${staff.length} Active Staff',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.accentEmeraldSoft),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Role-based staff distribution and live operational activity logged today',
+            style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              roleBadge('Admins', adminCount, const Color(0xFF10B981), const Color(0xFFECFDF5)),
+              roleBadge('Clerks', clerkCount, const Color(0xFF8B5CF6), const Color(0xFFF5F3FF)),
+              roleBadge('Inspectors', inspectorCount, const Color(0xFF3B82F6), const Color(0xFFEFF6FF)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: AppColors.surfaceBorder),
+          const SizedBox(height: 10),
+          if (_todayWorkforceActivity.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Text(
+                'No staff actions logged yet today.',
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontStyle: FontStyle.italic),
+              ),
+            )
+          else
+            ..._todayWorkforceActivity.map((item) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
+                        child: Text(
+                          item.name.isNotEmpty ? item.name[0].toUpperCase() : 'S',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accentEmerald),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              item.role,
+                              style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.surfaceBorder),
+                        ),
+                        child: Text(
+                          '${item.actions} action${item.actions == 1 ? '' : 's'}',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => widget.onNavigate?.call(7, 'staff'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accentEmeraldSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Manage Staff & Roles →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth > 950;
-        final cardCount = isWide ? 3 : 2;
-
-        return GridView.count(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: cardCount,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          childAspectRatio: isWide ? 1.9 : 1.65,
+        if (constraints.maxWidth < 860) {
+          return Column(
+            children: [
+              resourceCard,
+              const SizedBox(height: 16),
+              workforceCard,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Receiving & New Requests
-            _buildModuleNavCard(
-              imageAssetPath: 'assets/images/receiving_new_request.png',
-              badgeCount: _pendingCount,
-              title: 'Receiving & New Requests',
-              subtitle: _pendingCount > 0 ? '$_pendingCount pending requests' : 'No pending requests',
-              buttonLabel: 'View Requests',
-              onTap: () => widget.onNavigate?.call(1),
-            ),
-
-            // 2. Document Verification
-            _buildModuleNavCard(
-              imageAssetPath: 'assets/images/document_verification.png',
-              badgeCount: _docVerifCount,
-              title: 'Document Verification',
-              subtitle: _docVerifCount > 0 ? '$_docVerifCount pending verification' : 'Verify uploaded documents',
-              buttonLabel: 'Verify Documents',
-              onTap: () => widget.onNavigate?.call(2),
-            ),
-
-            // 3. Slaughter & Inspection
-            _buildModuleNavCard(
-              imageAssetPath: 'assets/images/slaughter_inspection.png',
-              badgeCount: _slaughterCount,
-              title: 'Slaughter & Inspection',
-              subtitle: _slaughterCount > 0 ? '$_slaughterCount in processing' : 'Processing and inspection',
-              buttonLabel: 'Start Inspection',
-              onTap: () => widget.onNavigate?.call(3),
-            ),
-
-            // 4. Payment & Cashiering
-            _buildModuleNavCard(
-              imageAssetPath: 'assets/images/payment_cashiering.png',
-              badgeCount: _paymentCount,
-              title: 'Payment & Cashiering',
-              subtitle: _paymentCount > 0 ? '$_paymentCount awaiting payment' : 'Awaiting payment',
-              buttonLabel: 'Collect Payments',
-              onTap: () => widget.onNavigate?.call(4),
-            ),
-
-            // 5. Meat Releasing
-            _buildModuleNavCard(
-              imageAssetPath: 'assets/images/meat_releasing.png',
-              badgeCount: _releasingCount,
-              title: 'Meat Releasing',
-              subtitle: _releasingCount > 0 ? '$_releasingCount ready for release' : 'Ready for release',
-              buttonLabel: 'Manage Releasing',
-              onTap: () => widget.onNavigate?.call(5),
-            ),
-
-            // 6. Reports & Records
-            _buildModuleNavCard(
-              imageAssetPath: 'assets/images/reports_records.png',
-              badgeCount: 0,
-              title: 'Reports & Records',
-              subtitle: 'Analytics, daily logs & reviews',
-              hasRedBorder: false,
-              isRedBadge: false,
-              buttonLabel: 'View Reports',
-              onTap: () => widget.onNavigate?.call(6, 'Analytics'),
-            ),
+            Expanded(child: resourceCard),
+            const SizedBox(width: 18),
+            Expanded(child: workforceCard),
           ],
         );
       },
     );
   }
 
-  Widget _buildModuleNavCard({
-    Widget? iconWidget,
-    String? imageAssetPath,
-    Color iconBgColor = Colors.transparent,
-    required int badgeCount,
-    required String title,
-    required String subtitle,
-    bool hasRedBorder = false,
-    bool isRedBadge = false,
-    String buttonLabel = 'Open module',
-    required VoidCallback onTap,
-  }) {
+  Widget _buildOperationalStrip() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 860) {
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _buildCollectionsTodayCard()),
+                const SizedBox(width: 16),
+                Expanded(child: _buildInspectionOutcomesCard()),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildCollectionsTodayCard(),
+            const SizedBox(height: 16),
+            _buildInspectionOutcomesCard(),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCollectionsTodayCard() {
+    final totalCollected = _cashTodayTotal + _onlineTodayTotal;
+    final cashPct = totalCollected > 0 ? ((_cashTodayTotal / totalCollected) * 100).round() : 0;
+    final onlinePct = totalCollected > 0 ? 100 - cashPct : 0;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: hasRedBorder ? const Color(0xFFFCA5A5) : const Color(0xFFE2E8F0),
-          width: hasRedBorder ? 1.5 : 1,
-        ),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -2001,111 +2489,983 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Row: Icon & Badge
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (imageAssetPath != null)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    imageAssetPath,
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: iconBgColor,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: iconWidget ?? const Icon(Icons.dashboard_outlined, size: 20, color: Colors.grey),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total Collections',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                     ),
-                  ),
-                )
-              else
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: iconBgColor,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  alignment: Alignment.center,
-                  child: iconWidget,
+                    SizedBox(height: 2),
+                    Text(
+                      'All-time Cash drawer vs. GCash / Online payment breakdown',
+                      style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                    ),
+                  ],
                 ),
-              if (badgeCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: isRedBadge ? const Color(0xFFDC2626) : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '$badgeCount',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: isRedBadge ? Colors.white : const Color(0xFF475569),
+              ),
+              if (_paymentCount > 0)
+                InkWell(
+                  onTap: () => widget.onNavigate?.call(4),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$_paymentCount unpaid',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-
-          // Title & Subtitle in Expanded area
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.payments_outlined, size: 15, color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))),
+                          SizedBox(width: 5),
+                          Text('Cash', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7)))),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _formatRevenue(_cashTodayTotal),
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.accentEmerald),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$_cashTodayCount ${_cashTodayCount == 1 ? 'payment' : 'payments'} ($cashPct%)',
+                        style: TextStyle(fontSize: 11, color: AppColors.badgeFg(const Color(0xFF047857), const Color(0xFF6EE7B7))),
+                      ),
+                    ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFF3B82F6))),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.phone_android_outlined, size: 15, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
+                          SizedBox(width: 5),
+                          Text('GCash / Online', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)))),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _formatRevenue(_onlineTodayTotal),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$_onlineTodayCount ${_onlineTodayCount == 1 ? 'payment' : 'payments'} ($onlinePct%)',
+                        style: TextStyle(fontSize: 11, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-
-          // Open Module Button
-          SizedBox(
-            width: double.infinity,
-            height: 32,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                foregroundColor: const Color(0xFF1E293B),
-                padding: EdgeInsets.zero,
-              ),
-              onPressed: onTap,
-              child: Text(
-                buttonLabel,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 7,
+              child: totalCollected <= 0
+                  ? Container(color: AppColors.surfaceBorder)
+                  : Row(
+                      children: [
+                        if (_cashTodayTotal > 0)
+                          Expanded(
+                            flex: _cashTodayTotal.round().clamp(1, 10000000),
+                            child: Container(color: const Color(0xFF059669)),
+                          ),
+                        if (_onlineTodayTotal > 0)
+                          Expanded(
+                            flex: _onlineTodayTotal.round().clamp(1, 10000000),
+                            child: Container(color: const Color(0xFF2563EB)),
+                          ),
+                      ],
+                    ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildInspectionOutcomesCard() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Inspection Outcomes',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Food-safety clearance, 2-day confinement & condemnations',
+                      style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => widget.onNavigate?.call(3),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accentEmeraldSoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Inspection →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildOutcomeStatTile(
+                  label: 'Passed Today',
+                  value: '$_inspectionPassedToday',
+                  unit: _inspectionPassedToday == 1 ? 'head' : 'heads',
+                  color: const Color(0xFF15803D),
+                  bgColor: const Color(0xFFECFDF5),
+                  borderColor: AppColors.badgeBorder(const Color(0xFF10B981)),
+                  icon: Icons.check_circle_outline,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildOutcomeStatTile(
+                  label: 'Confined (2d)',
+                  value: '$_inspectionConfinedNow',
+                  unit: 'on hold',
+                  color: const Color(0xFFB45309),
+                  bgColor: const Color(0xFFFFFBEB),
+                  borderColor: AppColors.badgeBorder(const Color(0xFFF59E0B)),
+                  icon: Icons.medical_services_outlined,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildOutcomeStatTile(
+                  label: 'Condemned',
+                  value: '$_inspectionCondemnedToday',
+                  unit: 'today',
+                  color: const Color(0xFFDC2626),
+                  bgColor: const Color(0xFFFEF2F2),
+                  borderColor: AppColors.badgeBorder(const Color(0xFFEF4444)),
+                  icon: Icons.gpp_bad_outlined,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOutcomeStatTile({
+    required String label,
+    required String value,
+    required String unit,
+    required Color color,
+    required Color bgColor,
+    required Color borderColor,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 14, color: color),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color),
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  unit,
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: color.withValues(alpha: 0.85)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _isRequestOverdue(Map<String, dynamic> req) {
+    final rawTime = req['updated_at'] ?? req['created_at'];
+    final dt = DateTime.tryParse(rawTime?.toString() ?? '')?.toLocal();
+    if (dt == null) return false;
+    final thresholdHours = _avgProcessingHours > 1.0 ? _avgProcessingHours : 24.0;
+    final elapsedHours = DateTime.now().difference(dt).inMinutes / 60.0;
+    return elapsedHours > thresholdHours;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // WIDGET 5B: LIVE SLAUGHTER FLOOR QUEUE & UPCOMING SCHEDULE
+  // ═══════════════════════════════════════════════════════════
+  ({int moduleIndex, String label, Color color, Color bgColor}) _resolveAdminQueueStage(
+    Map<String, dynamic> req,
+  ) {
+    final st = (req['status'] ?? '').toString().toLowerCase();
+    final releasedAt = req['released_at'];
+
+    if (st == 'released' || st == 'completed' || releasedAt != null) {
+      return (
+        moduleIndex: 5,
+        label: 'Released',
+        color: const Color(0xFF15803D),
+        bgColor: const Color(0xFFDCFCE7),
+      );
+    }
+
+    bool isPaid = st == 'paid' || st == 'out_for_delivery';
+    final payments = req['payments'];
+    if (!isPaid && payments != null) {
+      if (payments is List && payments.isNotEmpty) {
+        isPaid = payments.any((p) => (p as Map)['status'] == 'paid');
+      } else if (payments is Map) {
+        isPaid = payments['status'] == 'paid';
+      }
+    }
+
+    if (st == 'pending' || st == 'pending_approval') {
+      return (
+        moduleIndex: 1,
+        label: 'Receiving',
+        color: const Color(0xFFB45309),
+        bgColor: const Color(0xFFFEF3C7),
+      );
+    }
+    if (st == 'approved' ||
+        st == 'doc_submitted' ||
+        st == 'pending_verification' ||
+        st == 'document_pending') {
+      return (
+        moduleIndex: 2,
+        label: 'Verification',
+        color: const Color(0xFF1D4ED8),
+        bgColor: const Color(0xFFDBEAFE),
+      );
+    }
+    if (st == 'anti_mortem_failed' ||
+        st == 'post_mortem_failed' ||
+        st == 'confined' ||
+        st == 'delay_error' ||
+        st == 'pickup_scheduled') {
+      return (
+        moduleIndex: 3,
+        label: 'Inspection Flagged',
+        color: const Color(0xFFDC2626),
+        bgColor: const Color(0xFFFEE2E2),
+      );
+    }
+    if (st == 'doc_verified' || st == 'slaughter_started') {
+      return (
+        moduleIndex: 3,
+        label: st == 'slaughter_started' ? 'Slaughtering' : 'Inspection',
+        color: const Color(0xFF047857),
+        bgColor: const Color(0xFFD1FAE5),
+      );
+    }
+    if (isPaid) {
+      return (
+        moduleIndex: 5,
+        label: 'Ready for Release',
+        color: const Color(0xFF16A34A),
+        bgColor: const Color(0xFFDCFCE7),
+      );
+    }
+    if (st == 'releasable' || st == 'mic_generated' || st == 'payment_pending') {
+      return (
+        moduleIndex: 4,
+        label: 'Awaiting Payment',
+        color: const Color(0xFF6D28D9),
+        bgColor: const Color(0xFFEDE9FE),
+      );
+    }
+    return (
+      moduleIndex: 1,
+      label: 'In Queue',
+      color: AppColors.inkSecondary,
+      bgColor: AppColors.surfaceAlt,
+    );
+  }
+
+  DateTime? _parseScheduledDate(Map<String, dynamic> req) {
+    final raw = req['slaughter_schedule'] ?? req['scheduled_date'] ?? req['preferred_date'];
+    if (raw == null) return null;
+    return DateTime.tryParse(raw.toString())?.toLocal();
+  }
+
+  String _formatQueueRelativeTime(Map<String, dynamic> req, String tab) {
+    if (tab == 'upcoming') {
+      final sched = _parseScheduledDate(req);
+      if (sched == null) return 'Scheduled';
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      final schedDay = DateTime(sched.year, sched.month, sched.day);
+      final hasTime = sched.hour != 0 || sched.minute != 0;
+      final timePart = hasTime ? ' • ${DateFormat('h:mm a').format(sched)}' : '';
+      if (schedDay == todayStart) return 'Today$timePart';
+      if (schedDay == todayStart.add(const Duration(days: 1))) return 'Tomorrow$timePart';
+      return '${DateFormat('MMM d').format(sched)}$timePart';
+    }
+
+    final rawTime = tab == 'completed'
+        ? (req['released_at'] ?? req['updated_at'] ?? req['created_at'])
+        : (req['updated_at'] ?? req['created_at']);
+    final dt = DateTime.tryParse(rawTime?.toString() ?? '')?.toLocal();
+    if (dt == null) return '—';
+    if (tab == 'completed') {
+      return DateFormat('h:mm a').format(dt);
+    }
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return DateFormat('MMM d').format(dt);
+  }
+
+  Widget _buildLiveFloorQueueCard() {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+
+    final List<Map<String, dynamic>> activeList = [];
+    final List<Map<String, dynamic>> upcomingList = [];
+    final List<Map<String, dynamic>> completedTodayList = [];
+
+    for (final req in _allRequests) {
+      final st = (req['status'] ?? '').toString().toLowerCase();
+      if (st == 'cancelled' || st == 'rejected' || st == 'condemned' || st == 'taken_back') {
+        continue;
+      }
+
+      final isReleased = st == 'released' || st == 'completed' || req['released_at'] != null;
+      if (isReleased) {
+        final relDt = DateTime.tryParse(
+          (req['released_at'] ?? req['updated_at'] ?? req['created_at'] ?? '').toString(),
+        );
+        if (_isSameLocalDay(relDt, now)) {
+          completedTodayList.add(req);
+        }
+        continue;
+      }
+
+      // Active on the floor (Stages 1–5)
+      activeList.add(req);
+
+      // Upcoming scheduled bookings (today or future scheduled date)
+      final sched = _parseScheduledDate(req);
+      if (sched != null) {
+        final schedDay = DateTime(sched.year, sched.month, sched.day);
+        if (!schedDay.isBefore(todayStart)) {
+          upcomingList.add(req);
+        }
+      }
+    }
+
+    upcomingList.sort((a, b) {
+      final da = _parseScheduledDate(a) ?? DateTime(2100);
+      final db = _parseScheduledDate(b) ?? DateTime(2100);
+      return da.compareTo(db);
+    });
+
+    final List<Map<String, dynamic>> currentItems = _liveQueueTab == 'upcoming'
+        ? upcomingList
+        : (_liveQueueTab == 'completed' ? completedTodayList : activeList);
+    final int overdueCount = activeList.where(_isRequestOverdue).length;
+
+    const int defaultCap = 8;
+    final bool hasMore = currentItems.length > defaultCap;
+    final visibleItems = (!_liveQueueExpanded && hasMore)
+        ? currentItems.take(defaultCap).toList()
+        : currentItems;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header + Tabs
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Live Slaughter Floor Queue',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.inkPrimary,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.badgeBorder(const Color(0xFF10B981))),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
+                            SizedBox(width: 4),
+                            Text(
+                              'Live',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF15803D),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (overdueCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: AppColors.badgeBorder(const Color(0xFFEF4444))),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.warning_amber_rounded, size: 12, color: Color(0xFFDC2626)),
+                              const SizedBox(width: 4),
+                              Text(
+                                '$overdueCount Overdue',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFDC2626),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Real-time status of active floor transactions, upcoming bookings, and completed releases',
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Wrap(
+                  spacing: 2,
+                  children: [
+                    _liveQueueTabPill('active', 'Active Now', activeList.length),
+                    _liveQueueTabPill('upcoming', 'Upcoming Schedule', upcomingList.length),
+                    _liveQueueTabPill('completed', 'Completed Today', completedTodayList.length),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Queue Body
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: visibleItems.isEmpty
+                ? Container(
+                    key: ValueKey('empty_$_liveQueueTab'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.surfaceBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          _liveQueueTab == 'completed'
+                              ? Icons.check_circle_outline
+                              : (_liveQueueTab == 'upcoming'
+                                  ? Icons.event_available_outlined
+                                  : Icons.fact_check_outlined),
+                          size: 28,
+                          color: const Color(0xFF94A3B8),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _liveQueueTab == 'active'
+                              ? 'No active transactions on the slaughter floor right now.'
+                              : (_liveQueueTab == 'upcoming'
+                                  ? 'No upcoming scheduled slaughter bookings found.'
+                                  : 'No completed releases recorded yet today.'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.inkMuted,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  )
+                : LayoutBuilder(
+                    key: ValueKey('list_${_liveQueueTab}_${visibleItems.length}'),
+                    builder: (context, constraints) {
+                      final isCompact = constraints.maxWidth < 820;
+                      return Column(
+                        children: [
+                          if (!isCompact)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceAlt,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppColors.surfaceBorder),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text('REFERENCE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
+                                  ),
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text('DEALER / OWNER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
+                                  ),
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text('SECTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
+                                  ),
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text('LIVESTOCK', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
+                                  ),
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text('STAGE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
+                                  ),
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text('TIME / SLOT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.inkMuted)),
+                                  ),
+                                  SizedBox(width: 72),
+                                ],
+                              ),
+                            ),
+                          ...visibleItems.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final req = entry.value;
+                            final isLast = idx == visibleItems.length - 1;
+                            return _buildLiveQueueRow(req, isCompact: isCompact, isLast: isLast);
+                          }),
+                          if (hasMore) ...[
+                            const SizedBox(height: 10),
+                            Center(
+                              child: TextButton.icon(
+                                onPressed: () => setState(() => _liveQueueExpanded = !_liveQueueExpanded),
+                                icon: Icon(
+                                  _liveQueueExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _liveQueueExpanded
+                                      ? 'Show less'
+                                      : 'Show all (${currentItems.length})',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.accentEmeraldSoft,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _liveQueueTabPill(String tabKey, String label, int count) {
+    final active = _liveQueueTab == tabKey;
+    return GestureDetector(
+      onTap: () {
+        if (_liveQueueTab != tabKey) {
+          setState(() {
+            _liveQueueTab = tabKey;
+            _liveQueueExpanded = false;
+          });
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? AppColors.inkPrimary : AppColors.inkMuted,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: active ? const Color(0xFF2D6A4F).withValues(alpha: 0.12) : AppColors.surfaceBorder,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: active ? const Color(0xFF1B4332) : AppColors.inkSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveQueueRow(
+    Map<String, dynamic> req, {
+    required bool isCompact,
+    required bool isLast,
+  }) {
+    final stage = _resolveAdminQueueStage(req);
+    final isOverdue = _liveQueueTab == 'active' && _isRequestOverdue(req);
+    final refNo = (req['reference_no'] ?? 'REQ-${req['id'] ?? ''}').toString();
+    final customer = (req['customer_name'] ?? req['owner_name'] ?? 'Walk-in Client').toString();
+    final mark = (req['customer_marking'] ?? req['animal_tag'] ?? '').toString().trim();
+    final isMarket = (req['request_type'] ?? req['section'] ?? '').toString().toLowerCase().contains('market');
+    final species = (req['livestock_type'] ?? req['animal_type'] ?? 'Hog').toString();
+    final heads = int.tryParse((req['animal_count'] ?? 1).toString()) ?? 1;
+    final timeStr = _formatQueueRelativeTime(req, _liveQueueTab);
+
+    final sectionBadge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: isMarket ? AppColors.badgeBg(const Color(0xFFEFF6FF), const Color(0xFF3B82F6)) : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        isMarket ? 'Market' : 'Barangay',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: isMarket ? AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
+        ),
+      ),
+    );
+
+    final stageBadge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: stage.bgColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        stage.label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: stage.color,
+        ),
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+
+    if (isCompact) {
+      return InkWell(
+        onTap: () => widget.onNavigate?.call(stage.moduleIndex),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.surfaceBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$refNo • $customer',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  stageBadge,
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  sectionBadge,
+                  if (mark.isNotEmpty)
+                    Text('Mark: $mark', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w600)),
+                  Text('$species ($heads hd)', style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary)),
+                  Text('• $timeStr', style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return InkWell(
+      onTap: () => widget.onNavigate?.call(stage.moduleIndex),
+      hoverColor: AppColors.surfaceAlt,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          border: isLast ? null : Border(bottom: BorderSide(color: AppColors.surfaceAlt)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: Text(
+                refNo,
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      customer,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (mark.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        mark,
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.inkSecondary),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Align(alignment: Alignment.centerLeft, child: sectionBadge),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                '$species • $heads hd',
+                style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w500),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    stageBadge,
+                    if (isOverdue)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.badgeBg(const Color(0xFFFEE2E2), const Color(0xFFEF4444)),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Overdue',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                timeStr,
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w500),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            SizedBox(
+              width: 72,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'Open →',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accentEmeraldSoft,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2166,7 +3526,7 @@ class _DashboardPageState extends State<DashboardPage> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
         child: Column(
@@ -2242,9 +3602,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2268,14 +3628,14 @@ class _DashboardPageState extends State<DashboardPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               "Today's clerk workflow",
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               'Click any stage below to filter the live queue — Inspector stage shown for end-to-end visibility',
-                              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                              style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                             ),
                           ],
                         ),
@@ -2322,41 +3682,49 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildClerkQueueTableCard() {
-    final List<Map<String, dynamic>> filteredRequests = _allRequests.where((req) {
-      if (_clerkStageFilter == 0) return true;
-      final activeStage = _clerkStageOf(req);
-      if (activeStage == _clerkStageFilter) return true;
-      // Also allow viewing processed/released items when stage 5 (Meat releasing) or stage 4 (Payment) is clicked
-      final st = (req['status'] ?? '').toString().toLowerCase();
-      if (_clerkStageFilter == 5 && (st == 'released' || req['released_at'] != null)) {
-        return true;
-      }
-      return false;
+    final today = DateTime.now();
+
+    // 1. Active Queue: ALL pending & in-progress requests (stages 1..5),
+    // including carryover requests initiated yesterday or earlier.
+    final activeRequests = _allRequests.where((req) {
+      final stage = _clerkStageOf(req);
+      if (stage == 0) return false;
+      if (_clerkStageFilter != 0 && stage != _clerkStageFilter) return false;
+      return true;
     }).toList();
 
-    // Sort active (unprocessed) items first, followed by processed/released items
-    filteredRequests.sort((a, b) {
-      final stageA = _clerkStageOf(a);
-      final stageB = _clerkStageOf(b);
-      final isActiveA = stageA != 0 ? 0 : 1;
-      final isActiveB = stageB != 0 ? 0 : 1;
-      if (isActiveA != isActiveB) return isActiveA.compareTo(isActiveB);
+    // 2. Completed Today: ONLY requests finished/released today.
+    // Completed processes from yesterday or earlier automatically disappear.
+    final completedTodayRequests = _allRequests.where((req) {
+      if (_clerkStageOf(req) != 0) return false;
+      final st = (req['status'] ?? '').toString().toLowerCase();
+      if (st == 'cancelled' || st == 'rejected' || st == 'condemned' || st == 'taken_back') {
+        return false;
+      }
+      final doneTs = req['released_at'] ?? req['updated_at'] ?? req['created_at'];
+      return _isSameDay(doneTs, today);
+    }).toList();
+
+    int sortByNewest(Map<String, dynamic> a, Map<String, dynamic> b) {
       final idA = int.tryParse(a['id']?.toString() ?? '0') ?? 0;
       final idB = int.tryParse(b['id']?.toString() ?? '0') ?? 0;
       return idB.compareTo(idA);
-    });
+    }
 
-    final displayList = filteredRequests.take(15).toList();
-    final activeCount = _allRequests.where((r) => _clerkStageOf(r) != 0).length;
-    final processedCount = _allRequests.where((r) => _clerkStageOf(r) == 0).length;
+    activeRequests.sort(sortByNewest);
+    completedTodayRequests.sort(sortByNewest);
+
+    final totalActiveCount = _allRequests.where((r) => _clerkStageOf(r) != 0).length;
+    final completedTodayCount = completedTodayRequests.length;
+    final displayList = _clerkQueueTab == 0 ? activeRequests : completedTodayRequests;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2373,51 +3741,131 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Clerk Requests Queue',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pending & in-progress requests (carryover included) • Completed records auto-clear daily',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Clerk Requests Queue (Active & Processed)',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() => _clerkQueueTab = 0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _clerkQueueTab == 0 ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: _clerkQueueTab == 0
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 3,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Active Queue',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _clerkQueueTab == 0 ? FontWeight.w700 : FontWeight.w500,
+                                color: _clerkQueueTab == 0 ? AppColors.inkPrimary : AppColors.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$totalActiveCount',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Showing live unprocessed requests alongside completed & released records',
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() {
+                        _clerkQueueTab = 1;
+                        _clerkStageFilterVal = 0;
+                      }),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _clerkQueueTab == 1 ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: _clerkQueueTab == 1
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 3,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Completed Today',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _clerkQueueTab == 1 ? FontWeight.w700 : FontWeight.w500,
+                                color: _clerkQueueTab == 1 ? AppColors.inkPrimary : AppColors.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$completedTodayCount',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '$activeCount Unprocessed',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFFB45309)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '$processedCount Processed',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -2427,7 +3875,11 @@ class _DashboardPageState extends State<DashboardPage> {
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
-                  'No requests found for the selected stage.',
+                  _clerkQueueTab == 0
+                      ? (_clerkStageFilter == 0
+                          ? 'All caught up — no pending or in-progress requests right now.'
+                          : 'No active requests found for the selected stage.')
+                      : 'No requests completed today yet. Earlier completed records are archived in Reports.',
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
                 ),
               ),
@@ -2442,19 +3894,19 @@ class _DashboardPageState extends State<DashboardPage> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: constraints.maxWidth),
                       child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                        headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
                         headingRowHeight: 44,
                         dataRowMinHeight: 52,
                         dataRowMaxHeight: 58,
                         horizontalMargin: 18,
                         columnSpacing: 24,
-                        columns: const [
-                          DataColumn(label: Text('Reference #', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Marking Tag', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Livestock', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Stage / Status', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
-                          DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)))),
+                        columns: [
+                          DataColumn(label: Text('Reference #', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Marking Tag', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Livestock', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Stage / Status', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
+                          DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary))),
                         ],
                         rows: displayList.map((req) {
                           final refNo = _refOf(req);
@@ -2506,7 +3958,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           }
 
                           return DataRow(cells: [
-                            DataCell(Text(refNo, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F5132)))),
+                            DataCell(Text(refNo, style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.accentEmerald))),
                             DataCell(Text(req['marking']?.toString() ?? '—', style: const TextStyle(fontWeight: FontWeight.w600))),
                             DataCell(Text(req['customer_name']?.toString() ?? '—')),
                             DataCell(Text('${req['animal_count'] ?? 1} head(s) ${req['livestock_type'] ?? ''}')),
@@ -2519,15 +3971,15 @@ class _DashboardPageState extends State<DashboardPage> {
                             ),
                             DataCell(
                               targetModule == 0
-                                  ? const Text('On Floor', style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600))
+                                  ? Text('On Floor', style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w600))
                                   : OutlinedButton(
                                       onPressed: () => widget.onNavigate?.call(targetModule),
                                       style: OutlinedButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                        side: BorderSide(color: AppColors.surfaceBorderInput),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                       ),
-                                      child: Text(btnLabel, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+                                      child: Text(btnLabel, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
                                     ),
                             ),
                           ]);
@@ -2627,9 +4079,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2653,18 +4105,18 @@ class _DashboardPageState extends State<DashboardPage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     "Today's Cashiering",
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+                      color: AppColors.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Collections & official receipts',
-                    style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
                   ),
                 ],
               ),
@@ -2672,7 +4124,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD1FAE5),
+                  color: AppColors.badgeBg(const Color(0xFFD1FAE5), const Color(0xFF10B981)),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Center(
@@ -2695,28 +4147,28 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
+                    border: Border.all(color: AppColors.surfaceAlt),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         collectedToday > 0 ? 'Collected Today' : 'Total Collected Revenue',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         '₱$formattedCollected',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                           letterSpacing: -0.3,
                         ),
                       ),
@@ -2740,19 +4192,19 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
+                    border: Border.all(color: AppColors.surfaceAlt),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Unpaid / Billed',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -2865,9 +4317,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -2884,18 +4336,18 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Recent clerk activity',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Latest operations logged today',
-            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 16),
           if (clerkLogs.isEmpty)
@@ -2933,9 +4385,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppColors.surfaceAlt),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2954,10 +4406,10 @@ class _DashboardPageState extends State<DashboardPage> {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppColors.inkPrimary,
                   ),
                 ),
               ),
@@ -2976,9 +4428,9 @@ class _DashboardPageState extends State<DashboardPage> {
             padding: const EdgeInsets.only(left: 18),
             child: Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: Color(0xFF64748B),
+                color: AppColors.inkMuted,
               ),
             ),
           ),
@@ -3001,10 +4453,10 @@ class _DashboardPageState extends State<DashboardPage> {
         ? const Color(0xFF2563EB)
         : (lower.contains('billing') || lower.contains('payment')
             ? const Color(0xFF047857)
-            : const Color(0xFF0F172A));
+            : AppColors.inkPrimary);
     final Color subColor = (lower.contains('billing') || lower.contains('payment'))
         ? const Color(0xFFD97706)
-        : const Color(0xFF64748B);
+        : AppColors.inkMuted;
     final String displaySubtitle = (processedBadge != null && processedBadge.trim().isNotEmpty)
         ? '$subtitle • $processedBadge'
         : subtitle;
@@ -3012,9 +4464,9 @@ class _DashboardPageState extends State<DashboardPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3033,10 +4485,10 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           Text(
             title.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
               letterSpacing: 0.6,
             ),
           ),
@@ -3075,15 +4527,18 @@ class _DashboardPageState extends State<DashboardPage> {
         : (hasItems ? const Color(0xFFF0FDF4) : Colors.white);
     final Color borderColor = selected
         ? const Color(0xFF059669)
-        : (hasItems ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0));
+        : (hasItems ? const Color(0xFF86EFAC) : AppColors.surfaceBorder);
     final Color countColor = selected
         ? const Color(0xFF047857)
         : (hasItems ? const Color(0xFF059669) : const Color(0xFF94A3B8));
-    final Color titleColor = hasItems ? const Color(0xFF1E293B) : const Color(0xFF64748B);
+    final Color titleColor = hasItems ? AppColors.inkPrimary : AppColors.inkMuted;
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _clerkStageFilterVal = selected ? 0 : s.id),
+      onTap: () => setState(() {
+        _clerkStageFilterVal = selected ? 0 : s.id;
+        _clerkQueueTab = 0;
+      }),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.all(14),
@@ -3132,7 +4587,15 @@ class _DashboardPageState extends State<DashboardPage> {
 
   int _clerkStageOf(Map<String, dynamic> req) {
     final st = (req['status'] ?? '').toString().toLowerCase();
-    if (st == 'released' || req['released_at'] != null) return 0;
+    if (st == 'released' ||
+        st == 'completed' ||
+        st == 'cancelled' ||
+        st == 'rejected' ||
+        st == 'condemned' ||
+        st == 'taken_back' ||
+        req['released_at'] != null) {
+      return 0;
+    }
     bool isPaid = st == 'paid' || st == 'out_for_delivery';
     final payments = req['payments'];
     if (!isPaid && payments != null) {
@@ -3192,11 +4655,11 @@ class _DashboardPageState extends State<DashboardPage> {
                   Flexible(
                     child: Text(
                       roleTitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         height: 32 / 24,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                   ),
@@ -3222,10 +4685,10 @@ class _DashboardPageState extends State<DashboardPage> {
               const SizedBox(height: 3),
               Text(
                 roleSubtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   height: 20 / 14,
-                  color: Color(0xFF475569),
+                  color: AppColors.inkSecondary,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -3236,21 +4699,633 @@ class _DashboardPageState extends State<DashboardPage> {
         StaffNotificationBell(
           onNavigate: (m, [tab]) => widget.onNavigate?.call(m, tab),
         ),
-        const SizedBox(width: 10),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: IconButton(
-            icon: const Icon(Icons.refresh, size: 20, color: Color(0xFF64748B)),
-            tooltip: 'Refresh data',
-            onPressed: () => _loadAllDashboardData(),
-          ),
-        ),
       ],
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // INSPECTOR: CONFINED LIVESTOCK MONITOR (2-DAY OBSERVATION)
+  // ═══════════════════════════════════════════════════════════
+  Map<String, dynamic>? _extractInspectionMap(Map<String, dynamic> req) {
+    final raw = req['slaughter_inspection'];
+    if (raw is List && raw.isNotEmpty && raw.first is Map) {
+      return Map<String, dynamic>.from(raw.first as Map);
+    }
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+    return null;
+  }
+
+  DateTime _confinementStartOf(Map<String, dynamic> req) {
+    final insp = _extractInspectionMap(req);
+    final raw = insp?['updated_at'] ?? insp?['created_at'] ?? req['updated_at'] ?? req['created_at'];
+    return DateTime.tryParse(raw?.toString() ?? '')?.toLocal() ?? DateTime.now();
+  }
+
+  String _formatConfinementDuration(Duration d) {
+    if (d.inHours < 1) return '< 1h held';
+    if (d.inDays < 1) return '${d.inHours}h held';
+    final remH = d.inHours % 24;
+    return remH > 0 ? '${d.inDays}d ${remH}h held' : '${d.inDays}d held';
+  }
+
+  String _cleanDashboardFindings(String raw) {
+    final cleaned = raw
+        .replaceAll(RegExp(r'\[AM_PASSED_AT:[^\]]+\]\s*\|?\s*'), '')
+        .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+        .trim();
+    return cleaned.isEmpty || cleaned.toLowerCase() == 'null'
+        ? 'Failed ante-mortem inspection — under mandatory 2-day observation'
+        : cleaned;
+  }
+
+  Widget _buildInspectorConfinedMonitorCard() {
+    final now = DateTime.now();
+    final confinedList = _allRequests.where((req) {
+      final st = (req['status'] ?? '').toString().toLowerCase();
+      final insp = _extractInspectionMap(req);
+      final anti = (insp?['anti_mortem'] ?? '').toString().toLowerCase();
+      final post = (insp?['post_mortem'] ?? '').toString().toLowerCase();
+      if (post == 'failed' || st == 'post_mortem_failed' || st == 'condemned') return false;
+      if (post == 'passed' || ['releasable', 'paid', 'released', 'completed', 'cancelled', 'rejected', 'taken_back'].contains(st)) {
+        return false;
+      }
+      return st == 'confined' || st == 'anti_mortem_failed' || anti == 'failed';
+    }).toList();
+
+    // Sort longest held first so >= 48h warnings always appear at the top
+    confinedList.sort((a, b) => _confinementStartOf(a).compareTo(_confinementStartOf(b)));
+
+    final int readyCount = confinedList.where((r) => now.difference(_confinementStartOf(r)).inHours >= 48).length;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: readyCount > 0 ? const Color(0xFFFCA5A5) : AppColors.surfaceBorder,
+          width: readyCount > 0 ? 1.4 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Icon(Icons.medical_services_outlined, size: 18, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
+                      Text(
+                        'Confined Livestock Monitor — 2-Day Hold (${confinedList.length})',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.inkPrimary,
+                        ),
+                      ),
+                      if (readyCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDC2626),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.warning_amber_rounded, size: 13, color: Colors.white),
+                              const SizedBox(width: 4),
+                              Text(
+                                '$readyCount Ready for Evaluation (2+ Days)',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Livestock that failed ante-mortem inspection must be confined for 2 days before clearing for slaughter or condemnation',
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: () => widget.onNavigate?.call(3),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accentEmeraldSoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+                child: const Text('Open Inspection →', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (confinedList.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.surfaceBorder),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle_outline, size: 18, color: Color(0xFF16A34A)),
+                  SizedBox(width: 8),
+                  Text(
+                    'No livestock currently held in 2-day confinement.',
+                    style: TextStyle(fontSize: 13, color: AppColors.inkMuted, fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 780;
+                return Column(
+                  children: confinedList.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final req = entry.value;
+                    final isLast = idx == confinedList.length - 1;
+                    final start = _confinementStartOf(req);
+                    final elapsed = now.difference(start);
+                    final isReady = elapsed.inHours >= 48;
+                    final isDay2 = !isReady && elapsed.inHours >= 24;
+
+                    final refNo = _refOf(req);
+                    final customer = (req['customer_name'] ?? req['owner_name'] ?? 'Walk-in Client').toString();
+                    final mark = (req['customer_marking'] ?? req['marking'] ?? req['animal_tag'] ?? '').toString().trim();
+                    final species = (req['livestock_type'] ?? 'Livestock').toString();
+                    final heads = int.tryParse((req['animal_count'] ?? 1).toString()) ?? 1;
+                    final insp = _extractInspectionMap(req);
+                    final findings = _cleanDashboardFindings(
+                      (insp?['veterinary_findings'] ?? insp?['process_notes'] ?? req['notes'] ?? '').toString(),
+                    );
+                    final ageLabel = _formatConfinementDuration(elapsed);
+
+                    final Color badgeBg = isReady
+                        ? const Color(0xFFFEE2E2)
+                        : (isDay2 ? const Color(0xFFFEF3C7) : const Color(0xFFDBEAFE));
+                    final Color badgeFg = isReady
+                        ? const Color(0xFFDC2626)
+                        : (isDay2 ? const Color(0xFFB45309) : const Color(0xFF1D4ED8));
+                    final String badgeText = isReady
+                        ? 'WARNING • $ageLabel (Ready)'
+                        : (isDay2 ? 'Day 2 of 2 • $ageLabel' : 'Day 1 of 2 • $ageLabel');
+
+                    return Container(
+                      margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isReady ? AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)) : AppColors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isReady ? AppColors.badgeBorder(const Color(0xFFEF4444)) : AppColors.surfaceBorder,
+                        ),
+                      ),
+                      child: isCompact
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '$refNo • $customer',
+                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(999)),
+                                      child: Text(badgeText, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: badgeFg)),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '$species ($heads hd)${mark.isNotEmpty ? ' • Mark: $mark' : ''} • Held since ${DateFormat('MMM d, h:mm a').format(start)}',
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.inkSecondary, fontWeight: FontWeight.w500),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  findings,
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    onPressed: () => _showInspectorConfinementEvaluationDialog(req, elapsed),
+                                    icon: const Icon(Icons.fact_check_outlined, size: 15),
+                                    label: Text(isReady ? 'Evaluate Now (Due)' : 'Evaluate Confinement'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: isReady ? const Color(0xFFDC2626) : const Color(0xFF2D6A4F),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 10),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            refNo,
+                                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            child: Text(
+                                              customer,
+                                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          if (mark.isNotEmpty) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.surfaceCard,
+                                                borderRadius: BorderRadius.circular(4),
+                                                border: Border.all(color: AppColors.surfaceBorder),
+                                              ),
+                                              child: Text(mark, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.inkSecondary)),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '$species ($heads hd) • Held since ${DateFormat('MMM d, h:mm a').format(start)}',
+                                        style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 3,
+                                  child: Text(
+                                    findings,
+                                    style: TextStyle(fontSize: 12, color: AppColors.inkSecondary),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(999)),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (isReady) ...[
+                                        Icon(Icons.warning_amber_rounded, size: 13, color: badgeFg),
+                                        const SizedBox(width: 4),
+                                      ],
+                                      Text(badgeText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: badgeFg)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                ElevatedButton.icon(
+                                  onPressed: () => _showInspectorConfinementEvaluationDialog(req, elapsed),
+                                  icon: const Icon(Icons.fact_check_outlined, size: 15),
+                                  label: Text(isReady ? 'Evaluate Now' : 'Evaluate', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isReady ? const Color(0xFFDC2626) : const Color(0xFF2D6A4F),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showInspectorConfinementEvaluationDialog(Map<String, dynamic> req, Duration elapsed) {
+    final refNo = _refOf(req);
+    final customer = (req['customer_name'] ?? req['owner_name'] ?? 'Walk-in Client').toString();
+    final species = (req['livestock_type'] ?? 'Livestock').toString();
+    final heads = int.tryParse((req['animal_count'] ?? 1).toString()) ?? 1;
+    final insp = _extractInspectionMap(req);
+    final findings = _cleanDashboardFindings(
+      (insp?['veterinary_findings'] ?? insp?['process_notes'] ?? req['notes'] ?? '').toString(),
+    );
+    final notesCtrl = TextEditingController();
+    final bool isEarly = elapsed.inHours < 48;
+    final int remainingHours = (48 - elapsed.inHours).clamp(0, 48);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(Icons.fact_check_outlined, color: AppColors.accentEmerald, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Evaluate Confined Livestock — $refNo',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.surfaceBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$customer • $species ($heads hd)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      const SizedBox(height: 4),
+                      Text('Duration Held: ${_formatConfinementDuration(elapsed)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
+                      const SizedBox(height: 4),
+                      Text('Ante-Mortem Findings: $findings', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
+                    ],
+                  ),
+                ),
+                if (isEarly) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, size: 16, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Early Evaluation Notice: ~$remainingHours hr(s) remaining in the mandatory 2-day (48h) observation hold.',
+                            style: TextStyle(fontSize: 11.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)), fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Veterinary Evaluation Notes / Condemnation Reason',
+                    hintText: 'Required if condemning; optional notes if clearing for slaughter...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              final reason = notesCtrl.text.trim();
+              if (reason.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter a condemnation reason before condemning.'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(ctx);
+              await _inspectorCondemnFromConfinement(req, reason: reason);
+            },
+            icon: const Icon(Icons.gpp_bad_outlined, size: 16),
+            label: const Text('Condemn Livestock'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFC0392B),
+              foregroundColor: Colors.white,
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              final notes = notesCtrl.text.trim();
+              Navigator.pop(ctx);
+              await _inspectorClearConfinement(req, notes: notes);
+            },
+            icon: const Icon(Icons.check_circle_outline, size: 16),
+            label: const Text('Clear & Send to Slaughter'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E855A),
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _inspectorClearConfinement(Map<String, dynamic> req, {String notes = ''}) async {
+    try {
+      final reqId = req['id'];
+      final userId = req['user_id'];
+      final livestockType = req['livestock_type'] ?? 'Livestock';
+      final animalCount = req['animal_count'] ?? 1;
+      final refNo = _refOf(req);
+      final inspectorName = AppSettingsService.instance.profileName.isNotEmpty
+          ? AppSettingsService.instance.profileName
+          : 'Meat Inspector';
+
+      await supabase.from('requests').update({'status': 'slaughter_started'}).eq('id', reqId);
+
+      final existingInsp = await supabase.from('slaughter_inspection').select('id').eq('request_id', reqId).maybeSingle();
+      final nowUtcIso = DateTime.now().toUtc().toIso8601String();
+      final resolvedNotesBase = notes.isNotEmpty
+          ? 'Cleared after 2-day confinement observation: $notes'
+          : 'Cleared after 2-day confinement observation. Resumed active slaughter at Stunning stage.';
+      final inspData = <String, dynamic>{
+        'request_id': reqId,
+        'anti_mortem': 'Passed',
+        'process_stage': 'Stunning',
+        'ante_mortem_passed_at': nowUtcIso,
+        'inspector_name': inspectorName,
+        'process_notes': '[AM_PASSED_AT:$nowUtcIso] $resolvedNotesBase',
+      };
+      try {
+        if (existingInsp != null) {
+          await supabase.from('slaughter_inspection').update(inspData).eq('request_id', reqId);
+        } else {
+          await supabase.from('slaughter_inspection').insert(inspData);
+        }
+      } catch (_) {
+        inspData.remove('ante_mortem_passed_at');
+        if (existingInsp != null) {
+          await supabase.from('slaughter_inspection').update(inspData).eq('request_id', reqId);
+        } else {
+          await supabase.from('slaughter_inspection').insert(inspData);
+        }
+      }
+
+      await NotificationService.sendNotificationSafely(
+        supabase,
+        userId: userId,
+        title: '$livestockType — Cleared & Ready for Slaughter',
+        message: 'Your $animalCount head(s) of $livestockType ($refNo) has been cleared after confinement and sent to active slaughter.',
+        type: 'slaughter_started',
+        referenceNo: refNo,
+        data: {'request_id': reqId, 'reference_no': refNo, 'livestock_type': livestockType, 'process_stage': 'Stunning'},
+      );
+
+      await AuditLogService.instance.log(
+        action: 'confinement_cleared_for_slaughter',
+        module: 'Slaughter & Inspection',
+        targetId: reqId?.toString(),
+        targetRef: refNo,
+        details: {'livestock': livestockType, 'heads': animalCount, 'notes': notes},
+      );
+
+      await _loadAllDashboardData(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$refNo cleared for slaughter and moved to Stunning stage.'),
+            backgroundColor: const Color(0xFF1E855A),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to clear confinement: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _inspectorCondemnFromConfinement(Map<String, dynamic> req, {required String reason}) async {
+    try {
+      final reqId = req['id'];
+      final userId = req['user_id'];
+      final livestockType = req['livestock_type'] ?? 'Livestock';
+      final animalCount = req['animal_count'] ?? 1;
+      final refNo = _refOf(req);
+      final inspectorName = AppSettingsService.instance.profileName.isNotEmpty
+          ? AppSettingsService.instance.profileName
+          : 'Meat Inspector';
+
+      await supabase.from('requests').update({'status': 'post_mortem_failed'}).eq('id', reqId);
+
+      final existingInsp = await supabase.from('slaughter_inspection').select('id').eq('request_id', reqId).maybeSingle();
+      final inspData = <String, dynamic>{
+        'request_id': reqId,
+        'anti_mortem': 'Failed',
+        'post_mortem': 'Failed',
+        'process_stage': 'Condemned',
+        'inspector_name': inspectorName,
+        'condemnation_reason': reason,
+        'process_notes': 'Condemned after 2-day confinement evaluation: $reason',
+      };
+      if (existingInsp != null) {
+        await supabase.from('slaughter_inspection').update(inspData).eq('request_id', reqId);
+      } else {
+        await supabase.from('slaughter_inspection').insert(inspData);
+      }
+
+      await NotificationService.sendNotificationSafely(
+        supabase,
+        userId: userId,
+        title: '$livestockType — Condemned Following Confinement',
+        message: 'Following 2-day veterinary confinement and re-evaluation, your $animalCount head(s) of $livestockType ($refNo) was deemed unfit for slaughter and condemned ($reason).',
+        type: 'post_mortem_failed',
+        referenceNo: refNo,
+        data: {'request_id': reqId, 'reference_no': refNo, 'livestock_type': livestockType, 'condemnation_reason': reason},
+      );
+
+      await AuditLogService.instance.log(
+        action: 'confinement_condemned',
+        module: 'Slaughter & Inspection',
+        targetId: reqId?.toString(),
+        targetRef: refNo,
+        details: {'livestock': livestockType, 'heads': animalCount, 'reason': reason},
+      );
+
+      await _loadAllDashboardData(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$refNo marked as Condemned. Customer notified.'),
+            backgroundColor: const Color(0xFFC0392B),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to condemn livestock: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   // =========================================================
@@ -3296,9 +5371,41 @@ class _DashboardPageState extends State<DashboardPage> {
         'pickup_scheduled',
       ].contains(st);
     }).toList();
-    final completedList = _allRequests.where((r) {
+    final today = DateTime.now();
+    bool isDoneToday(Map<String, dynamic> r) {
+      Map<String, dynamic>? insp;
+      final inspRaw = r['slaughter_inspection'];
+      if (inspRaw is List && inspRaw.isNotEmpty && inspRaw.first is Map) {
+        insp = Map<String, dynamic>.from(inspRaw.first as Map);
+      } else if (inspRaw is Map) {
+        insp = Map<String, dynamic>.from(inspRaw);
+      }
+      final doneTs = insp?['customer_acknowledged_at'] ??
+          insp?['updated_at'] ??
+          insp?['created_at'] ??
+          r['released_at'] ??
+          r['updated_at'] ??
+          r['created_at'];
+      return _isSameDay(doneTs, today);
+    }
+
+    final micIssuedTodayList = _allRequests.where((r) {
       final st = (r['status'] ?? '').toString().toLowerCase();
-      return [
+      final isMic = [
+        'mic_generated',
+        'releasable',
+        'payment_pending',
+        'paid',
+        'out_for_delivery',
+        'released',
+        'completed',
+      ].contains(st);
+      return isMic && isDoneToday(r);
+    }).toList();
+
+    final completedTodayList = _allRequests.where((r) {
+      final st = (r['status'] ?? '').toString().toLowerCase();
+      final isDone = [
         'mic_generated',
         'releasable',
         'payment_pending',
@@ -3308,6 +5415,7 @@ class _DashboardPageState extends State<DashboardPage> {
         'completed',
         'condemned',
       ].contains(st);
+      return isDone && isDoneToday(r);
     }).toList();
 
     final floorCounts = <int, int>{
@@ -3315,24 +5423,27 @@ class _DashboardPageState extends State<DashboardPage> {
       2: inProgressList.length,
       3: inProgressList.length,
       4: flaggedList.length,
-      5: completedList.length,
+      5: micIssuedTodayList.length,
     };
 
-    // Include both active floor tasks AND completed/processed inspections when viewing all (filter == 0)
+    // Default Active on Floor queue shows ONLY pending & in-progress livestock
+    // (including carryover from yesterday or earlier). Completed inspections from
+    // yesterday or earlier automatically disappear; today's completed items live in Completed Today.
     final List<Map<String, dynamic>> allActiveFloorTasks = [];
-    if (_inspectorFloorFilter == 0) {
+    if (_inspectorFloorFilter == 5) {
+      allActiveFloorTasks.addAll(micIssuedTodayList);
+    } else if (_inspectorQueueTab == 1) {
+      allActiveFloorTasks.addAll(completedTodayList);
+    } else if (_inspectorFloorFilter == 0) {
       allActiveFloorTasks.addAll(allDocVerified);
       allActiveFloorTasks.addAll(inProgressList);
       allActiveFloorTasks.addAll(flaggedList);
-      allActiveFloorTasks.addAll(completedList);
     } else if (_inspectorFloorFilter == 1) {
       allActiveFloorTasks.addAll(allDocVerified);
     } else if (_inspectorFloorFilter == 2 || _inspectorFloorFilter == 3) {
       allActiveFloorTasks.addAll(inProgressList);
     } else if (_inspectorFloorFilter == 4) {
       allActiveFloorTasks.addAll(flaggedList);
-    } else if (_inspectorFloorFilter == 5) {
-      allActiveFloorTasks.addAll(completedList);
     }
 
     final inspectorTasks = query.isEmpty
@@ -3352,7 +5463,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final totalActiveFloor = allDocVerified.length + inProgressList.length + flaggedList.length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
         child: Column(
@@ -3372,11 +5483,11 @@ class _DashboardPageState extends State<DashboardPage> {
                           Flexible(
                             child: Text(
                               'Welcome back, ${AppSettingsService.instance.profileName}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 24,
                                 height: 32 / 24,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
+                                color: AppColors.inkPrimary,
                               ),
                             ),
                           ),
@@ -3384,16 +5495,16 @@ class _DashboardPageState extends State<DashboardPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFDBEAFE),
+                              color: AppColors.badgeBg(const Color(0xFFDBEAFE), const Color(0xFF3B82F6)),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: const Color(0xFF93C5FD)),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Inspector Portal',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF1D4ED8),
+                                color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD)),
                               ),
                             ),
                           ),
@@ -3402,10 +5513,10 @@ class _DashboardPageState extends State<DashboardPage> {
                       const SizedBox(height: 3),
                       Text(
                         _realtimeSubtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           height: 20 / 14,
-                          color: Color(0xFF475569),
+                          color: AppColors.inkSecondary,
                           fontWeight: FontWeight.w400,
                         ),
                       ),
@@ -3422,14 +5533,14 @@ class _DashboardPageState extends State<DashboardPage> {
                       child: TextField(
                         controller: _queueCtrl,
                         onChanged: (_) => setState(() {}),
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                        style: TextStyle(fontSize: 12.5, color: AppColors.inkPrimary),
                         decoration: InputDecoration(
                           hintText: 'Search ref # or marking tag...',
                           hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                          prefixIcon: const Icon(Icons.search, size: 17, color: Color(0xFF64748B)),
+                          prefixIcon: Icon(Icons.search, size: 17, color: AppColors.inkMuted),
                           suffixIcon: _queueCtrl.text.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.close, size: 14, color: Color(0xFF64748B)),
+                                  icon: Icon(Icons.close, size: 14, color: AppColors.inkMuted),
                                   padding: EdgeInsets.zero,
                                   onPressed: () {
                                     _queueCtrl.clear();
@@ -3438,15 +5549,15 @@ class _DashboardPageState extends State<DashboardPage> {
                                 )
                               : null,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surfaceAlt,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                            borderSide: BorderSide(color: AppColors.surfaceBorder),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                            borderSide: BorderSide(color: AppColors.surfaceBorder),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -3458,19 +5569,6 @@ class _DashboardPageState extends State<DashboardPage> {
                     const SizedBox(width: 10),
                     StaffNotificationBell(
                       onNavigate: (m, [tab]) => widget.onNavigate?.call(m, tab),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: IconButton(
-                        icon: const Icon(Icons.refresh, size: 20, color: Color(0xFF64748B)),
-                        tooltip: 'Refresh floor data',
-                        onPressed: () => _loadAllDashboardData(),
-                      ),
                     ),
                   ],
                 ),
@@ -3535,14 +5633,18 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             const SizedBox(height: 24),
 
+            // ── Confined Livestock Monitor (2-Day Observation Hold) ──
+            _buildInspectorConfinedMonitorCard(),
+            const SizedBox(height: 24),
+
             // ── Today's slaughterhouse floor workflow ──
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3562,18 +5664,18 @@ class _DashboardPageState extends State<DashboardPage> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         "Today's slaughterhouse floor workflow",
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppColors.inkPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Live livestock progression from holding pen to Meat Inspection Certificate (MIC) issuance',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                       ),
                     ],
                   ),
@@ -3588,8 +5690,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '1. Ante-mortem exam',
                             subtitle: 'Holding pen physical check',
                             count: floorCounts[1] ?? 0,
-                            isSelected: _inspectorFloorFilter == 1,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 1 ? 0 : 1),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 1,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 1 ? 0 : 1;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -3599,8 +5704,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '2. Stunning & dressing',
                             subtitle: 'Active slaughter floor',
                             count: floorCounts[2] ?? 0,
-                            isSelected: _inspectorFloorFilter == 2,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 2 ? 0 : 2),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 2,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 2 ? 0 : 2;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -3610,8 +5718,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '3. Post-mortem & weight',
                             subtitle: 'Visceral & carcass exam',
                             count: floorCounts[3] ?? 0,
-                            isSelected: _inspectorFloorFilter == 3,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 3 ? 0 : 3),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 3,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 3 ? 0 : 3;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -3621,8 +5732,11 @@ class _DashboardPageState extends State<DashboardPage> {
                             title: '4. Flagged / hold rail',
                             subtitle: 'Suspect carcass review',
                             count: floorCounts[4] ?? 0,
-                            isSelected: _inspectorFloorFilter == 4,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 4 ? 0 : 4),
+                            isSelected: _inspectorQueueTab == 0 && _inspectorFloorFilter == 4,
+                            onTap: () => setState(() {
+                              _inspectorQueueTab = 0;
+                              _inspectorFloorFilterVal = _inspectorFloorFilter == 4 ? 0 : 4;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -3630,10 +5744,18 @@ class _DashboardPageState extends State<DashboardPage> {
                           child: _buildFloorWorkflowStep(
                             stepNumber: 5,
                             title: '5. MIC issued',
-                            subtitle: 'Cleared for billing & release',
+                            subtitle: 'Cleared today only',
                             count: floorCounts[5] ?? 0,
                             isSelected: _inspectorFloorFilter == 5,
-                            onTap: () => setState(() => _inspectorFloorFilterVal = _inspectorFloorFilter == 5 ? 0 : 5),
+                            onTap: () => setState(() {
+                              if (_inspectorFloorFilter == 5) {
+                                _inspectorFloorFilterVal = 0;
+                                _inspectorQueueTab = 0;
+                              } else {
+                                _inspectorFloorFilterVal = 5;
+                                _inspectorQueueTab = 1;
+                              }
+                            }),
                           ),
                         ),
                       ],
@@ -3649,9 +5771,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.surfaceBorder),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3668,41 +5790,134 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Pending Slaughter & Inspection Queue',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: AppColors.inkPrimary,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Livestock currently requiring Ante-Mortem inspection, Post-Mortem carcass weighing, or Decision recording',
-                            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                            'Pending & in-progress livestock (carryover included) • Completed inspections auto-clear daily',
+                            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
                           ),
                         ],
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDBEAFE),
-                          borderRadius: BorderRadius.circular(20),
+                          color: AppColors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Text(
-                          '$totalActiveFloor Active on Floor',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1D4ED8),
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(() => _inspectorQueueTab = 0),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _inspectorQueueTab == 0 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: _inspectorQueueTab == 0
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.06),
+                                            blurRadius: 3,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Active on Floor',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: _inspectorQueueTab == 0 ? FontWeight.w700 : FontWeight.w500,
+                                        color: _inspectorQueueTab == 0 ? AppColors.inkPrimary : AppColors.inkMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.badgeBg(const Color(0xFFDBEAFE), const Color(0xFF3B82F6)),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '$totalActiveFloor',
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF1D4ED8), const Color(0xFF93C5FD))),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(() {
+                                _inspectorQueueTab = 1;
+                                _inspectorFloorFilterVal = 0;
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _inspectorQueueTab == 1 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: _inspectorQueueTab == 1
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.06),
+                                            blurRadius: 3,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Completed Today',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: _inspectorQueueTab == 1 ? FontWeight.w700 : FontWeight.w500,
+                                        color: _inspectorQueueTab == 1 ? AppColors.inkPrimary : AppColors.inkMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '${completedTodayList.length}',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -3723,11 +5938,13 @@ class _DashboardPageState extends State<DashboardPage> {
                             Text(
                               query.isNotEmpty
                                   ? 'No floor livestock matching "$query"'
-                                  : 'No livestock currently waiting for inspection!',
-                              style: const TextStyle(
+                                  : (_inspectorQueueTab == 0
+                                      ? 'No livestock currently waiting for inspection!'
+                                      : 'No inspections completed today yet. Earlier records are archived in Reports.'),
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF475569),
+                                color: AppColors.inkSecondary,
                               ),
                             ),
                           ],
@@ -3744,47 +5961,47 @@ class _DashboardPageState extends State<DashboardPage> {
                             child: ConstrainedBox(
                               constraints: BoxConstraints(minWidth: constraints.maxWidth),
                               child: DataTable(
-                                headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                                headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
                                 headingRowHeight: 46,
                                 dataRowMinHeight: 56,
                                 dataRowMaxHeight: 62,
                                 horizontalMargin: 20,
                                 columnSpacing: 28,
-                                columns: const [
+                                columns: [
                                   DataColumn(
                                     label: Text(
                                       'Reference #',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Marking Tag',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Customer',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Livestock',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Inspection Status',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                   DataColumn(
                                     label: Text(
                                       'Action',
-                                      style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                                     ),
                                   ),
                                 ],
@@ -3828,17 +6045,40 @@ class _DashboardPageState extends State<DashboardPage> {
                                     stageLabel = 'Delayed — Record Decision';
                                     badgeBg = const Color(0xFFFEE2E2);
                                     badgeFg = const Color(0xFFB91C1C);
-                                  } else if (['mic_generated', 'releasable', 'payment_pending', 'paid', 'released'].contains(st)) {
+                                  } else if (st == 'condemned') {
+                                    stageLabel = 'Condemned — Operation Concluded';
+                                    badgeBg = const Color(0xFFFEE2E2);
+                                    badgeFg = const Color(0xFFB91C1C);
+                                  } else if (st == 'post_mortem_failed') {
+                                    stageLabel = 'Post-Mortem Failed — Condemned';
+                                    badgeBg = const Color(0xFFFEE2E2);
+                                    badgeFg = const Color(0xFFB91C1C);
+                                  } else if (st == 'released' || st == 'completed') {
+                                    stageLabel = 'MIC Issued — Released';
+                                    badgeBg = const Color(0xFFDCFCE7);
+                                    badgeFg = const Color(0xFF15803D);
+                                  } else if (['mic_generated', 'releasable', 'payment_pending', 'paid', 'out_for_delivery'].contains(st)) {
                                     stageLabel = 'MIC Issued — Ready for Cashier';
                                     badgeBg = const Color(0xFFDCFCE7);
                                     badgeFg = const Color(0xFF15803D);
                                   }
 
+                                  final bool isConcludedRow = [
+                                    'condemned',
+                                    'mic_generated',
+                                    'releasable',
+                                    'payment_pending',
+                                    'paid',
+                                    'out_for_delivery',
+                                    'released',
+                                    'completed',
+                                  ].contains(st);
+
                                   return DataRow(cells: [
                                     DataCell(
                                       Text(
                                         refNo,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F5132)),
+                                        style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.accentEmerald),
                                       ),
                                     ),
                                     DataCell(
@@ -3882,10 +6122,15 @@ class _DashboardPageState extends State<DashboardPage> {
                                             )
                                           : ElevatedButton.icon(
                                               onPressed: () => widget.onNavigate?.call(3),
-                                              icon: const Icon(Icons.search, size: 14),
-                                              label: const Text('Inspect Now', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                              icon: Icon(isConcludedRow ? Icons.visibility_outlined : Icons.search, size: 14),
+                                              label: Text(
+                                                isConcludedRow ? 'View Record' : 'Inspect Now',
+                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                              ),
                                               style: ElevatedButton.styleFrom(
-                                                backgroundColor: const Color(0xFF0F5132),
+                                                backgroundColor: isConcludedRow
+                                                    ? const Color(0xFF475569)
+                                                    : const Color(0xFF0F5132),
                                                 foregroundColor: Colors.white,
                                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -3943,17 +6188,17 @@ class _DashboardPageState extends State<DashboardPage> {
             ? const Color(0xFF047857)
             : (lower.contains('in-progress')
                 ? const Color(0xFF2563EB)
-                : const Color(0xFF0F172A)));
+                : AppColors.inkPrimary));
     final Color subColor = lower.contains('flagged')
         ? const Color(0xFFD97706)
-        : const Color(0xFF64748B);
+        : AppColors.inkMuted;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -3972,10 +6217,10 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           Text(
             title.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppColors.inkMuted,
               letterSpacing: 0.6,
             ),
           ),
@@ -4018,7 +6263,7 @@ class _DashboardPageState extends State<DashboardPage> {
         : (hasItems ? const Color(0xFFF0FDF4) : Colors.white);
     final Color borderColor = isSelected
         ? const Color(0xFF059669)
-        : (hasItems ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0));
+        : (hasItems ? const Color(0xFF86EFAC) : AppColors.surfaceBorder);
     final Color countColor = isSelected
         ? const Color(0xFF047857)
         : (hasItems ? const Color(0xFF059669) : const Color(0xFF94A3B8));
@@ -4046,7 +6291,7 @@ class _DashboardPageState extends State<DashboardPage> {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: hasItems ? const Color(0xFF1E293B) : const Color(0xFF64748B),
+              color: hasItems ? AppColors.inkPrimary : AppColors.inkMuted,
             ),
           ),
         ],
@@ -4072,9 +6317,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -4091,18 +6336,18 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Needs attention',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Carcasses or livestock waiting for veterinary disposition',
-            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 16),
           if (flaggedCount == 0)
@@ -4110,7 +6355,7 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
+                color: AppColors.badgeBg(const Color(0xFFF0FDF4), const Color(0xFF10B981)),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFBBF7D0)),
               ),
@@ -4119,14 +6364,14 @@ class _DashboardPageState extends State<DashboardPage> {
                   Container(
                     width: 32,
                     height: 32,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFDCFCE7),
+                    decoration: BoxDecoration(
+                      color: AppColors.badgeBg(const Color(0xFFDCFCE7), const Color(0xFF10B981)),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.check_circle_outline, color: Color(0xFF16A34A), size: 20),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -4135,13 +6380,13 @@ class _DashboardPageState extends State<DashboardPage> {
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
+                            color: AppColors.inkPrimary,
                           ),
                         ),
                         SizedBox(height: 2),
                         Text(
                           'All inspected livestock have passed ante-mortem standards today.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                         ),
                       ],
                     ),
@@ -4157,7 +6402,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
+                    color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFFCA5A5)),
                   ),
@@ -4171,9 +6416,9 @@ class _DashboardPageState extends State<DashboardPage> {
                           children: [
                             Text(
                               'Flagged: $refNo (${item['customer_name'] ?? 'Livestock'})',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: Color(0xFF991B1B)),
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5))),
                             ),
-                            const Text('Requires Ante-Mortem examination or condemnation choice.', style: TextStyle(fontSize: 12, color: Color(0xFFB91C1C))),
+                            Text('Requires Ante-Mortem examination or condemnation choice.', style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFFB91C1C), const Color(0xFFFCA5A5)))),
                           ],
                         ),
                       ),
@@ -4243,9 +6488,9 @@ class _DashboardPageState extends State<DashboardPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -4262,18 +6507,18 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Recent floor activity',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+              color: AppColors.inkPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Latest veterinary inspections & MIC issuances',
-            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
           ),
           const SizedBox(height: 16),
           for (int i = 0; i < activities.length; i++) ...[
@@ -4281,9 +6526,9 @@ class _DashboardPageState extends State<DashboardPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF1F5F9)),
+                border: Border.all(color: AppColors.surfaceAlt),
               ),
               child: Row(
                 children: [
@@ -4299,10 +6544,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   Expanded(
                     child: Text(
                       activities[i]['title'] as String,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E293B),
+                        color: AppColors.inkPrimary,
                       ),
                     ),
                   ),

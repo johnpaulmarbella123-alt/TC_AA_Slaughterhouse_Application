@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../theme.dart';
 
 /// Smooth, compact animated dropdown calendar anchored directly below its trigger button.
 /// Replaces full-screen / center-screen modal `showDatePicker` dialogs.
@@ -200,9 +201,9 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.14),
@@ -225,7 +226,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                 onPressed: () => setPanelState(() {
                   _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month - 1);
                 }),
-                icon: const Icon(Icons.chevron_left, size: 18, color: Color(0xFF334155)),
+                icon: Icon(Icons.chevron_left, size: 18, color: AppColors.inkSecondary),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 splashRadius: 16,
@@ -234,10 +235,10 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                 child: Text(
                   DateFormat('MMMM yyyy').format(_visibleMonth),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppColors.inkPrimary,
                   ),
                 ),
               ),
@@ -245,7 +246,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                 onPressed: () => setPanelState(() {
                   _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + 1);
                 }),
-                icon: const Icon(Icons.chevron_right, size: 18, color: Color(0xFF334155)),
+                icon: Icon(Icons.chevron_right, size: 18, color: AppColors.inkSecondary),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 splashRadius: 16,
@@ -263,7 +264,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF64748B),
+                          color: AppColors.inkMuted,
                         ),
                       ),
                     ),
@@ -284,7 +285,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
               ),
             ),
           ),
-          const Divider(height: 14, color: Color(0xFFE2E8F0)),
+          Divider(height: 14, color: AppColors.surfaceBorder),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -295,7 +296,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                   _closeDropdown();
                 },
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F5132),
+                  foregroundColor: AppColors.accentEmerald,
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -351,7 +352,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                   ? Colors.white
                   : (isOtherMonth || isDisabled)
                       ? Colors.grey.shade300
-                      : const Color(0xFF1E293B),
+                      : AppColors.inkPrimary,
             ),
           ),
         ),
@@ -382,14 +383,14 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.calendar_today_outlined, size: 14, color: Color(0xFF2D6A4F)),
+              Icon(Icons.calendar_today_outlined, size: 14, color: AppColors.accentEmeraldSoft),
               const SizedBox(width: 6),
               Text(
                 widget.label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.inkPrimary,
                 ),
               ),
               const SizedBox(width: 4),
@@ -397,7 +398,7 @@ class _AnimatedDateDropdownState extends State<AnimatedDateDropdown>
                 turns: _isOpen ? 0.5 : 0.0,
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
-                child: const Icon(Icons.keyboard_arrow_down, size: 16, color: Color(0xFF64748B)),
+                child: Icon(Icons.keyboard_arrow_down, size: 16, color: AppColors.inkMuted),
               ),
             ],
           ),

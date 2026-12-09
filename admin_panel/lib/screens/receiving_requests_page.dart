@@ -11,12 +11,14 @@ import '../services/app_settings_service.dart';
 import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
 import '../widgets/animals_in_lot_editor.dart';
+import '../widgets/animated_select_dropdown.dart';
 import '../services/ear_tag_registry_service.dart';
 import '../services/regular_dealers_service.dart';
 import 'package:flutter/services.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
-import '../widgets/staff_notification_bell.dart';
+import '../utils/admin_responsive.dart';
+import '../theme.dart';
 
 class ReceivingRequestsPage extends StatefulWidget {
   final void Function(int moduleIndex, [String? tab])? onNavigate;
@@ -231,7 +233,11 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         customerName = matchedDealer.name; // Keep as official abattoir record name (e.g. D. CERILLO)
       }
 
-      final specialInstruction = (request['special_instruction'] ?? '').toString().trim();
+      final specialInstruction = (request['special_instruction'] ?? '')
+          .toString()
+          .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+          .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+          .trim();
       if (permanentMarking != null && permanentMarking.isNotEmpty) {
         existingMarking = permanentMarking;
         if (specialInstruction.isNotEmpty) {
@@ -241,9 +247,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
             barrierDismissible: false,
             builder: (ctx) => AlertDialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.assignment_outlined, color: Color(0xFFB45309)),
+                  Icon(Icons.assignment_outlined, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                   SizedBox(width: 8),
                   Text('Review Special Instructions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
@@ -258,18 +264,18 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(Icons.speaker_notes, size: 14, color: Color(0xFFB45309)),
+                            Icon(Icons.speaker_notes, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                             SizedBox(width: 5),
-                            Text('Customer Special Instructions:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF92400E))),
+                            Text('Customer Special Instructions:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)))),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -278,7 +284,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Confirm and approve this slaughter request?', style: TextStyle(fontSize: 12, color: Colors.black87)),
+                  Text('Confirm and approve this slaughter request?', style: TextStyle(fontSize: 12, color: AppColors.inkPrimary)),
                 ],
               ),
               actions: [
@@ -306,9 +312,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
           context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.label_important, color: Color(0xFF2D6A4F)),
+                Icon(Icons.label_important, color: AppColors.accentEmeraldSoft),
                 SizedBox(width: 8),
                 Text('Confirm Permanent Customer Marking Tag', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ],
@@ -319,9 +325,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
               children: [
                 Text('Customer: $customerName', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'This is a new meat dealer with their initial slaughter request. Once confirmed, this marking tag will remain permanently locked for all future slaughter requests.',
-                  style: TextStyle(fontSize: 12, color: Colors.black87),
+                  style: TextStyle(fontSize: 12, color: AppColors.inkPrimary),
                 ),
                 if (specialInstruction.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -329,18 +335,18 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(Icons.speaker_notes, size: 14, color: Color(0xFFB45309)),
+                            Icon(Icons.speaker_notes, size: 14, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
                             SizedBox(width: 4),
-                            Text('Customer Special Instructions:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFF92400E))),
+                            Text('Customer Special Instructions:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)))),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -430,7 +436,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                       const SizedBox(height: 4),
                       Text(
                         'Customer livestock details are pre-filled below. Assign a unique Ear-Tag # for every head (tags cannot be duplicated while active and are reusable only after release or dispatch).',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                        style: TextStyle(fontSize: 12, color: AppColors.inkSecondary),
                       ),
                       if (validationBanner != null) ...[
                         const SizedBox(height: 10),
@@ -438,13 +444,13 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
+                            color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFFFCA5A5)),
                           ),
                           child: Text(
                             validationBanner!,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)), fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
@@ -528,7 +534,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         (i) => assignedLot[i].toJson(i),
       );
 
-      // 1. Update request status, locked marking, animal_count, and ear-tagged animals_in_lot
+      // 1. Update request status ('approved' -> Document Verification reviews Proof of Ownership, with permanent Role Doc auto-checked)
       try {
         await supabase
             .from('requests')
@@ -590,7 +596,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
               children: [
                 Icon(Icons.check_circle, color: Colors.white, size: 20),
                 SizedBox(width: 8),
-                Text('Request approved — notification sent to customer'),
+                Text('Request approved — routed to Document Verification'),
               ],
             ),
             backgroundColor: const Color(0xFF38A169),
@@ -700,29 +706,24 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
   // ════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final dateStr = DateFormat('EEEE, MMMM d, yyyy').format(now);
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
-          // ─── TOP HEADER ───
-          _buildHeader(dateStr),
           // ─── CONTENT ───
           Expanded(
             child: _isLoading
-                ? const Center(
+                ? Center(
                     child: CircularProgressIndicator(
-                      color: Color(0xFF2D6A4F),
+                      color: AppColors.accentEmeraldSoft,
                     ),
                   )
                 : RefreshIndicator(
                     onRefresh: _loadRequests,
-                    color: const Color(0xFF2D6A4F),
+                    color: AppColors.accentEmeraldSoft,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: AdminResponsive.pagePadding(context),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -742,99 +743,11 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
   }
 
   // ════════════════════════════════════════════
-  //  HEADER
-  // ════════════════════════════════════════════
-  Widget _buildHeader(String dateStr) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          bottom: BorderSide(color: Colors.grey.shade200, width: 1),
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isCompact = constraints.maxWidth < 720;
-          final titleBlock = const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Receiving & Inspection',
-                style: TextStyle(
-                  fontSize: 24,
-                  height: 32 / 24,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              SizedBox(height: 3),
-              Text(
-                'Livestock intake, walk-in registration, and request approval',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 20 / 14,
-                  fontWeight: FontWeight.w400,
-                  color: Color(0xFF475569),
-                ),
-              ),
-            ],
-          );
-          final actionsBlock = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              StaffNotificationBell(onNavigate: widget.onNavigate ?? (_, [_]) {}),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  dateStr,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF475569),
-                  ),
-                ),
-              ),
-            ],
-          );
-          if (isCompact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                titleBlock,
-                const SizedBox(height: 10),
-                actionsBlock,
-              ],
-            );
-          }
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: titleBlock),
-              const SizedBox(width: 12),
-              actionsBlock,
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  // ════════════════════════════════════════════
   //  SEARCH + NEW ENTRY BUTTON
   // ════════════════════════════════════════════
   Widget _buildSearchAndActions() {
-    return Row(
-      children: [
-        // Search (Compact 250px width, 36px height)
-        SizedBox(
-          width: 250,
-          height: 36,
+    Widget buildSearchField() => SizedBox(
+          height: 38,
           child: TextField(
             controller: _searchController,
             onChanged: (_) => setState(() {}),
@@ -845,17 +758,17 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
               hintText: 'Search by reference or customer...',
               hintStyle: const TextStyle(color: Color(0xFFA0AEC0), fontSize: 13),
               prefixIcon: const Icon(Icons.search, color: Color(0xFFA0AEC0), size: 18),
-              prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+              prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 38),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: AppColors.surfaceAlt,
               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Colors.grey.shade300),
+                borderSide: BorderSide(color: AppColors.surfaceBorderInput),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Colors.grey.shade300),
+                borderSide: BorderSide(color: AppColors.surfaceBorderInput),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -863,23 +776,43 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
               ),
             ),
           ),
+        );
+
+    final newEntryBtn = ElevatedButton.icon(
+      onPressed: () => _showNewReceivingEntryDialog(),
+      icon: const Icon(Icons.add, size: 18),
+      label: const Text('New Receiving Entry'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF1A202C),
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
         ),
-        const Spacer(),
-        ElevatedButton.icon(
-          onPressed: () => _showNewReceivingEntryDialog(),
-          icon: const Icon(Icons.add, size: 20),
-          label: const Text('New Receiving Entry'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1A202C),
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            elevation: 0,
-          ),
-        ),
-      ],
+        elevation: 0,
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 560) {
+          return Row(
+            children: [
+              SizedBox(width: 260, child: buildSearchField()),
+              const Spacer(),
+              newEntryBtn,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            buildSearchField(),
+            const SizedBox(height: 10),
+            newEntryBtn,
+          ],
+        );
+      },
     );
   }
 
@@ -889,9 +822,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
   Widget _buildApprovedSection() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -914,12 +847,12 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Approve Request',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1A202C),
+                    color: AppColors.inkPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -971,14 +904,14 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 16.0),
                             child: DataTable(
-                              headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
-                              headingTextStyle: const TextStyle(
+                              headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
+                              headingTextStyle: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF4A5568),
+                                color: AppColors.inkSecondary,
                                 fontSize: 13,
                               ),
-                              dataTextStyle: const TextStyle(
-                                color: Color(0xFF2D3748),
+                              dataTextStyle: TextStyle(
+                                color: AppColors.inkPrimary,
                                 fontSize: 13,
                               ),
                               columnSpacing: colSpacing,
@@ -1054,11 +987,11 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                                           onPressed: () => _showUpdateApprovedRequestDialog(req),
                                           style: OutlinedButton.styleFrom(
                                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                                            side: BorderSide(color: Colors.grey.shade300),
+                                            side: BorderSide(color: AppColors.surfaceBorderInput),
                                             shape: RoundedRectangleBorder(
                                               borderRadius: BorderRadius.circular(6),
                                             ),
-                                            foregroundColor: const Color(0xFF2D3748),
+                                            foregroundColor: AppColors.inkPrimary,
                                             textStyle: const TextStyle(fontSize: 12),
                                           ),
                                           child: const Text('Update'),
@@ -1126,7 +1059,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           title: Row(
             children: [
-              const Icon(Icons.edit_note, color: Color(0xFF2D6A4F)),
+              Icon(Icons.edit_note, color: AppColors.accentEmeraldSoft),
               const SizedBox(width: 8),
               Text(
                 'Update Approved Request ($refNo)',
@@ -1184,13 +1117,13 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
+                        color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFFCA5A5)),
                       ),
                       child: Text(
                         earTagErrorBanner!,
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+                        style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)), fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -1313,7 +1246,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                     if (isMarketReq) 'market_name': marketNameCtrl.text.trim(),
                     if (isMarketReq) 'market_stall_number': marketStallCtrl.text.trim(),
                     'preferred_date': dateCtrl.text.trim(),
-                    'special_instruction': noteCtrl.text.trim(),
+                    'special_instruction': noteCtrl.text.trim().isEmpty
+                        ? null
+                        : noteCtrl.text.trim(),
                   };
                   try {
                     await supabase.from('requests').update(payload).eq('id', req['id']);
@@ -1374,9 +1309,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.surfaceBorder),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withValues(alpha: 0.08),
@@ -1415,10 +1350,10 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                   _pendingTabIndex == 0
                       ? 'Barangay New Requests'
                       : 'Market New Requests',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1A202C),
+                    color: AppColors.inkPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1472,14 +1407,14 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 16.0),
                             child: DataTable(
-                              headingRowColor: WidgetStateProperty.all(const Color(0xFFF7FAFC)),
-                              headingTextStyle: const TextStyle(
+                              headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
+                              headingTextStyle: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF4A5568),
+                                color: AppColors.inkSecondary,
                                 fontSize: 13,
                               ),
-                              dataTextStyle: const TextStyle(
-                                color: Color(0xFF2D3748),
+                              dataTextStyle: TextStyle(
+                                color: AppColors.inkPrimary,
                                 fontSize: 13,
                               ),
                               columnSpacing: colSpacing,
@@ -1553,9 +1488,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: hasLockedMarking ? const Color(0xFFE8F5E9) : const Color(0xFFFFFBEB),
+                              color: hasLockedMarking ? const Color(0xFFE8F5E9) : AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                               borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: hasLockedMarking ? const Color(0xFFA5D6A7) : const Color(0xFFFDE68A)),
+                              border: Border.all(color: hasLockedMarking ? const Color(0xFFA5D6A7) : AppColors.badgeBorder(const Color(0xFFF59E0B))),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1563,7 +1498,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                                 Icon(
                                   hasLockedMarking ? Icons.lock : Icons.edit_note,
                                   size: 11,
-                                  color: hasLockedMarking ? const Color(0xFF2E7D32) : const Color(0xFFB45309),
+                                  color: hasLockedMarking ? const Color(0xFF2E7D32) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -1571,7 +1506,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11,
-                                    color: hasLockedMarking ? const Color(0xFF2E7D32) : const Color(0xFFB45309),
+                                    color: hasLockedMarking ? const Color(0xFF2E7D32) : AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                                   ),
                                 ),
                               ],
@@ -1589,14 +1524,14 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                                   margin: const EdgeInsets.only(top: 2),
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFFEF3C7),
+                                    color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                                     borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(color: const Color(0xFFFDE68A)),
+                                    border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
                                   ),
-                                  child: const Text('Rescheduled',
+                                  child: Text('Rescheduled',
                                       style: TextStyle(
                                           fontSize: 10,
-                                          color: Color(0xFF92400E),
+                                          color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                                           fontWeight: FontWeight.bold)),
                                 ),
                             ],
@@ -1664,21 +1599,21 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
           decoration: BoxDecoration(
-            color: const Color(0xFFFEF3C7),
+            color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.6)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.assignment_outlined, size: 12, color: Color(0xFFB45309)),
+              Icon(Icons.assignment_outlined, size: 12, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D))),
               SizedBox(width: 4),
               Text(
                 'Special Note',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFFB45309),
+                  color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)),
                 ),
               ),
             ],
@@ -1698,10 +1633,10 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
+                color: AppColors.badgeBg(const Color(0xFFFEF3C7), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.assignment_outlined, color: Color(0xFFB45309), size: 20),
+              child: Icon(Icons.assignment_outlined, color: AppColors.badgeFg(const Color(0xFFB45309), const Color(0xFFFCD34D)), size: 20),
             ),
             const SizedBox(width: 10),
             const Text('Customer Special Instructions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -1715,11 +1650,11 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
               Row(
                 children: [
                   if (refNo != null)
-                    Text(refNo, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF2D6A4F))),
+                    Text(refNo, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.accentEmeraldSoft)),
                   if (refNo != null && customerName != null)
                     const Text(' • ', style: TextStyle(color: Colors.grey)),
                   if (customerName != null)
-                    Text(customerName, style: const TextStyle(fontSize: 13, color: Color(0xFF4A5568), fontWeight: FontWeight.w500)),
+                    Text(customerName, style: TextStyle(fontSize: 13, color: AppColors.inkSecondary, fontWeight: FontWeight.w500)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1728,12 +1663,15 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
+                color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFFDE68A)),
+                border: Border.all(color: AppColors.badgeBorder(const Color(0xFFF59E0B))),
               ),
               child: Text(
-                text,
+                text
+                    .replaceAll(RegExp(r'\[WALK_IN\]\s*'), '')
+                    .replaceAll(RegExp(r'\[PHONE:[^\]]+\]\s*\|?\s*'), '')
+                    .trim(),
                 style: const TextStyle(fontSize: 13.5, color: Color(0xFF78350F), height: 1.4),
               ),
             ),
@@ -1767,10 +1705,10 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         decoration: BoxDecoration(
-          color: isActive ? const Color(0xFFF7FAFC) : Colors.transparent,
+          color: isActive ? AppColors.tableHeaderBg : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isActive ? Colors.grey.shade300 : Colors.grey.shade200,
+            color: isActive ? AppColors.surfaceBorderInput : AppColors.surfaceBorder,
           ),
         ),
         child: Text(
@@ -1778,7 +1716,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-            color: isActive ? const Color(0xFF2D3748) : const Color(0xFF718096),
+            color: isActive ? AppColors.inkPrimary : const Color(0xFF718096),
           ),
         ),
       ),
@@ -1869,13 +1807,13 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7FAFC),
+        color: AppColors.tableHeaderBg,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(color: AppColors.surfaceBorderInput),
       ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 10, color: Color(0xFF4A5568)),
+        style: TextStyle(fontSize: 10, color: AppColors.inkSecondary),
       ),
     );
   }
@@ -2174,19 +2112,27 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
       }
 
       // B. Add returning customers from requests who aren't in the default dealers roster
+      //    (skip any dealer explicitly deleted/tombstoned from Meat Dealers Directory)
       historyByName.forEach((upperName, hist) {
         if (!processedNames.contains(upperName)) {
-          processedNames.add(upperName);
           final rawName = hist['customer_name']?.toString() ?? upperName;
-          final mark = (hist['customer_marking'] ?? hist['marking'] ?? '').toString();
           final cat = (hist['request_type'] ?? 'barangay').toString().toLowerCase();
+          final uid = hist['user_id']?.toString();
+          if (dealersService.isDealerTombstoned(
+            userId: uid,
+            name: rawName,
+            category: cat,
+          )) {
+            return;
+          }
+          processedNames.add(upperName);
+          final mark = (hist['customer_marking'] ?? hist['marking'] ?? '').toString();
           final phone = hist['contact_number']?.toString();
           final mun = hist['municipality']?.toString();
           final brgy = hist['barangay']?.toString();
           final stall = hist['market_stall_number']?.toString();
           final store = hist['market_name']?.toString();
           final usualAnimal = hist['livestock_type']?.toString();
-          final uid = hist['user_id']?.toString();
 
           directory.add(_CustomerLookupItem(
             name: rawName,
@@ -2320,7 +2266,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             return Dialog(
-              backgroundColor: Colors.white,
+              backgroundColor: AppColors.surfaceCard,
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               child: Container(
@@ -2336,23 +2282,23 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
+                              color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.person_add_alt_1_rounded, color: Color(0xFF0F5132), size: 20),
+                            child: Icon(Icons.person_add_alt_1_rounded, color: AppColors.accentEmerald, size: 20),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   'Register Walk-In Meat Dealer',
-                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
                                 ),
                                 Text(
                                   'Add dealer to the official Meat Dealers Directory first',
-                                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                  style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                                 ),
                               ],
                             ),
@@ -2366,7 +2312,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                           padding: const EdgeInsets.all(10),
                           margin: const EdgeInsets.only(bottom: 14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
+                            color: AppColors.badgeBg(const Color(0xFFFEF2F2), const Color(0xFFEF4444)),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFFFCA5A5)),
                           ),
@@ -2377,14 +2323,14 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                               Expanded(
                                 child: Text(
                                   errorMsg!,
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B), fontWeight: FontWeight.w500),
+                                  style: TextStyle(fontSize: 12, color: AppColors.badgeFg(const Color(0xFF991B1B), const Color(0xFFFCA5A5)), fontWeight: FontWeight.w500),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ],
-                      const Text('Dealer Full Name *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                      Text('Dealer Full Name *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                       const SizedBox(height: 6),
                       TextField(
                         controller: nameCtrl,
@@ -2399,15 +2345,15 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                         decoration: InputDecoration(
                           hintText: 'e.g. Juan Dela Cruz',
                           filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
+                          fillColor: AppColors.surfaceAlt,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                         ),
                         style: const TextStyle(fontSize: 13.5),
                       ),
                       const SizedBox(height: 14),
-                      const Text('Dealer Category *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                      Text('Dealer Category *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                       const SizedBox(height: 6),
                       Row(
                         children: [
@@ -2418,10 +2364,10 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                                 decoration: BoxDecoration(
-                                  color: selectedCategory == 'barangay' ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                                  color: selectedCategory == 'barangay' ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.surfaceAlt,
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: selectedCategory == 'barangay' ? const Color(0xFF0F5132) : Colors.grey.shade300,
+                                    color: selectedCategory == 'barangay' ? const Color(0xFF0F5132) : AppColors.surfaceBorderInput,
                                     width: selectedCategory == 'barangay' ? 1.5 : 1,
                                   ),
                                 ),
@@ -2431,7 +2377,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: selectedCategory == 'barangay' ? const Color(0xFF0F5132) : const Color(0xFF475569),
+                                      color: selectedCategory == 'barangay' ? const Color(0xFF0F5132) : AppColors.inkSecondary,
                                     ),
                                   ),
                                 ),
@@ -2446,10 +2392,10 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                                 decoration: BoxDecoration(
-                                  color: selectedCategory == 'market' ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                                  color: selectedCategory == 'market' ? AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)) : AppColors.surfaceAlt,
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: selectedCategory == 'market' ? const Color(0xFF0F5132) : Colors.grey.shade300,
+                                    color: selectedCategory == 'market' ? const Color(0xFF0F5132) : AppColors.surfaceBorderInput,
                                     width: selectedCategory == 'market' ? 1.5 : 1,
                                   ),
                                 ),
@@ -2459,7 +2405,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: selectedCategory == 'market' ? const Color(0xFF0F5132) : const Color(0xFF475569),
+                                      color: selectedCategory == 'market' ? const Color(0xFF0F5132) : AppColors.inkSecondary,
                                     ),
                                   ),
                                 ),
@@ -2475,7 +2421,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('Permanent Marking *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                                Text('Permanent Marking *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: markingCtrl,
@@ -2487,9 +2433,9 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                   decoration: InputDecoration(
                                     hintText: 'e.g. JDC',
                                     filled: true,
-                                    fillColor: const Color(0xFFF8FAFC),
+                                    fillColor: AppColors.surfaceAlt,
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                                     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                                   ),
                                   style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
@@ -2502,7 +2448,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('Contact / Phone No. *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                                Text('Contact / Phone No. *', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: phoneCtrl,
@@ -2514,9 +2460,9 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                   decoration: InputDecoration(
                                     hintText: 'e.g. 0917-123-4567',
                                     filled: true,
-                                    fillColor: const Color(0xFFF8FAFC),
+                                    fillColor: AppColors.surfaceAlt,
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                                     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF0F5132), width: 1.5)),
                                   ),
                                   style: const TextStyle(fontSize: 13.5),
@@ -2868,6 +2814,25 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         }
       }
 
+      // Verify matchedUserId actually exists in public.profiles (prevents 23503 FK error
+      // when selecting a deleted customer or stale regular_dealers entry)
+      if (matchedUserId != null && matchedUserId.trim().isNotEmpty) {
+        try {
+          final existingProfile = await widget.supabase
+              .from('profiles')
+              .select('id')
+              .eq('id', matchedUserId.trim())
+              .maybeSingle();
+          if (existingProfile == null) {
+            matchedUserId = null;
+          }
+        } catch (_) {
+          matchedUserId = null;
+        }
+      } else {
+        matchedUserId = null;
+      }
+
       final contactStr = _contactNumberCtrl.text.trim();
       final walkInLotJson = List.generate(
         _walkInLot.length,
@@ -2887,9 +2852,51 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         'market_name': !_isBarangay ? _marketNameCtrl.text.trim() : null,
         'marking': _markingCtrl.text.trim(),
         'preferred_date': DateTime.now().toIso8601String().split('T')[0], // today's date
-        'special_instruction': contactStr.isNotEmpty ? '[WALK_IN] [PHONE:$contactStr]' : '[WALK_IN]',
+        'special_instruction': null,
         'status': _isSeparateFacility ? 'slaughter_started' : 'approved', // Separate Facility bypasses Doc Verification directly into Slaughter & Inspection
       };
+
+      // Helper: resolve a guaranteed valid profile UUID if requests.user_id requires a non-null FK
+      Future<String?> resolveValidFallbackUserId() async {
+        await AppSettingsService.instance.ensureAdminAuthSession();
+        final currentAdminUser = widget.supabase.auth.currentUser;
+        final currentAdminUid = currentAdminUser?.id;
+        if (currentAdminUid != null && currentAdminUid.isNotEmpty) {
+          try {
+            final adminProf = await widget.supabase
+                .from('profiles')
+                .select('id')
+                .eq('id', currentAdminUid)
+                .maybeSingle();
+            if (adminProf != null) return currentAdminUid;
+            // Auto-create missing profile row for the signed-in admin/staff user
+            await widget.supabase.from('profiles').upsert({
+              'id': currentAdminUid,
+              'email': currentAdminUser?.email ?? '',
+              'display_name': AppSettingsService.instance.profileName.isNotEmpty
+                  ? AppSettingsService.instance.profileName
+                  : 'Slaughterhouse Admin',
+              'role': AppSettingsService.instance.currentRole.toLowerCase(),
+            });
+            return currentAdminUid;
+          } catch (profErr) {
+            debugPrint('Fallback admin profile check/upsert note: $profErr');
+          }
+        }
+        // Last resort: pick any existing admin/staff profile row so FK never fails
+        try {
+          final anyAdmin = await widget.supabase
+              .from('profiles')
+              .select('id')
+              .inFilter('role', ['admin', 'clerk', 'inspector'])
+              .limit(1)
+              .maybeSingle();
+          if (anyAdmin != null && anyAdmin['id'] != null) {
+            return anyAdmin['id'].toString();
+          }
+        } catch (_) {}
+        return null;
+      }
 
       Map<String, dynamic> insertedRow;
       try {
@@ -2902,26 +2909,34 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
             .select()
             .single();
       } catch (err) {
-        debugPrint('Direct insert error: $err. Trying with admin session and auth fallback...');
-        await AppSettingsService.instance.ensureAdminAuthSession();
-        final currentAdminUid = widget.supabase.auth.currentUser?.id;
+        debugPrint('Direct insert error: $err. Trying with validated fallback user_id...');
+        final fallbackUid = await resolveValidFallbackUserId();
+        final safePayload = Map<String, dynamic>.from(basePayload);
+        if (fallbackUid != null) {
+          safePayload['user_id'] = safePayload['user_id'] ?? fallbackUid;
+        } else {
+          safePayload.remove('user_id');
+        }
         try {
           insertedRow = await widget.supabase
               .from('requests')
               .insert({
-                ...basePayload,
+                ...safePayload,
                 if (contactStr.isNotEmpty) 'contact_number': contactStr,
-                'user_id': basePayload['user_id'] ?? currentAdminUid,
               })
               .select()
               .single();
         } catch (_) {
+          // Retry without contact_number (in case column is absent) and with validated fallbackUid
+          final minimalPayload = Map<String, dynamic>.from(basePayload);
+          if (fallbackUid != null) {
+            minimalPayload['user_id'] = fallbackUid;
+          } else {
+            minimalPayload.remove('user_id');
+          }
           insertedRow = await widget.supabase
               .from('requests')
-              .insert({
-                ...basePayload,
-                'user_id': currentAdminUid,
-              })
+              .insert(minimalPayload)
               .select()
               .single();
         }
@@ -3011,9 +3026,9 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Header ──
-              const Text(
+              Text(
                 'New Animal Receiving & Inspection',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1A202C)),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
               ),
               const SizedBox(height: 4),
               const Text(
@@ -3023,7 +3038,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
               const SizedBox(height: 24),
 
               // ── Request Type Toggle ──
-              const Text('Request Type', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748))),
+              Text('Request Type', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary)),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -3073,27 +3088,27 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.surfaceAlt,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppColors.surfaceBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, size: 16, color: Color(0xFF475569)),
+                      Icon(Icons.info_outline, size: 16, color: AppColors.inkSecondary),
                       const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Select a registered meat dealer from the directory, or register a new walk-in dealer first.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkSecondary),
                         ),
                       ),
                       const SizedBox(width: 8),
                       TextButton.icon(
                         onPressed: _showQuickRegisterDealerDialog,
-                        icon: const Icon(Icons.person_add_alt_1_rounded, size: 15, color: Color(0xFF0F5132)),
-                        label: const Text(
+                        icon: Icon(Icons.person_add_alt_1_rounded, size: 15, color: AppColors.accentEmerald),
+                        label: Text(
                           'Register New Dealer',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F5132)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.accentEmerald),
                         ),
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -3109,7 +3124,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
+                    color: AppColors.badgeBg(const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFFF59E0B)),
                   ),
@@ -3118,18 +3133,18 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                     children: [
                       const Icon(Icons.warning_amber_rounded, size: 20, color: Color(0xFFD97706)),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Dealer Not Registered in Meat Dealers Directory',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                             ),
                             SizedBox(height: 2),
                             Text(
                               'Walk-in meat dealers must be registered in the Meat Dealers Directory first before saving a slaughter request.',
-                              style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E)),
+                              style: TextStyle(fontSize: 11.5, color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D))),
                             ),
                           ],
                         ),
@@ -3157,7 +3172,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
+                    color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFF6EE7B7)),
                   ),
@@ -3169,7 +3184,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                         child: Text(
                           'Registered Meat Dealer: ${_matchedRegisteredDealer!.name}'
                           '${_matchedRegisteredDealer!.markings.isNotEmpty ? ' • Permanent Marking: ${_matchedRegisteredDealer!.markings}' : ''}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF065F46)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.accentEmerald),
                         ),
                       ),
                     ],
@@ -3181,11 +3196,17 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
               // ── Animal Type ──
               _buildLabel('Animal Type'),
               const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedAnimalType,
-                hint: const Text('Select Type', style: TextStyle(fontSize: 13)),
-                decoration: _dropdownDecoration(),
-                items: _animalTypes.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+              AnimatedSelectDropdown<String?>(
+                value: _selectedAnimalType,
+                items: _animalTypes,
+                labelBuilder: (t) => t ?? 'Select Type',
+                placeholder: 'Select Type',
+                isExpanded: true,
+                backgroundColor: AppColors.surfaceCard,
+                borderColor: AppColors.surfaceBorderInput,
+                textColor: AppColors.inkPrimary,
+                iconColor: AppColors.inkMuted,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 onChanged: (v) => setState(() => _selectedAnimalType = v),
               ),
               const SizedBox(height: 16),
@@ -3226,11 +3247,11 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.verified, size: 14, color: Color(0xFF2D6A4F)),
+                          Icon(Icons.verified, size: 14, color: AppColors.accentEmeraldSoft),
                           const SizedBox(width: 4),
-                          const Text(
+                          Text(
                             'Verified Permanent Marking',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2D6A4F)),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.accentEmeraldSoft),
                           ),
                           const SizedBox(width: 8),
                           InkWell(
@@ -3259,10 +3280,10 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: _isSeparateFacility ? const Color(0xFFFFF7ED) : const Color(0xFFF7FAFC),
+                  color: _isSeparateFacility ? const Color(0xFFFFF7ED) : AppColors.tableHeaderBg,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: _isSeparateFacility ? const Color(0xFFEA580C) : Colors.grey.shade300,
+                    color: _isSeparateFacility ? const Color(0xFFEA580C) : AppColors.surfaceBorderInput,
                     width: _isSeparateFacility ? 1.5 : 1,
                   ),
                 ),
@@ -3273,7 +3294,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                       children: [
                         Icon(
                           Icons.bolt_rounded,
-                          color: _isSeparateFacility ? const Color(0xFFC2410C) : Colors.grey.shade600,
+                          color: _isSeparateFacility ? const Color(0xFFC2410C) : AppColors.inkMuted,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
@@ -3286,7 +3307,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.bold,
-                                  color: _isSeparateFacility ? const Color(0xFF9A3412) : const Color(0xFF2D3748),
+                                  color: _isSeparateFacility ? const Color(0xFF9A3412) : AppColors.inkPrimary,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -3294,7 +3315,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                 'For livestock that died due to stress, heat stroke, or accidental (non-infectious) causes. Bypasses standard slaughterhouse queue for immediate slaughter.',
                                 style: TextStyle(
                                   fontSize: 11.5,
-                                  color: _isSeparateFacility ? const Color(0xFFC2410C) : Colors.grey.shade600,
+                                  color: _isSeparateFacility ? const Color(0xFFC2410C) : AppColors.inkMuted,
                                   height: 1.3,
                                 ),
                               ),
@@ -3315,15 +3336,18 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF9A3412)),
                       ),
                       const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedEmergencyCause,
-                        decoration: _dropdownDecoration(),
-                        items: _emergencyCauses
-                            .map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 13))))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedEmergencyCause = v);
-                        },
+                      AnimatedSelectDropdown<String>(
+                        value: _selectedEmergencyCause,
+                        items: _emergencyCauses,
+                        labelBuilder: (c) => c,
+                        isExpanded: true,
+                        openUpward: true,
+                        backgroundColor: AppColors.surfaceCard,
+                        borderColor: AppColors.surfaceBorderInput,
+                        textColor: AppColors.inkPrimary,
+                        iconColor: AppColors.inkMuted,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        onChanged: (v) => setState(() => _selectedEmergencyCause = v),
                       ),
                     ],
                   ],
@@ -3341,13 +3365,13 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                         children: [
                           const Icon(Icons.info_outline, size: 15, color: Color(0xFFD97706)),
                           const SizedBox(width: 6),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Register dealer above to enable saving',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF92400E),
+                                color: AppColors.badgeFg(const Color(0xFF92400E), const Color(0xFFFCD34D)),
                               ),
                             ),
                           ),
@@ -3360,7 +3384,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                     onPressed: _isSaving ? null : () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                      side: BorderSide(color: Colors.grey.shade300),
+                      side: BorderSide(color: AppColors.surfaceBorderInput),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       foregroundColor: const Color(0xFF4A5568),
                     ),
@@ -3400,7 +3424,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         readOnly: true,
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         decoration: _dropdownDecoration().copyWith(
-          prefixIcon: const Icon(Icons.location_on, color: Color(0xFF2D6A4F), size: 18),
+          prefixIcon: Icon(Icons.location_on, color: AppColors.accentEmeraldSoft, size: 18),
           suffixIcon: const Padding(
             padding: EdgeInsets.only(right: 12),
             child: Tooltip(
@@ -3415,57 +3439,57 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
       // Municipality
       _buildLabel('City / Municipality'),
       const SizedBox(height: 6),
-      DropdownButtonFormField<String>(
-              initialValue: _selectedMunicipality,
-              isExpanded: true,
-              hint: const Text('Select Municipality', style: TextStyle(fontSize: 13)),
-              decoration: _dropdownDecoration(),
-              items: _municipalities.map<DropdownMenuItem<String>>((m) {
-                return DropdownMenuItem<String>(
-                  value: m['name'] as String,
-                  child: Text(m['name'] as String, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                );
-              }).toList(),
-              onChanged: (value) {
-                final selected = _municipalities.firstWhere((m) => m['name'] == value);
-                setState(() {
-                  _selectedMunicipality = value;
-                  _selectedMunicipalityCode = selected['code'] as String;
-                  _selectedBarangay = null;
-                  _syncOriginToUneditedHeads();
-                });
-                _loadBarangays(_selectedMunicipalityCode!);
-              },
-            ),
+      AnimatedSelectDropdown<String?>(
+        value: _selectedMunicipality,
+        items: _municipalities.map<String>((m) => m['name'] as String).toList(),
+        labelBuilder: (m) => m ?? 'Select Municipality',
+        placeholder: 'Select Municipality',
+        isExpanded: true,
+        backgroundColor: AppColors.surfaceCard,
+        borderColor: AppColors.surfaceBorderInput,
+        textColor: AppColors.inkPrimary,
+        iconColor: AppColors.inkMuted,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onChanged: (value) {
+          if (value == null) return;
+          final selected = _municipalities.firstWhere((m) => m['name'] == value);
+          setState(() {
+            _selectedMunicipality = value;
+            _selectedMunicipalityCode = selected['code'] as String;
+            _selectedBarangay = null;
+            _syncOriginToUneditedHeads();
+          });
+          _loadBarangays(_selectedMunicipalityCode!);
+        },
+      ),
       const SizedBox(height: 16),
 
       // Barangay
       _buildLabel('Barangay'),
       const SizedBox(height: 6),
       _isLoadingBarangays
-          ? const SizedBox(
+          ? SizedBox(
               height: 48,
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF2D6A4F))),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accentEmeraldSoft)),
             )
-          : DropdownButtonFormField<String>(
-              initialValue: _selectedBarangay,
+          : AnimatedSelectDropdown<String?>(
+              value: _selectedBarangay,
+              items: _barangays.map<String>((b) => b['name'] as String).toList(),
+              labelBuilder: (b) => b ?? 'Select Barangay',
+              placeholder: 'Select Barangay',
               isExpanded: true,
-              hint: const Text('Select Barangay', style: TextStyle(fontSize: 13)),
-              decoration: _dropdownDecoration(),
-              items: _barangays.map<DropdownMenuItem<String>>((b) {
-                return DropdownMenuItem<String>(
-                  value: b['name'] as String,
-                  child: Text(b['name'] as String, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                );
-              }).toList(),
-              onChanged: _selectedMunicipality == null
-                  ? null
-                  : (value) {
-                      setState(() {
-                        _selectedBarangay = value;
-                        _syncOriginToUneditedHeads();
-                      });
-                    },
+              enabled: _selectedMunicipality != null,
+              backgroundColor: AppColors.surfaceCard,
+              borderColor: AppColors.surfaceBorderInput,
+              textColor: AppColors.inkPrimary,
+              iconColor: AppColors.inkMuted,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              onChanged: (value) {
+                setState(() {
+                  _selectedBarangay = value;
+                  _syncOriginToUneditedHeads();
+                });
+              },
             ),
     ];
   }
@@ -3526,7 +3550,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
           border: Border.all(
             color: isActive
                 ? (isBarangay ? const Color(0xFF38A169) : const Color(0xFF3182CE))
-                : Colors.grey.shade300,
+                : AppColors.surfaceBorderInput,
             width: isActive ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(10),
@@ -3555,7 +3579,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
   }
 
   Widget _buildLabel(String text) {
-    return Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF2D3748)));
+    return Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkPrimary));
   }
 
   Widget _buildTextField(
@@ -3577,16 +3601,16 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
       style: TextStyle(
         fontSize: 13,
         fontWeight: readOnly ? FontWeight.bold : FontWeight.normal,
-        color: readOnly ? const Color(0xFF2D6A4F) : const Color(0xFF2D3748),
+        color: readOnly ? const Color(0xFF2D6A4F) : AppColors.inkPrimary,
       ),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
         filled: true,
-        fillColor: readOnly ? const Color(0xFFF0FFF4) : const Color(0xFFF7FAFC),
+        fillColor: readOnly ? const Color(0xFFF0FFF4) : AppColors.tableHeaderBg,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: readOnly ? const Color(0xFF81C784) : Colors.grey.shade300)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: readOnly ? const Color(0xFF81C784) : AppColors.surfaceBorderInput)),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2D6A4F), width: 1.5)),
       ),
     );
@@ -3637,8 +3661,8 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                     hintText: 'Type surname, full name, or marking (e.g. Bondad, 4)...',
                     hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                     filled: true,
-                    fillColor: const Color(0xFFF7FAFC),
-                    prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF2D6A4F)),
+                    fillColor: AppColors.tableHeaderBg,
+                    prefixIcon: Icon(Icons.search, size: 18, color: AppColors.accentEmeraldSoft),
                     suffixIcon: controller.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear, size: 16),
@@ -3652,8 +3676,8 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                           )
                         : null,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
                     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2D6A4F), width: 1.5)),
                   ),
                 );
@@ -3664,7 +3688,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                   child: Material(
                     elevation: 8,
                     borderRadius: BorderRadius.circular(8),
-                    color: Colors.white,
+                    color: AppColors.surfaceCard,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: constraints.maxWidth,
@@ -3674,7 +3698,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                         shrinkWrap: true,
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         itemCount: options.length,
-                        separatorBuilder: (context, index) => Divider(height: 1, color: Colors.grey.shade200),
+                        separatorBuilder: (context, index) => Divider(height: 1, color: AppColors.surfaceBorder),
                         itemBuilder: (context, index) {
                           final item = options.elementAt(index);
                           final isMarket = item.category == 'market';
@@ -3686,7 +3710,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                 Expanded(
                                   child: Text(
                                     item.name,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1A202C)),
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.inkPrimary),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
@@ -3701,7 +3725,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                                     ),
                                     child: Text(
                                       'Mark: ${item.markings}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF2D6A4F)),
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: AppColors.accentEmeraldSoft),
                                     ),
                                   ),
                                 ],
@@ -3711,7 +3735,7 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
                               '${isMarket ? 'Market Dealer' : 'Barangay Dealer'}'
                               '${item.phone != null && item.phone!.isNotEmpty ? ' • ${item.phone}' : ''}'
                               '${item.usualAnimalType != null ? ' • Usual: ${item.usualAnimalType}' : ''}',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
                             ),
                             leading: Icon(
                               isMarket ? Icons.storefront : Icons.home_work_outlined,
@@ -3770,10 +3794,10 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
   InputDecoration _dropdownDecoration() {
     return InputDecoration(
       filled: true,
-      fillColor: const Color(0xFFF7FAFC),
+      fillColor: AppColors.tableHeaderBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: AppColors.surfaceBorderInput)),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2D6A4F), width: 1.5)),
     );
   }
@@ -3809,12 +3833,12 @@ class _RejectDialogState extends State<_RejectDialog> {
             child: const Icon(Icons.block, color: Color(0xFFE53E3E), size: 22),
           ),
           const SizedBox(width: 12),
-          const Text(
+          Text(
             'Reject Request',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF2D3748),
+              color: AppColors.inkPrimary,
             ),
           ),
         ],
@@ -3837,14 +3861,14 @@ class _RejectDialogState extends State<_RejectDialog> {
               inputFormatters: const [SentencesCapitalizationFormatter()],
               decoration: InputDecoration(
                 filled: true,
-                fillColor: const Color(0xFFF7FAFC),
+                fillColor: AppColors.tableHeaderBg,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
+                  borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
+                  borderSide: BorderSide(color: AppColors.surfaceBorderInput),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),

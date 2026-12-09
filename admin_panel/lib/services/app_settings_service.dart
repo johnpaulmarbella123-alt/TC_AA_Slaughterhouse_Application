@@ -117,7 +117,7 @@ class StaffAccount {
 
   static String normalizeRole(String rawRole) {
     final r = rawRole.trim().toLowerCase();
-    if (r == 'super admin' || r == 'superadmin' || r == 'admin') return 'Admin';
+    if (r == 'super admin' || r == 'superadmin' || r == 'super_admin' || r == 'admin') return 'Admin';
     if (r.contains('inspector')) return 'Inspector';
     if (r == 'clerk' ||
         r == 'receiving clerk' ||
@@ -210,7 +210,7 @@ class SlaughterScheduleCapacity {
         openingTime: json['openingTime']?.toString() ?? '05:00',
         closingTime: json['closingTime']?.toString() ?? '17:00',
         cutoffTime: json['cutoffTime']?.toString() ?? '15:00',
-        maxHeadsPerDay: (json['maxHeadsPerDay'] as num?)?.toInt() ?? 100,
+        maxHeadsPerDay: (json['maxHeadsPerDay'] as num?)?.toInt() ?? 300,
         maxHogPerDay: (json['maxHogPerDay'] as num?)?.toInt() ?? 60,
         maxCattlePerDay: (json['maxCattlePerDay'] as num?)?.toInt() ?? 20,
         maxCarabaoPerDay: (json['maxCarabaoPerDay'] as num?)?.toInt() ?? 10,
@@ -536,16 +536,41 @@ class AppSettingsService extends ChangeNotifier {
               ? jsonDecode(rawVal) as List
               : (rawVal as List);
           _staffAccounts.clear();
+          bool normalizedLegacyRoles = false;
           for (var item in decoded) {
+            StaffAccount? acct;
             if (item is Map<String, dynamic>) {
-              _staffAccounts.add(StaffAccount.fromJson(item));
+              acct = StaffAccount.fromJson(item);
             } else if (item is Map) {
-              _staffAccounts.add(StaffAccount.fromJson(Map<String, dynamic>.from(item)));
+              acct = StaffAccount.fromJson(Map<String, dynamic>.from(item));
             }
+            if (acct != null) {
+              final rawRole = (item is Map ? (item['role']?.toString() ?? '') : acct.role);
+              final normalized = StaffAccount.normalizeRole(acct.role);
+              if (acct.email.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com' &&
+                  normalized != 'Admin') {
+                acct.role = 'Admin';
+                normalizedLegacyRoles = true;
+              } else if (rawRole.trim().toLowerCase() == 'super admin' ||
+                  rawRole.trim().toLowerCase() == 'superadmin' ||
+                  rawRole.trim().toLowerCase() == 'super_admin') {
+                acct.role = 'Admin';
+                normalizedLegacyRoles = true;
+              }
+              _staffAccounts.add(acct);
+            }
+          }
+          if (_profileEmail.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com') {
+            _currentRole = 'Admin';
+          } else {
+            _currentRole = StaffAccount.normalizeRole(_currentRole);
           }
           final prefs = await SharedPreferences.getInstance();
           final list = _staffAccounts.map((s) => s.toJson()).toList();
           await prefs.setString('app_staff_json', jsonEncode(list));
+          if (normalizedLegacyRoles) {
+            await _saveStaffToPrefs();
+          }
           debugPrint('reloadFromSupabase: Loaded ${_staffAccounts.length} staff accounts.');
           await _ensureAdminAuth();
         }
@@ -572,6 +597,54 @@ class AppSettingsService extends ChangeNotifier {
         }
       } catch (e) {
         debugPrint('reloadFromSupabase schedule error: $e');
+      }
+
+      // 4. Reload Appearance & Branding
+      try {
+        final appRow = await client
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'appearance')
+            .maybeSingle();
+        if (appRow != null && appRow['value'] != null) {
+          final rawVal = appRow['value'];
+          final Map<String, dynamic> decoded = rawVal is String
+              ? jsonDecode(rawVal) as Map<String, dynamic>
+              : Map<String, dynamic>.from(rawVal as Map);
+          final logo = decoded['cityLogoPath']?.toString().trim();
+          final title = decoded['headerTitle']?.toString().trim();
+          final subtitle = decoded['headerSubtitle']?.toString().trim();
+          if (logo != null && logo.isNotEmpty) _cityLogoPath = logo;
+          bool migratedLegacyTitle = false;
+          if (title != null && title.isNotEmpty) {
+            if (title.toLowerCase() == 'city abattoir system') {
+              _headerTitle = 'TC "AA" Slaughterhouse';
+              migratedLegacyTitle = true;
+            } else {
+              _headerTitle = title;
+            }
+          }
+          if (subtitle != null && subtitle.isNotEmpty) _headerSubtitle = subtitle;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('app_city_logo', _cityLogoPath);
+          await prefs.setString('app_header_title', _headerTitle);
+          await prefs.setString('app_header_subtitle', _headerSubtitle);
+          if (migratedLegacyTitle) {
+            try {
+              await client.from('system_settings').upsert({
+                'key': 'appearance',
+                'value': {
+                  'cityLogoPath': _cityLogoPath,
+                  'headerTitle': _headerTitle,
+                  'headerSubtitle': _headerSubtitle,
+                },
+                'updated_at': DateTime.now().toIso8601String(),
+              });
+            } catch (_) {}
+          }
+        }
+      } catch (e) {
+        debugPrint('reloadFromSupabase appearance error: $e');
       }
 
       notifyListeners();
@@ -643,10 +716,11 @@ class AppSettingsService extends ChangeNotifier {
   }
 
   String _currentRole = 'Admin';
-  String get currentRole => _currentRole;
-  bool get isSuperAdmin => false;
-  bool get isAdmin => _currentRole == 'Admin';
-  bool get isAdminOrSuperAdmin => _currentRole == 'Admin';
+  String get currentRole => StaffAccount.normalizeRole(_currentRole);
+  bool get isAdmin =>
+      StaffAccount.normalizeRole(_currentRole) == 'Admin';
+  bool get isSuperAdmin => isAdmin;
+  bool get isAdminOrSuperAdmin => isAdmin;
 
   void setCurrentRole(String role) {
     _currentRole = StaffAccount.normalizeRole(role);
@@ -663,7 +737,9 @@ class AppSettingsService extends ChangeNotifier {
       _activeStaffOverrideEmail = staff.email;
       _profileName = staff.fullName;
       _profileEmail = staff.email;
-      _currentRole = StaffAccount.normalizeRole(staff.role);
+      _currentRole = staff.email.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com'
+          ? 'Admin'
+          : StaffAccount.normalizeRole(staff.role);
       await prefs.setString('active_staff_override_email', staff.email);
       await _saveProfileToPrefs();
       notifyListeners();
@@ -708,6 +784,23 @@ class AppSettingsService extends ChangeNotifier {
       notifyListeners();
       await _saveStaffToPrefs();
       final s = _staffAccounts[idx];
+      try {
+        await Supabase.instance.client.rpc('super_admin_update_staff_role', params: {
+          'p_target_email': s.email,
+          'p_new_role': s.role.toLowerCase(),
+        });
+      } catch (_) {
+        try {
+          await Supabase.instance.client.rpc('super_admin_sync_staff_profile', params: {
+            'p_target_email': s.email,
+            'p_full_name': s.fullName,
+            'p_role': s.role,
+            'p_is_active': s.isActive,
+          });
+        } catch (e) {
+          debugPrint('super_admin_sync_staff_profile notice: $e');
+        }
+      }
       AuditLogService.instance.log(
         action: 'staff_role_updated',
         module: 'Staff & Roles',
@@ -725,6 +818,14 @@ class AppSettingsService extends ChangeNotifier {
       notifyListeners();
       await _saveStaffToPrefs();
       final s = _staffAccounts[idx];
+      try {
+        await Supabase.instance.client.rpc('super_admin_set_staff_password', params: {
+          'p_target_email': s.email,
+          'p_new_password': newPassword,
+        });
+      } catch (e) {
+        debugPrint('super_admin_set_staff_password notice: $e');
+      }
       AuditLogService.instance.log(
         action: 'staff_password_reset',
         module: 'Staff & Roles',
@@ -735,9 +836,28 @@ class AppSettingsService extends ChangeNotifier {
     }
   }
 
-  Future<void> deleteStaffAccount(String id) async {
+  Future<bool> deleteStaffAccount(String id) async {
     final idx = _staffAccounts.indexWhere((s) => s.id == id);
     final removed = idx != -1 ? _staffAccounts[idx] : null;
+    bool deletedFromDatabase = false;
+
+    if (removed != null && removed.email.trim().isNotEmpty) {
+      try {
+        await _ensureAdminAuth();
+        final res = await Supabase.instance.client.rpc(
+          'super_admin_delete_staff_account',
+          params: {'p_target_email': removed.email.trim()},
+        );
+        if (res is Map) {
+          deletedFromDatabase = res['ok'] == true;
+        } else {
+          deletedFromDatabase = true;
+        }
+      } catch (e) {
+        debugPrint('super_admin_delete_staff_account RPC note: $e');
+      }
+    }
+
     _staffAccounts.removeWhere((s) => s.id == id);
     notifyListeners();
     await _saveStaffToPrefs();
@@ -747,9 +867,14 @@ class AppSettingsService extends ChangeNotifier {
         module: 'Staff & Roles',
         targetId: removed.id,
         targetRef: removed.email,
-        details: {'full_name': removed.fullName, 'role': removed.role},
+        details: {
+          'full_name': removed.fullName,
+          'role': removed.role,
+          'deleted_from_database': deletedFromDatabase,
+        },
       );
     }
+    return deletedFromDatabase;
   }
 
   Future<void> removeStaffAccountWhere(bool Function(StaffAccount) test) async {
@@ -801,7 +926,7 @@ class AppSettingsService extends ChangeNotifier {
     openingTime: '05:00',
     closingTime: '17:00',
     cutoffTime: '15:00',
-    maxHeadsPerDay: 100,
+    maxHeadsPerDay: 300,
     maxHogPerDay: 60,
     maxCattlePerDay: 20,
     maxCarabaoPerDay: 10,
@@ -825,7 +950,10 @@ class AppSettingsService extends ChangeNotifier {
 
   String _profileEmail = '';
   String get profileEmail {
-    if (_profileEmail.isNotEmpty && _profileEmail.toLowerCase() != 'admin@tabaco.gov.ph') {
+    if (_activeStaffOverrideEmail != null && _activeStaffOverrideEmail!.isNotEmpty) {
+      return _activeStaffOverrideEmail!;
+    }
+    if (_profileEmail.isNotEmpty) {
       return _profileEmail;
     }
     return Supabase.instance.client.auth.currentUser?.email ?? '';
@@ -921,7 +1049,9 @@ class AppSettingsService extends ChangeNotifier {
         if (meta['avatar_url'] != null && meta['avatar_url'].toString().trim().isNotEmpty) {
           _profilePhotoUrl = meta['avatar_url'].toString().trim();
         }
-        if (meta['role'] != null) {
+        if (_profileEmail.trim().toLowerCase() == 'tcaaslaughterhouse@gmail.com') {
+          _currentRole = 'Admin';
+        } else if (meta['role'] != null) {
           _currentRole = StaffAccount.normalizeRole(meta['role'].toString());
         }
       }
@@ -1033,10 +1163,10 @@ class AppSettingsService extends ChangeNotifier {
   String _cityLogoPath = 'assets/images/logo1.png';
   String get cityLogoPath => _cityLogoPath;
 
-  String _headerTitle = 'Tabaco City Slaughterhouse';
+  String _headerTitle = 'TC "AA" Slaughterhouse';
   String get headerTitle => _headerTitle;
 
-  String _headerSubtitle = 'Management System';
+  String _headerSubtitle = 'CITY OF TABACO, ALBAY';
   String get headerSubtitle => _headerSubtitle;
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -1046,25 +1176,31 @@ class AppSettingsService extends ChangeNotifier {
     await prefs.setString('app_theme_mode', mode == ThemeMode.dark ? 'dark' : 'light');
   }
 
-  Future<void> updateAppearance({
+  Future<bool> updateAppearance({
     String? cityLogoPath,
     String? headerTitle,
     String? headerSubtitle,
   }) async {
-    if (cityLogoPath != null) _cityLogoPath = cityLogoPath;
-    if (headerTitle != null) _headerTitle = headerTitle;
-    if (headerSubtitle != null) _headerSubtitle = headerSubtitle;
+    if (cityLogoPath != null && cityLogoPath.trim().isNotEmpty) {
+      _cityLogoPath = cityLogoPath.trim();
+    }
+    if (headerTitle != null && headerTitle.trim().isNotEmpty) {
+      _headerTitle = headerTitle.trim();
+    }
+    if (headerSubtitle != null && headerSubtitle.trim().isNotEmpty) {
+      _headerSubtitle = headerSubtitle.trim();
+    }
     notifyListeners();
-    await _saveAppearanceToPrefs();
+    return await _saveAppearanceToPrefs();
   }
 
-  Future<void> resetAppearance() async {
+  Future<bool> resetAppearance() async {
     _cityLogoPath = 'assets/images/logo1.png';
-    _headerTitle = 'Tabaco City Slaughterhouse';
-    _headerSubtitle = 'Management System';
+    _headerTitle = 'TC "AA" Slaughterhouse';
+    _headerSubtitle = 'CITY OF TABACO, ALBAY';
     _themeMode = ThemeMode.light;
     notifyListeners();
-    await _saveAppearanceToPrefs();
+    return await _saveAppearanceToPrefs();
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -1090,7 +1226,9 @@ class AppSettingsService extends ChangeNotifier {
       }
       final savedTitle = prefs.getString('app_header_title');
       if (savedTitle != null && savedTitle.isNotEmpty) {
-        _headerTitle = savedTitle;
+        _headerTitle = savedTitle.trim() == 'City Abattoir System'
+            ? 'TC "AA" Slaughterhouse'
+            : savedTitle;
       }
       final savedSubtitle = prefs.getString('app_header_subtitle');
       if (savedSubtitle != null && savedSubtitle.isNotEmpty) {
@@ -1275,6 +1413,36 @@ class AppSettingsService extends ChangeNotifier {
         }
       }
 
+      // Load Appearance (Try Supabase system_settings first, keep local fallback)
+      try {
+        final appRow = await Supabase.instance.client
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'appearance')
+            .maybeSingle();
+        if (appRow != null && appRow['value'] != null) {
+          final rawVal = appRow['value'];
+          final Map<String, dynamic> decoded = rawVal is String
+              ? jsonDecode(rawVal) as Map<String, dynamic>
+              : Map<String, dynamic>.from(rawVal as Map);
+          final logo = decoded['cityLogoPath']?.toString().trim();
+          final title = decoded['headerTitle']?.toString().trim();
+          final subtitle = decoded['headerSubtitle']?.toString().trim();
+          if (logo != null && logo.isNotEmpty) _cityLogoPath = logo;
+          if (title != null && title.isNotEmpty) {
+            _headerTitle = title.toLowerCase() == 'city abattoir system'
+                ? 'TC "AA" Slaughterhouse'
+                : title;
+          }
+          if (subtitle != null && subtitle.isNotEmpty) _headerSubtitle = subtitle;
+          await prefs.setString('app_city_logo', _cityLogoPath);
+          await prefs.setString('app_header_title', _headerTitle);
+          await prefs.setString('app_header_subtitle', _headerSubtitle);
+        }
+      } catch (e) {
+        debugPrint('AppSettingsService init appearance load error: $e');
+      }
+
       _initialized = true;
       notifyListeners();
     } catch (e) {
@@ -1372,7 +1540,7 @@ class AppSettingsService extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveAppearanceToPrefs() async {
+  Future<bool> _saveAppearanceToPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('app_city_logo', _cityLogoPath);
@@ -1383,19 +1551,26 @@ class AppSettingsService extends ChangeNotifier {
       await _ensureAdminAuth();
       final client = Supabase.instance.client;
       if (client.auth.currentSession != null) {
-        await client.from('system_settings').upsert({
-          'key': 'appearance',
-          'value': {
-            'cityLogoPath': _cityLogoPath,
-            'headerTitle': _headerTitle,
-            'headerSubtitle': _headerSubtitle,
+        await client.from('system_settings').upsert(
+          {
+            'key': 'appearance',
+            'value': {
+              'cityLogoPath': _cityLogoPath,
+              'headerTitle': _headerTitle,
+              'headerSubtitle': _headerSubtitle,
+            },
+            'updated_at': DateTime.now().toIso8601String(),
           },
-          'updated_at': DateTime.now().toIso8601String(),
-        });
+          onConflict: 'key',
+        );
         debugPrint('Saved appearance to Supabase system_settings successfully.');
+        return true;
       }
+      debugPrint('Appearance saved locally only: no active Supabase session.');
+      return false;
     } catch (e) {
-      debugPrint('Error saving appearance: $e');
+      debugPrint('Error saving appearance to Supabase: $e');
+      return false;
     }
   }
 }
