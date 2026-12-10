@@ -2774,16 +2774,23 @@ class _SettingsPageState extends State<SettingsPage>
       const staffRoles = {'admin', 'inspector', 'cashier', 'clerk', 'staff'};
       final customers = <Map<String, dynamic>>[];
 
-      // Also fetch request counts & latest barangay/market per user
+      // Also fetch request counts, cancellations, penalties & latest barangay/market per user
       final Map<String, Map<String, dynamic>> reqStats = {};
       try {
         final reqs = await client
             .from('requests')
-            .select('user_id, request_type, municipality, barangay, market_name, market_stall_number, marking, customer_marking');
+            .select('id, user_id, request_type, status, penalty_fee, cancellation_reason, cancelled_at, livestock_type, slaughter_date, created_at, municipality, barangay, market_name, market_stall_number, marking, customer_marking')
+            .order('created_at', ascending: false);
         for (final r in List<Map<String, dynamic>>.from(reqs)) {
           final uid = r['user_id']?.toString() ?? '';
           if (uid.isEmpty) continue;
-          final entry = reqStats.putIfAbsent(uid, () => {'count': 0});
+          final entry = reqStats.putIfAbsent(uid, () => {
+            'count': 0,
+            'cancelled_count': 0,
+            'penalty_count': 0,
+            'total_penalty_fee': 0.0,
+            'penalty_history': <Map<String, dynamic>>[],
+          });
           entry['count'] = (entry['count'] as int) + 1;
           entry['request_type'] ??= r['request_type'];
           entry['municipality'] ??= r['municipality'];
@@ -2791,6 +2798,30 @@ class _SettingsPageState extends State<SettingsPage>
           entry['market_name'] ??= r['market_name'];
           entry['stall_number'] ??= r['market_stall_number'];
           entry['marking_tag'] ??= r['marking'] ?? r['customer_marking'];
+
+          final st = (r['status'] ?? '').toString().trim().toLowerCase();
+          final pFee = double.tryParse(r['penalty_fee']?.toString() ?? '0') ?? 0.0;
+          final cReason = (r['cancellation_reason'] ?? '').toString().trim();
+
+          if (st == 'cancelled') {
+            entry['cancelled_count'] = (entry['cancelled_count'] as int) + 1;
+          }
+          if (pFee > 0) {
+            entry['penalty_count'] = (entry['penalty_count'] as int) + 1;
+            entry['total_penalty_fee'] = (entry['total_penalty_fee'] as double) + pFee;
+          }
+          if (st == 'cancelled' || pFee > 0) {
+            (entry['penalty_history'] as List<Map<String, dynamic>>).add({
+              'id': r['id'],
+              'status': st,
+              'penalty_fee': pFee,
+              'cancellation_reason': cReason,
+              'cancelled_at': r['cancelled_at'],
+              'livestock_type': r['livestock_type'],
+              'slaughter_date': r['slaughter_date'],
+              'created_at': r['created_at'],
+            });
+          }
         }
       } catch (e) {
         debugPrint('Error loading customer request stats: $e');
@@ -2804,6 +2835,10 @@ class _SettingsPageState extends State<SettingsPage>
         customers.add({
           ...p,
           '_request_count': stats?['count'] ?? 0,
+          '_cancelled_count': stats?['cancelled_count'] ?? 0,
+          '_penalty_count': stats?['penalty_count'] ?? 0,
+          '_total_penalty_fee': stats?['total_penalty_fee'] ?? 0.0,
+          '_penalty_history': stats?['penalty_history'] ?? <Map<String, dynamic>>[],
           '_req_type': stats?['request_type'],
           '_req_barangay': stats?['barangay'],
           '_req_market': stats?['market_name'],
@@ -3884,9 +3919,13 @@ class _SettingsPageState extends State<SettingsPage>
                 final roleLabel = _resolveDealerRoleLabel(c);
                 final location = _resolveDealerLocation(c);
                 final reqCount = (c['_request_count'] as int?) ?? 0;
+                final cancelledCount = (c['_cancelled_count'] as int?) ?? 0;
+                final penaltyCount = (c['_penalty_count'] as int?) ?? 0;
+                final totalPenaltyFee = (c['_total_penalty_fee'] as num?)?.toDouble() ?? 0.0;
                 final reason = (c['deactivation_reason'] ?? '').toString().trim();
                 final warnCount = (c['warning_count'] as num?)?.toInt() ?? 0;
                 final lastWarnReason = (c['last_warning_reason'] ?? '').toString().trim();
+                final totalPenaltyIncidents = penaltyCount + cancelledCount + warnCount;
 
                 final isCompactCard = MediaQuery.sizeOf(context).width < 760;
                 final avatarWidget = CircleAvatar(
@@ -3951,6 +3990,44 @@ class _SettingsPageState extends State<SettingsPage>
                             child: Text(
                               '$warnCount ${warnCount == 1 ? 'Warning' : 'Warnings'}',
                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC2410C)),
+                            ),
+                          ),
+                        if (cancelledCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                            ),
+                            child: Text(
+                              '$cancelledCount ${cancelledCount == 1 ? 'Cancellation' : 'Cancellations'}',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB91C1C)),
+                            ),
+                          ),
+                        if (totalPenaltyFee > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFEF4444)),
+                            ),
+                            child: Text(
+                              '₱${totalPenaltyFee.toStringAsFixed(0)} Penalty ($penaltyCount)',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                            ),
+                          ),
+                        if (totalPenaltyIncidents == 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              '0 Penalties',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
                             ),
                           ),
                       ],
@@ -4030,6 +4107,29 @@ class _SettingsPageState extends State<SettingsPage>
                         ),
                       ),
                     OutlinedButton.icon(
+                      onPressed: () => _showCustomerPenaltyHistoryDialog(c, isDark),
+                      icon: Icon(
+                        Icons.gavel_rounded,
+                        size: 16,
+                        color: totalPenaltyIncidents > 0 ? const Color(0xFFB91C1C) : const Color(0xFF64748B),
+                      ),
+                      label: Text(
+                        totalPenaltyIncidents > 0
+                            ? 'Penalties ($totalPenaltyIncidents)'
+                            : 'Penalty History',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: totalPenaltyIncidents > 0
+                            ? const Color(0xFFB91C1C)
+                            : const Color(0xFF475569),
+                        side: BorderSide(
+                          color: totalPenaltyIncidents > 0
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFFCBD5E1),
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: () => _toggleCustomerActive(c),
                       icon: Icon(isActive ? Icons.pause_circle_outline : Icons.check_circle_outline, size: 16),
                       label: Text(isActive ? 'Deactivate' : 'Reactivate'),
@@ -4086,6 +4186,205 @@ class _SettingsPageState extends State<SettingsPage>
                 );
               },
             ),
+        ],
+      ),
+    );
+  }
+
+  void _showCustomerPenaltyHistoryDialog(Map<String, dynamic> c, bool isDark) {
+    final name = (c['display_name'] ?? 'Customer').toString().trim();
+    final cancelledCount = (c['_cancelled_count'] as int?) ?? 0;
+    final penaltyCount = (c['_penalty_count'] as int?) ?? 0;
+    final totalPenaltyFee = (c['_total_penalty_fee'] as num?)?.toDouble() ?? 0.0;
+    final warnCount = (c['warning_count'] as num?)?.toInt() ?? 0;
+    final lastWarnReason = (c['last_warning_reason'] ?? '').toString().trim();
+    final history = List<Map<String, dynamic>>.from(
+      (c['_penalty_history'] as List?) ?? const [],
+    );
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF19211F) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: Row(
+          children: [
+            const Icon(Icons.gavel_rounded, color: Color(0xFFB91C1C), size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Penalty & Cancellation Summary — $name',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: AdminResponsive.dialogWidth(context, 540),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    _customerStatChip(
+                      'Total Penalty Fees',
+                      '₱${totalPenaltyFee.toStringAsFixed(0)}',
+                      totalPenaltyFee > 0 ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                      isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0),
+                      isDark ? Colors.white : const Color(0xFF0F172A),
+                      isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                    ),
+                    _customerStatChip(
+                      'Cancelled Schedules',
+                      '$cancelledCount',
+                      cancelledCount > 0 ? const Color(0xFFB91C1C) : const Color(0xFF16A34A),
+                      isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0),
+                      isDark ? Colors.white : const Color(0xFF0F172A),
+                      isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                    ),
+                    _customerStatChip(
+                      'Admin Warnings',
+                      '$warnCount',
+                      warnCount > 0 ? const Color(0xFFD97706) : const Color(0xFF16A34A),
+                      isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0),
+                      isDark ? Colors.white : const Color(0xFF0F172A),
+                      isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                    ),
+                  ],
+                ),
+                if (warnCount > 0 && lastWarnReason.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFDBA74)),
+                    ),
+                    child: Text(
+                      'Latest Admin Warning: $lastWarnReason',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFC2410C),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Text(
+                  'Cancellation & Penalty Log (${history.length} ${history.length == 1 ? 'record' : 'records'} • $penaltyCount penalized)',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (history.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      'This customer has a clean record with no cancelled schedules or penalty fees.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                      ),
+                    ),
+                  )
+                else
+                  ...history.map((item) {
+                    final idStr = (item['id'] ?? '').toString().padLeft(3, '0');
+                    final refLabel = 'MI-${DateTime.now().year}-$idStr';
+                    final isCancelled = item['status'] == 'cancelled';
+                    final pFee = (item['penalty_fee'] as num?)?.toDouble() ?? 0.0;
+                    final cReason = (item['cancellation_reason'] ?? '').toString().trim();
+                    final livestock = (item['livestock_type'] ?? 'Livestock').toString();
+                    final dtRaw = (item['cancelled_at'] ?? item['created_at'] ?? '').toString();
+                    final dt = DateTime.tryParse(dtRaw)?.toLocal();
+                    final dtStr = dt != null ? DateFormat('MMM d, yyyy • h:mm a').format(dt) : '—';
+
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF241B1B) : const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFCA5A5)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '$refLabel • $livestock',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF991B1B),
+                                ),
+                              ),
+                              if (pFee > 0)
+                                Text(
+                                  'Penalty: ₱${pFee.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${isCancelled ? 'Cancelled' : 'Penalized'} on $dtStr',
+                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                          if (isCancelled) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Reason: ${cReason.isNotEmpty ? cReason : 'No reason provided'}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF7F1D1D),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );

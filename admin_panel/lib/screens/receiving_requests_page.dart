@@ -35,8 +35,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
   List<Map<String, dynamic>> _approvedRequests = [];
   List<Map<String, dynamic>> _pendingBarangay = [];
   List<Map<String, dynamic>> _pendingMarket = [];
+  List<Map<String, dynamic>> _cancelledRequests = [];
   bool _isLoading = true;
-  int _pendingTabIndex = 0; // 0 = Barangay, 1 = Market
+  int _pendingTabIndex = 0; // 0 = Barangay, 1 = Market, 2 = Cancelled
   bool _userManuallySelectedTab = false;
 
   // Add scroll controllers for horizontal scrolling
@@ -106,6 +107,17 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
         final st = (r['status'] ?? '').toString().trim().toLowerCase();
         return st == 'pending' || st == 'pending_intake';
       }).toList();
+      final cancelledAll = allRequests.where((r) {
+        final st = (r['status'] ?? '').toString().trim().toLowerCase();
+        return st == 'cancelled';
+      }).toList()
+        ..sort((a, b) {
+          final da = DateTime.tryParse((a['cancelled_at'] ?? a['created_at'] ?? '').toString()) ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          final db = DateTime.tryParse((b['cancelled_at'] ?? b['created_at'] ?? '').toString()) ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          return db.compareTo(da);
+        });
 
       if (mounted) {
         setState(() {
@@ -118,6 +130,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
             pendingAll.where((r) =>
                 (r['request_type'] ?? '').toString().trim().toLowerCase() != 'market'),
           );
+          _cancelledRequests = List<Map<String, dynamic>>.from(cancelledAll);
 
           // If the user hasn't manually selected a tab, automatically focus
           // on the tab that actually has pending items (e.g. Market if Barangay is empty)
@@ -1295,15 +1308,19 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
   Widget _buildNewRequestsSection() {
     final searchQuery = _searchController.text.toLowerCase();
 
-    List<Map<String, dynamic>> currentList =
-        _pendingTabIndex == 0 ? _pendingBarangay : _pendingMarket;
+    List<Map<String, dynamic>> currentList = _pendingTabIndex == 0
+        ? _pendingBarangay
+        : (_pendingTabIndex == 1 ? _pendingMarket : _cancelledRequests);
 
     // Apply search filter
     if (searchQuery.isNotEmpty) {
       currentList = currentList.where((r) {
         final name = (r['customer_name'] ?? '').toString().toLowerCase();
         final refNo = _buildRefNo(r).toLowerCase();
-        return name.contains(searchQuery) || refNo.contains(searchQuery);
+        final cancelReason = (r['cancellation_reason'] ?? '').toString().toLowerCase();
+        return name.contains(searchQuery) ||
+            refNo.contains(searchQuery) ||
+            cancelReason.contains(searchQuery);
       }).toList();
     }
 
@@ -1331,11 +1348,13 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
           // Tabs
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-            child: Row(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 _buildTab('Barangay New (${_pendingBarangay.length})', 0),
-                const SizedBox(width: 8),
                 _buildTab('Market New (${_pendingMarket.length})', 1),
+                _buildTab('Cancelled (${_cancelledRequests.length})', 2),
               ],
             ),
           ),
@@ -1349,7 +1368,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                 Text(
                   _pendingTabIndex == 0
                       ? 'Barangay New Requests'
-                      : 'Market New Requests',
+                      : (_pendingTabIndex == 1
+                          ? 'Market New Requests'
+                          : 'Cancelled Slaughter Requests'),
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -1360,7 +1381,9 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                 Text(
                   _pendingTabIndex == 0
                       ? 'Verify information and assign tags to approve requests from barangay'
-                      : 'Verify information and assign tags to approve requests from market',
+                      : (_pendingTabIndex == 1
+                          ? 'Verify information and assign tags to approve requests from market'
+                          : 'Customer-cancelled slaughter schedules with their submitted cancellation reasons'),
                   style: TextStyle(
                     fontSize: 13,
                     color: Colors.grey.shade500,
@@ -1377,17 +1400,25 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                   child: Center(
                     child: Column(
                       children: [
-                        Icon(Icons.inbox_outlined, size: 40, color: Colors.grey.shade300),
+                        Icon(
+                          _pendingTabIndex == 2 ? Icons.cancel_outlined : Icons.inbox_outlined,
+                          size: 40,
+                          color: Colors.grey.shade300,
+                        ),
                         const SizedBox(height: 8),
                         Text(
-                          'No pending requests',
+                          _pendingTabIndex == 2
+                              ? 'No cancelled requests recorded'
+                              : 'No pending requests',
                           style: TextStyle(color: Colors.grey.shade500, fontSize: 14),
                         ),
                       ],
                     ),
                   ),
                 )
-              : LayoutBuilder(
+              : (_pendingTabIndex == 2
+                  ? _buildCancelledRequestsTable(currentList)
+                  : LayoutBuilder(
                   builder: (context, constraints) {
                     final availableWidth = constraints.maxWidth;
                     final tableWidth = math.max(1100.0, availableWidth);
@@ -1567,10 +1598,192 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
             ),
           );
         },
-      ),
+      )),
           const SizedBox(height: 16),
         ],
       ),
+    );
+  }
+
+  Widget _buildCancelledRequestsTable(List<Map<String, dynamic>> cancelledList) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
+        final tableWidth = math.max(1040.0, availableWidth);
+        final colSpacing = (availableWidth > 1400)
+            ? 28.0
+            : (availableWidth > 1100 ? 20.0 : 14.0);
+
+        return Scrollbar(
+          controller: _pendingScrollController,
+          thumbVisibility: true,
+          trackVisibility: true,
+          child: SingleChildScrollView(
+            controller: _pendingScrollController,
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: tableWidth),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16.0),
+                child: DataTable(
+                  headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
+                  headingTextStyle: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.inkSecondary,
+                    fontSize: 13,
+                  ),
+                  dataTextStyle: TextStyle(
+                    color: AppColors.inkPrimary,
+                    fontSize: 13,
+                  ),
+                  dataRowMinHeight: 54,
+                  dataRowMaxHeight: 84,
+                  columnSpacing: colSpacing,
+                  horizontalMargin: 24,
+                  columns: const [
+                    DataColumn(label: Text('Reference #')),
+                    DataColumn(label: Text('Customer Name')),
+                    DataColumn(label: Text('Type')),
+                    DataColumn(label: Text('Livestock')),
+                    DataColumn(label: Text('Scheduled Date')),
+                    DataColumn(label: Text('Cancelled On')),
+                    DataColumn(label: Text('Cancellation Reason')),
+                  ],
+                  rows: cancelledList.map((req) {
+                    final refNo = _buildRefNo(req);
+                    final cName = (req['customer_name'] ?? 'Customer').toString();
+                    final rType = (req['request_type'] ?? 'barangay').toString().toLowerCase();
+                    final livestock = (req['livestock_type'] ?? '—').toString();
+                    final heads = (req['animal_count'] ?? req['quantity'] ?? 1).toString();
+                    final schedRaw = (req['slaughter_date'] ?? '').toString().trim();
+                    final schedLabel = schedRaw.isNotEmpty ? schedRaw : '—';
+                    final cancelledRaw = (req['cancelled_at'] ?? req['updated_at'] ?? req['created_at'] ?? '').toString();
+                    final cancelledDt = DateTime.tryParse(cancelledRaw)?.toLocal();
+                    final cancelledLabel = cancelledDt != null
+                        ? DateFormat('MMM d, yyyy • h:mm a').format(cancelledDt)
+                        : '—';
+                    final rawReason = (req['cancellation_reason'] ?? '').toString().trim();
+                    final reasonText = rawReason.isNotEmpty
+                        ? rawReason
+                        : 'No cancellation reason provided';
+
+                    return DataRow(cells: [
+                      DataCell(Text(refNo, style: const TextStyle(fontWeight: FontWeight.w700))),
+                      DataCell(Text(cName, style: const TextStyle(fontWeight: FontWeight.w600))),
+                      DataCell(_buildTypeBadge(rType)),
+                      DataCell(Text('$livestock ($heads hd)')),
+                      DataCell(Text(schedLabel)),
+                      DataCell(Text(cancelledLabel, style: const TextStyle(fontSize: 12))),
+                      DataCell(
+                        InkWell(
+                          onTap: () {
+                            showDialog(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                title: Row(
+                                  children: [
+                                    const Icon(Icons.cancel_outlined, color: Color(0xFFDC2626), size: 22),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Cancellation Details — $refNo',
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                content: SizedBox(
+                                  width: AdminResponsive.dialogWidth(context, 440),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Customer: $cName (${rType == 'market' ? 'Market' : 'Barangay'})',
+                                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 4),
+                                      Text('Livestock: $livestock ($heads heads) • Scheduled: $schedLabel',
+                                          style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                                      const SizedBox(height: 4),
+                                      Text('Cancelled on: $cancelledLabel',
+                                          style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                                      const SizedBox(height: 12),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF2F2),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: const Color(0xFFFCA5A5)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'Customer Cancellation Reason:',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF991B1B),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              reasonText,
+                                              style: const TextStyle(
+                                                fontSize: 13.5,
+                                                color: Color(0xFF7F1D1D),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                actions: [
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF2D6A4F),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Close'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                            ),
+                            child: Text(
+                              reasonText,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF991B1B),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ]);
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

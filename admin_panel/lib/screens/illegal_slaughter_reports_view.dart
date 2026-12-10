@@ -1170,7 +1170,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
   }) async {
     final ref = _report['reference_no'] ?? 'Report';
     final isAnon = _report['is_anonymous'] == true;
-    final userId = isAnon ? null : _report['user_id'];
+    final userId = _report['user_id'];
 
     setState(() => _isSubmittingAction = true);
 
@@ -1250,19 +1250,32 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
       // 3. Dispatch status update notification & SMS alert for citizen whistleblowers
       try {
         dynamic targetUserId = userId;
-        String? targetPhone = _report['contact_number']?.toString();
-        if (!isAnon && (targetUserId == null || targetPhone == null) && ref.isNotEmpty && ref != 'Report') {
+        String? targetPhone = isAnon ? null : _report['contact_number']?.toString();
+        final rId = _report['id']?.toString() ?? _report['report_id']?.toString();
+
+        // Lookup user_id (and phone for non-anonymous) from reports table by id or reference_no
+        if (targetUserId == null || (!isAnon && targetPhone == null)) {
           try {
-            final repRow = await widget.supabase
-                .from('reports')
-                .select('user_id, contact_number')
-                .eq('reference_no', ref)
-                .maybeSingle();
+            Map<String, dynamic>? repRow;
+            if (rId != null && rId.length > 10) {
+              repRow = await widget.supabase
+                  .from('reports')
+                  .select('user_id, contact_number')
+                  .eq('id', rId)
+                  .maybeSingle();
+            }
+            if (repRow == null && ref.isNotEmpty && ref != 'Report') {
+              repRow = await widget.supabase
+                  .from('reports')
+                  .select('user_id, contact_number')
+                  .eq('reference_no', ref)
+                  .maybeSingle();
+            }
             if (repRow != null) {
               if (targetUserId == null && repRow['user_id'] != null) {
                 targetUserId = repRow['user_id'];
               }
-              if (targetPhone == null && repRow['contact_number'] != null) {
+              if (!isAnon && targetPhone == null && repRow['contact_number'] != null) {
                 targetPhone = repRow['contact_number']?.toString();
               }
             }
@@ -1270,7 +1283,7 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
         }
 
         // Fallback: recover user_id from the customer's report_filed notification if reports RLS/payload lacked it
-        if (!isAnon && targetUserId == null && ref.isNotEmpty && ref != 'Report') {
+        if (targetUserId == null && ref.isNotEmpty && ref != 'Report') {
           try {
             final filedNotif = await widget.supabase
                 .from('notifications')
@@ -1319,11 +1332,12 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
           'endorsed_to': ?endorsedTo,
         };
 
-        // Dispatch in-app notification only for Acknowledged and Report Compiled (skip Investigating),
-        // and only to non-anonymous whistleblowers with a resolved user_id
-        final shouldNotifyCustomer =
-            newStatus == 'Acknowledged' || newStatus == 'Report Compiled';
-        if (shouldNotifyCustomer && !isAnon && targetUserId != null) {
+        // Dispatch in-app notification for Acknowledged, Investigating, and Report Compiled
+        // to the reporter's private user_id (including anonymous reporters, while keeping identity masked in Admin UI)
+        final shouldNotifyCustomer = newStatus == 'Acknowledged' ||
+            newStatus == 'Investigating' ||
+            newStatus == 'Report Compiled';
+        if (shouldNotifyCustomer && targetUserId != null && targetUserId.toString().trim().isNotEmpty) {
           await NotificationService.sendNotificationSafely(
             widget.supabase,
             userId: targetUserId,
@@ -1333,8 +1347,8 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
             referenceNo: ref,
             data: notifDataPayload,
           );
-        } else if (shouldNotifyCustomer && isAnon) {
-          // If anonymous, write record with user_id: null so it is NEVER delivered to any user's personal in-app feed
+        } else if (shouldNotifyCustomer) {
+          // Fallback for legacy unlinked or admin-logged reports without a user_id
           await widget.supabase.from('notifications').insert({
             'user_id': null,
             'title': notifTitle,
