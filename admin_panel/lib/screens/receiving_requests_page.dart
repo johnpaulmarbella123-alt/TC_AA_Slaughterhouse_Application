@@ -1655,7 +1655,7 @@ class _ReceivingRequestsPageState extends State<ReceivingRequestsPage> {
                     final rType = (req['request_type'] ?? 'barangay').toString().toLowerCase();
                     final livestock = (req['livestock_type'] ?? '—').toString();
                     final heads = (req['animal_count'] ?? req['quantity'] ?? 1).toString();
-                    final schedRaw = (req['slaughter_date'] ?? '').toString().trim();
+                    final schedRaw = (req['preferred_date'] ?? '').toString().trim();
                     final schedLabel = schedRaw.isNotEmpty ? schedRaw : '—';
                     final cancelledRaw = (req['cancelled_at'] ?? req['updated_at'] ?? req['created_at'] ?? '').toString();
                     final cancelledDt = DateTime.tryParse(cancelledRaw)?.toLocal();

@@ -880,7 +880,7 @@ The client-side functions as a flexible, accessible mobile interface designed fo
 
 The admin-side requires a more robust, specialized workstation environment to handle intensive operational tasks like holding pen allocation, veterinary clinical inspection, carcass weighing, cashiering, and official report generation. It mandates higher-performance hardware (at least 4 GB to 8 GB of RAM and multi-core processors) and requires a desktop operating system (Windows 10/11, macOS, or Linux) to ensure stability during high-volume operations. Furthermore, this side necessitates integration with specific abattoir peripherals—such as 80mm thermal receipt printers, legal-size (8.5" × 14") laser printers, optical barcode/QR scanners, and calibrated digital carcass scales—and strictly enforces security through Role-Based Access Control (RBAC).
 
-### Technologies Used
+	### Technologies Used
 
 Flutter SDK (v3.11+) serves as the core foundational full-stack UI framework powering both the customer-facing mobile application (`mobile_app`) and the internal abattoir management console (`admin_panel`). Leveraging the reactive widget tree architecture, Flutter compiles directly to native ARM machine code on Android and iOS and to optimized JavaScript/WebAssembly for web browsers, ensuring 60 frames-per-second visual fluidity.
 
