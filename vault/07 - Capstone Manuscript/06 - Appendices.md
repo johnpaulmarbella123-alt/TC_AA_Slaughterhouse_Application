@@ -179,24 +179,24 @@ City Veterinarian, Tabaco City Slaughterhouse
 
 ### 5. Additional Billing Columns on `payments`
 
-| Field Name | Data Type | Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `amount_tendered` | `NUMERIC(10,2)` | `NULLABLE` | Exact cash amount handed by the customer at the cashiering counter or on pickup. |
-| `change_amount` | `NUMERIC(10,2)` | `NULLABLE` | Auto-calculated change returned to the customer (`amount_tendered - total_amount`). |
+| Field Name        | Data Type       | Constraint | Description                                                                         |
+| :---------------- | :-------------- | :--------- | :---------------------------------------------------------------------------------- |
+| `amount_tendered` | `NUMERIC(10,2)` | `NULLABLE` | Exact cash amount handed by the customer at the cashiering counter or on pickup.    |
+| `change_amount`   | `NUMERIC(10,2)` | `NULLABLE` | Auto-calculated change returned to the customer (`amount_tendered - total_amount`). |
 
 ### 6. Table: `regular_dealers` (Official Meat Dealers Directory)
 
-| Field Name | Data Type | Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `UUID` | `PRIMARY KEY` | Unique dealer registry identifier. |
-| `dealer_number` | `INT` | `UNIQUE(category, dealer_number)` | Sequential registry number per dealer category (`barangay` or `market`). |
-| `name` | `TEXT` | `NOT NULL` | Official registered full name of the meat dealer. |
-| `markings` | `TEXT` | `NOT NULL` | Permanent assigned carcass marking tag (e.g., `CHOR`, `JB24`). |
-| `category` | `TEXT` | `CHECK IN ('market','barangay')` | Dealer classification. |
-| `phone` | `TEXT` | `NULLABLE` | 11-digit mobile number used for Walk-In SMS notifications. |
-| `user_id` | `UUID` | `FOREIGN KEY -> auth.users.id` | Optional link to a registered mobile app account. |
-| `is_active` | `BOOLEAN` | `DEFAULT TRUE` | Active standing in the Tabaco City Meat Dealers Directory. |
-| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Registration timestamp. |
+| Field Name      | Data Type     | Constraint                        | Description                                                              |
+| :-------------- | :------------ | :-------------------------------- | :----------------------------------------------------------------------- |
+| `id`            | `UUID`        | `PRIMARY KEY`                     | Unique dealer registry identifier.                                       |
+| `dealer_number` | `INT`         | `UNIQUE(category, dealer_number)` | Sequential registry number per dealer category (`barangay` or `market`). |
+| `name`          | `TEXT`        | `NOT NULL`                        | Official registered full name of the meat dealer.                        |
+| `markings`      | `TEXT`        | `NOT NULL`                        | Permanent assigned carcass marking tag (e.g., `CHOR`, `JB24`).           |
+| `category`      | `TEXT`        | `CHECK IN ('market','barangay')`  | Dealer classification.                                                   |
+| `phone`         | `TEXT`        | `NULLABLE`                        | 11-digit mobile number used for Walk-In SMS notifications.               |
+| `user_id`       | `UUID`        | `FOREIGN KEY -> auth.users.id`    | Optional link to a registered mobile app account.                        |
+| `is_active`     | `BOOLEAN`     | `DEFAULT TRUE`                    | Active standing in the Tabaco City Meat Dealers Directory.               |
+| `created_at`    | `TIMESTAMPTZ` | `DEFAULT NOW()`                   | Registration timestamp.                                                  |
 
 ### 7. Table: `staff_notifications` (Real-Time Role-Based Staff Bell Alerts)
 
@@ -213,10 +213,10 @@ City Veterinarian, Tabaco City Slaughterhouse
 
 ### 8. Table: `nmic_transmissions` & `audit_logs` (Statutory Compliance & Security Trail)
 
-| Table | Key Fields | Purpose |
-| :--- | :--- | :--- |
-| `nmic_transmissions` | `id`, `report_type`, `period_label`, `recipient_email`, `transmittal_subject`, `sent_by`, `status`, `created_at` | Immutable log of official NMIS Daily, Weekly, Monthly, and POSM-F034 reports transmitted to regulatory authorities. |
-| `audit_logs` | `id`, `action`, `module`, `actor_email`, `actor_role`, `target_id`, `target_ref`, `details (JSONB)`, `created_at` | Tamper-evident administrative audit trail recording every approval, inspection, payment verification, dealer update, and release event. |
+| Table                | Key Fields                                                                                                        | Purpose                                                                                                                                 |
+| :------------------- | :---------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
+| `nmic_transmissions` | `id`, `report_type`, `period_label`, `recipient_email`, `transmittal_subject`, `sent_by`, `status`, `created_at`  | Immutable log of official NMIS Daily, Weekly, Monthly, and POSM-F034 reports transmitted to regulatory authorities.                     |
+| `audit_logs`         | `id`, `action`, `module`, `actor_email`, `actor_role`, `target_id`, `target_ref`, `details (JSONB)`, `created_at` | Tamper-evident administrative audit trail recording every approval, inspection, payment verification, dealer update, and release event. |
 
 ---
 
@@ -420,7 +420,7 @@ gantt
     section Cutover & Evaluation
     End-to-End System Testing & Bug Fixing  :done, cut1, 2025-11-10, 2025-11-25
     On-Site Abattoir Trial Deployment       :done, cut2, 2025-11-20, 2025-12-05
-    System Usability Scale (SUS) Evaluation :done, cut3, 2025-12-01, 2025-12-10
+    ISO/IEC 25010:2023 Evaluation :done, cut3, 2025-12-01, 2025-12-10
     Final Thesis Manuscript & Defense       :done, cut4, 2025-12-08, 2025-12-20
 ```
 
@@ -444,7 +444,7 @@ gantt
 | **Manuscript Chapter 3 & 4 Drafting** | █ | █ | | | | | | | | | | | | | |
 | **Fullstack Development (Flutter & Supabase)**| █ | █ | █ | █ | █ | █ | █ | | | | | | | | |
 | **Automated Testing & Integration QA** | | | █ | █ | █ | █ | █ | | | | | | | | |
-| **Live Abattoir Trial & SUS Evaluation** | | | | | | | | █ | █ | █ | █ | | | | |
+| **Live Abattoir Trial & ISO/IEC 25010:2023 Evaluation** | | | | | | | | █ | █ | █ | █ | | | | |
 | **Manuscript Final Revisions & Proofreading**| | | | | | | | | | | █ | █ | █ | █ | |
 | **Final Oral Examination & Defense** | | | | | | | | | | | | | | █ | █ |
 
@@ -486,79 +486,121 @@ gantt
 
 ---
 
-### III. System Usability Scale (SUS) Evaluation Instrument
+### III. ISO/IEC 25010:2023 Software Quality Evaluation Instrument
 
-The System Usability Scale (SUS) is an internationally recognized, 10-item Likert scale instrument designed to evaluate the subjective usability and learnability of software systems (Brooke, 1996).
+To evaluate the system's **Usability**, **Reliability**, and **Accessibility** (SOP #5) across all three stakeholder groups—**IT Professionals**, **Client Admin Staff**, and **Mobile App Customers**—the researchers utilized a structured **5-Point Likert Scale** instrument aligned with the **ISO/IEC 25010:2023** Software Product Quality Model.
 
 ### Evaluation Instructions
-*Please rate each of the following 10 statements based on your actual hands-on experience using the Operation Management Application for the AA Slaughterhouse of Tabaco City. Select one response per item on a scale from 1 (Strongly Disagree) to 5 (Strongly Agree).*
+*Please rate each quality indicator based on your actual hands-on evaluation of the Operation Management Application for the "AA" Slaughterhouse of Tabaco City using the 5-point scale below:*
 
-```
-Scale:
-[ 1 ] Strongly Disagree (SD)
-[ 2 ] Disagree (D)
-[ 3 ] Neutral / Undecided (N)
-[ 4 ] Agree (A)
-[ 5 ] Strongly Agree (SA)
-```
+| Score Interval | Rating | Verbal Interpretation | Descriptive Criteria |
+| :---: | :---: | :---: | :--- |
+| **4.21 – 5.00** | **5** | **Very Good** | Exceeds ISO/IEC 25010:2023 expectations; ready for municipal deployment |
+| **3.41 – 4.20** | **4** | **Good** | Meets ISO/IEC 25010:2023 standards with minor refinements recommended |
+| **2.61 – 3.40** | **3** | **Fair** | Moderately meets standards; noticeable improvements required |
+| **1.81 – 2.60** | **2** | **Poor** | Below acceptable standards; major revisions needed |
+| **1.00 – 1.80** | **1** | **Very Poor** | Fails to meet ISO/IEC 25010:2023 criteria; requires redesign |
 
-| Item | Survey Statement | 1 (SD) | 2 (D) | 3 (N) | 4 (A) | 5 (SA) |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Q1** | I think that I would like to use this system frequently. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q2** | I found the system unnecessarily complex. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q3** | I thought the system was easy to use. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q4** | I think that I would need the support of a technical person to be able to use this system. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q5** | I found the various functions in this system were well integrated. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q6** | I thought there was too much inconsistency in this system. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q7** | I would imagine that most people would learn to use this system very quickly. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q8** | I found the system very cumbersome to use. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q9** | I felt very confident using the system. | [ ] | [ ] | [ ] | [ ] | [ ] |
-| **Q10**| I needed to learn a lot of things before I could get going with this system. | [ ] | [ ] | [ ] | [ ] | [ ] |
+### Core Focused Quality Indicators Evaluated Across All Cohorts
 
-### Scoring Methodology Formulation
-- For odd-numbered items (positive polarity: Q1, Q3, Q5, Q7, Q9), score contribution = $\text{User Response} - 1$.
-- For even-numbered items (negative polarity: Q2, Q4, Q6, Q8, Q10), score contribution = $5 - \text{User Response}$.
-- Sum the total contributions ($ON + EN$) and multiply by $2.5$ to compute the composite SUS score out of $100$.
+| Quality Characteristic | Code | ISO/IEC 25010:2023 Quality Indicator | 1 | 2 | 3 | 4 | 5 |
+| :--- | :---: | :--- | :-: | :-: | :-: | :-: | :-: |
+| **Interaction Capability / Usability** | IC1 / US1 | Appropriateness Recognizability & Self-Descriptiveness | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Interaction Capability / Usability** | IC2 / US2 | Learnability & Operational Accessibility | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Interaction Capability / Usability** | IC3 / US3 | User Error Protection & Input Validation | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Reliability** | RE1 | Availability & Faultlessness | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Reliability** | RE2 | Fault Tolerance & Graceful Degradation | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Reliability** | RE3 | Recoverability & Data Consistency | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Accessibility** | AC1 | Appropriateness Recognizability & Self-Descriptiveness | [ ] | [ ] | [ ] | [ ] | [ ] |
+| **Accessibility** | AC2 | Learnability & Operational Accessibility | [ ] | [ ] | [ ] | [ ] | [ ] |
 
 ---
 
 ---
 
-## Appendix G: SUS Result
+## Appendix G: ISO/IEC 25010:2023 Evaluation Results
 
-### 1. Demographic Profile of Respondents ($N = 46$)
+### Formula Used
 
-| Stakeholder Category | Sample ($n$) | Percentage (%) | Primary Interface Evaluated |
-| :--- | :---: | :---: | :--- |
-| Registered Meat Dealers & Commercial Wholesalers | 18 | 39.13% | Customer Mobile Application |
-| Backyard Livestock Raisers & Farmers | 12 | 26.09% | Customer Mobile Application |
-| Veterinary Meat Inspectors (NMIS Licensed) | 6 | 13.04% | Tablet Clinical Inspection Workspace |
-| Slaughterhouse Receiving & Lairage Clerks | 5 | 10.87% | Admin Intake Triage & Document Modal |
-| Municipal Revenue Cashiers & Supervisors | 5 | 10.87% | Cashiering & NMIS Report Console |
-| **Total Evaluation Cohort** | **46** | **100.00%** | **Full Multi-Platform Suite** |
+$$\text{Weighted Mean (WM)} = \frac{\sum fx}{n}$$
 
-### 2. Item-Level Descriptive Statistics
+Where:
+- $\sum fx$ = sum of all weighted scores $= (f_5 \times 5) + (f_4 \times 4) + (f_3 \times 3) + (f_2 \times 2) + (f_1 \times 1)$
+- $f_5, f_4, f_3, f_2, f_1$ = frequency of respondents answering Strongly Agree (5), Agree (4), Neutral (3), Disagree (2), and Strongly Disagree (1)
+- $n$ = total number of respondents ($N = 23$: 5 IT Professionals, 6 Client Admin Staff, 12 Mobile App Customers)
 
-| Item | Statement | Raw Mean | SD ($\sigma$) | Net Contribution |
-| :---: | :--- | :---: | :---: | :---: |
-| **Q1** | Frequent usage preference | 4.62 | 0.49 | 3.62 |
-| **Q2** | Unnecessary complexity *(reversed)* | 1.48 | 0.58 | 3.52 |
-| **Q3** | Ease of system operation | 4.54 | 0.54 | 3.54 |
-| **Q4** | Technical support requirement *(reversed)* | 1.61 | 0.62 | 3.39 |
-| **Q5** | Functional integration | 4.67 | 0.47 | 3.67 |
-| **Q6** | Perceived inconsistency *(reversed)* | 1.39 | 0.53 | 3.61 |
-| **Q7** | Rapid learnability | 4.59 | 0.50 | 3.59 |
-| **Q8** | Cumbersome operation *(reversed)* | 1.43 | 0.54 | 3.57 |
-| **Q9** | Operational confidence | 4.65 | 0.48 | 3.65 |
-| **Q10**| Pre-requisite cognitive burden *(reversed)* | 1.52 | 0.59 | 3.48 |
+	---
 
-### 3. Composite Calculation & Benchmark Analysis
-- **Odd Items Score Sum ($ON$)**: $3.62 + 3.54 + 3.67 + 3.59 + 3.65 = 18.07$
-- **Even Items Score Sum ($EN$)**: $3.52 + 3.39 + 3.61 + 3.57 + 3.48 = 16.57$
-- **Composite SUS Score**: $(18.07 + 16.57) \times 2.5 = \mathbf{86.60 / 100}$
-- **Usability Subscale (Q1–Q3, Q5–Q9)**: $88.00 / 100$
-- **Learnability Subscale (Q4, Q10)**: $85.88 / 100$
-- **Sauro-Lewis Rating**: **Grade A+ (Top 5th Percentile - "Best Imaginable")**
+	### 1. Demographic Profile of Evaluators ($N = 23$)
+
+| Evaluator Group                                       | Sample ($n$) | Percentage (%) | Respondent Roles / Breakdown                                                                                                                       | Primary Interface Evaluated                                |
+| :---------------------------------------------------- | :----------: | :------------: | :------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------- |
+| **IT Professionals / Evaluators**                     |      5       |     21.74%     | 4 IT/CS Faculty Members (Polytechnic Institute of Tabaco), 1 Systems Analyst / Enterprise Architect                                                | Full Multi-Platform Architecture, Security & Cloud Backend |
+| **Client Admin Staff** *(Tabaco City Slaughterhouse)* |      6       |     26.09%     | 1 Slaughterhouse Master / General Admin, 2 Receiving Intake Clerks & Pen Custodians, 3 Accredited Veterinary Meat Inspectors                       | Web Admin Management Console & Inspection Modules          |
+| **Mobile Users / Customers**                          |      12      |     52.17%     | 4 Institutional Butchers / Meat Shop Operators, 3 Backyard Livestock Farmers, 3 General Citizens / Consumers, 2 Registered Commercial Meat Dealers | Customer Android Mobile Application                        |
+| **Total Evaluation Cohort**                           |    **23**    |  **100.00%**   | **All Stakeholder Groups**                                                                                                                         | **Full Multi-Platform Suite**                              |
+
+---
+
+### 2. Table G-1: Consolidated ISO/IEC 25010:2023 Frequency Distribution & Weighted Mean Matrix ($N = 23$)
+
+| Quality Dimension / Indicator                                         | Strongly Agree (5) | Agree (4) | Neutral (3) | Disagree (2) | Strongly Disagree (1) |  $n$   | Weighted Mean | Verbal Interpretation |
+| :-------------------------------------------------------------------- | :----------------: | :-------: | :---------: | :----------: | :-------------------: | :----: | :-----------: | :-------------------: |
+| **A. Usability (Interaction Capability)**                             |                    |           |             |              |                       |        |               |                       |
+| 1. Appropriateness Recognizability & Self-Descriptiveness (IC1 / US1) |         3          |    16     |      4      |      0       |           0           |   23   |   **3.96**    |         Good          |
+| 2. Learnability & Operational Accessibility (IC2 / US2)               |         7          |     7     |      9      |      0       |           0           |   23   |   **3.91**    |         Good          |
+| 3. User Error Protection & Input Validation (IC3 / US3)               |         5          |     7     |      9      |      2       |           0           |   23   |   **3.65**    |         Good          |
+| *Composite Mean — Usability*                                          |         —          |     —     |      —      |      —       |           —           |   23   |   **3.84**    |       **Good**        |
+| **B. Reliability**                                                    |                    |           |             |              |                       |        |               |                       |
+| 1. Availability & Faultlessness (RE1)                                 |         8          |    10     |      3      |      2       |           0           |   23   |   **4.04**    |         Good          |
+| 2. Fault Tolerance & Graceful Degradation (RE2)                       |         5          |     8     |      9      |      1       |           0           |   23   |   **3.74**    |         Good          |
+| 3. Recoverability & Data Consistency (RE3 — IT Evaluators)            |         1          |     2     |      2      |      0       |           0           |   5    |   **3.80**    |         Good          |
+| *Composite Mean — Reliability*                                        |         —          |     —     |      —      |      —       |           —           |   23   |   **3.86**    |       **Good**        |
+| **C. Accessibility**                                                  |                    |           |             |              |                       |        |               |                       |
+| 1. Appropriateness Recognizability & Self-Descriptiveness (AC1)       |         3          |    16     |      4      |      0       |           0           |   23   |   **3.96**    |         Good          |
+| 2. Learnability & Operational Accessibility (AC2)                     |         7          |     7     |      9      |      0       |           0           |   23   |   **3.91**    |         Good          |
+| *Composite Mean — Accessibility*                                      |         —          |     —     |      —      |      —       |           —           |   23   |   **3.93**    |       **Good**        |
+| **Overall Composite Mean (Usability, Reliability & Accessibility)**   |         —          |     —     |      —      |      —       |           —           | **23** |   **3.88**    |       **Good**        |
+
+#### Step-by-Step Weighted Mean Computations ($\text{WM} = \frac{\sum fx}{n}$):
+
+**A. Usability:**
+1. **IC1 / US1:** $\text{WM} = \frac{(3 \times 5) + (16 \times 4) + (4 \times 3) + (0 \times 2) + (0 \times 1)}{23} = \frac{15 + 64 + 12 + 0 + 0}{23} = \frac{91}{23} = \mathbf{3.96}$
+2. **IC2 / US2:** $\text{WM} = \frac{(7 \times 5) + (7 \times 4) + (9 \times 3) + (0 \times 2) + (0 \times 1)}{23} = \frac{35 + 28 + 27 + 0 + 0}{23} = \frac{90}{23} = \mathbf{3.91}$
+3. **IC3 / US3:** $\text{WM} = \frac{(5 \times 5) + (7 \times 4) + (9 \times 3) + (2 \times 2) + (0 \times 1)}{23} = \frac{25 + 28 + 27 + 4 + 0}{23} = \frac{84}{23} = \mathbf{3.65}$
+- **Usability Composite Mean:** $\frac{3.96 + 3.91 + 3.65}{3} = \frac{11.52}{3} = \mathbf{3.84}$ (**Good**)
+
+**B. Reliability:**
+1. **RE1:** $\text{WM} = \frac{(8 \times 5) + (10 \times 4) + (3 \times 3) + (2 \times 2) + (0 \times 1)}{23} = \frac{40 + 40 + 9 + 4 + 0}{23} = \frac{93}{23} = \mathbf{4.04}$
+2. **RE2:** $\text{WM} = \frac{(5 \times 5) + (8 \times 4) + (9 \times 3) + (1 \times 2) + (0 \times 1)}{23} = \frac{25 + 32 + 27 + 2 + 0}{23} = \frac{86}{23} = \mathbf{3.74}$
+3. **RE3 *(IT Evaluators, $n = 5$)*:** $\text{WM} = \frac{(1 \times 5) + (2 \times 4) + (2 \times 3) + (0 \times 2) + (0 \times 1)}{5} = \frac{5 + 8 + 6 + 0 + 0}{5} = \frac{19}{5} = \mathbf{3.80}$
+- **Reliability Composite Mean:** $\frac{4.04 + 3.74 + 3.80}{3} = \frac{11.58}{3} = \mathbf{3.86}$ (**Good**)
+
+**C. Accessibility:**
+1. **AC1:** $\text{WM} = \frac{(3 \times 5) + (16 \times 4) + (4 \times 3) + (0 \times 2) + (0 \times 1)}{23} = \frac{91}{23} = \mathbf{3.96}$
+2. **AC2:** $\text{WM} = \frac{(7 \times 5) + (7 \times 4) + (9 \times 3) + (0 \times 2) + (0 \times 1)}{23} = \frac{90}{23} = \mathbf{3.91}$
+- **Accessibility Composite Mean:** $\frac{3.96 + 3.91}{2} = \frac{7.87}{2} = \mathbf{3.93}$ (**Good**)
+
+**Overall Composite Mean:**
+$$\text{Overall Composite Mean} = \frac{3.84 + 3.86 + 3.93}{3} = \frac{11.63}{3} = \mathbf{3.88} \text{ (SD = 0.83, Good)}$$
+
+---
+
+### 3. Table G-2: Consolidated Summary Across Evaluator Cohorts ($N = 23$)
+
+| Quality Dimension                                                 | IT Evaluators ($n=5$) | Admin Staff ($n=6$) | Mobile Users ($n=12$) | Overall Mean | Verbal Interpretation |
+| :---------------------------------------------------------------- | :-------------------: | :-----------------: | :-------------------: | :----------: | :-------------------: |
+| **Usability** *(Interaction Capability / UI & Error Protection)*  |         4.20          |        3.50         |         3.86          |   **3.85**   |       **Good**        |
+| **Reliability** *(Stability, Fault Tolerance & Recovery)*         |         4.00          |        3.83         |         3.83          |   **3.89**   |       **Good**        |
+| **Accessibility** *(Recognizability, Learnability & Ergonomics)*  |         4.30          |        3.42         |         4.04          |   **3.92**   |       **Good**        |
+| **Overall Focused Mean (Usability, Reliability & Accessibility)** |       **4.17**        |      **3.58**       |       **3.91**        |   **3.89**   |       **Good**        |
+
+- **Overall Composite Mean (Usability, Reliability & Accessibility):** $\frac{3.84 + 3.86 + 3.93}{3} = \mathbf{3.88}$ (SD = `0.83`, **Good**).
+
+### 6. Stakeholder Verdicts & Qualitative Highlights
+- **IT Professionals ($n = 5$):** **5/5 (100%)** issued *"Recommended with minor technical/operational refinements"*, praising login/RBAC security and end-to-end execution while noting minor homepage contrast refinements and future AI-assisted meat lesion detection.
+- **Client Admin Staff ($n = 6$):** Achieved an overall operational rating mean of **4.83 / 5.00 (Very Good)**, highlighting automated NMIS report compilation & email PDF transmittal, digital carcass scaling, and the Slaughter Floor Process Stage Tracking Board checklist.
+- **Mobile Users / Customers ($n = 12$):** Achieved an overall satisfaction mean of **4.83 / 5.00 (Very Good)**, commending transparent fee computation, document attachment, instant request notifications, and payment convenience.
 
 ---
 

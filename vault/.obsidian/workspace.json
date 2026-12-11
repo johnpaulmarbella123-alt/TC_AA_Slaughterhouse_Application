@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "07 - Capstone Manuscript/03 - Results.md",
+                "file": "07 - Capstone Manuscript/02 - Methods.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "03 - Results"
+              "title": "02 - Methods"
             }
           }
         ]
@@ -190,11 +190,11 @@
   },
   "active": "f313bd710e068298",
   "lastOpenFiles": [
-    "07 - Capstone Manuscript/04 - Discussion.md",
-    "07 - Capstone Manuscript/01 - Introduction.md",
     "07 - Capstone Manuscript/06 - Appendices.md",
+    "07 - Capstone Manuscript/04 - Discussion.md",
     "07 - Capstone Manuscript/03 - Results.md",
     "07 - Capstone Manuscript/02 - Methods.md",
+    "07 - Capstone Manuscript/01 - Introduction.md",
     "04 - Development Logs/2026-11-29 - Production Modernization, Deployment & ISO 25010 Evaluation.md",
     "07 - Capstone Manuscript/00 - Preliminaries.md",
     "07 - Capstone Manuscript/Chapter 1 - Introduction.md",

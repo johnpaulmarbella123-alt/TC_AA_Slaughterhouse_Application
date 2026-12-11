@@ -111,21 +111,24 @@ Table 2. Technologies and Development Tools Used
 
 ## Tools for Data Analysis
 
-The data collected was analyzed, interpreted, and organized using the following tools:
+The data collected were analyzed, interpreted, and organized using the following tools and statistical treatments:
 
-Purposive Sampling - Purposive sampling is a non-probability sampling technique where researchers deliberately select participants based on specific characteristics or qualities that are relevant to the objectives of the study. This method is dependent on the researcher’s judgement to choose the individuals who are most likely to provide rich and detailed information about the phenomenon under investigation as opposed to selecting randomly (Campbell et al., 2020; Etikan et al., 2016). The researchers stratified a purposive sample of $N = 46$ participants across five operational stakeholder tiers: Slaughterhouse Management ($n = 2$), Veterinary Meat Inspectors ($n = 4$), Operations Staff & Cashiers ($n = 4$), Abattoir Butchers & Floor Handlers ($n = 6$), and Commercial Meat Dealers & Livestock Raisers ($n = 30$).
+**Purposive Sampling** — Purposive sampling is a non-probability sampling technique in which researchers deliberately select participants based on specific roles and domain expertise relevant to the objectives of the study, rather than selecting randomly (Campbell et al., 2020; Etikan et al., 2016). The researchers stratified a purposive sample of **$N = 23$ evaluators** across all operational and technical stakeholder tiers: **IT Professionals / Technical Evaluators ($n = 5$)**, **Client Admin Staff ($n = 6$)**—comprising 1 Slaughterhouse Master / General Administrator, 2 Receiving Intake Clerks & Holding Pen Custodians, and 3 Accredited Veterinary Meat Inspectors—and **Mobile App Customers ($n = 12$)**, including registered market meat dealers, institutional butchers, backyard livestock farmers, and general consumers.
 
-Google Forms - Google Forms is a versatile, web-based tool for creating and distributing surveys, quizzes, and data collection forms, widely used in academic research for its ease of use and real-time data collation (Widianingrum et al., 2023). It was utilized to collect baseline digital literacy responses and deploy the standardized System Usability Scale (SUS) questionnaire to tech-enabled respondents via direct URL links and on-site QR codes.
+**Google Forms** — Google Forms is a web-based survey platform widely used in academic research for structured questionnaire distribution and real-time response collation (Widianingrum et al., 2023). It was utilized to administer the role-tailored **ISO/IEC 25010:2023** evaluation instruments across IT professionals, slaughterhouse personnel, and mobile app customers via direct URL links and QR codes.
 
-Google Sheets - Google Sheets is a cloud-based spreadsheet application that functions as part of Google’s free web-based software office suite. It enables users to create, edit, and collaborate on spreadsheets in real-time from any device utilizing an internet connection (Neil, 2020). Google Sheets was employed as the primary cloud database for collating raw survey data, executing preliminary data cleaning, calculating frequency distributions, and preparing descriptive statistical tables.
+**Google Sheets & Microsoft Excel** — Utilized as the primary cloud and spreadsheet computational tools for collating raw survey responses, performing data validation, generating frequency distributions ($f_5$ to $f_1$), and computing descriptive statistics (Weighted Mean, Composite Mean, and Sample Standard Deviation) across all evaluator cohorts.
 
-IBM SPSS Statistics (v28) & Microsoft Excel - Utilized as the primary statistical computational suite to execute descriptive analyses (means, standard deviations), compute individual and composite System Usability Scale (SUS) metrics, and perform psychometric subscale reliability tests across usability and learnability factors (Field, 2020; Pallant, 2023).
+**ISO/IEC 25010:2023 Software Product Quality Model & Statistical Formulation** — To quantitatively evaluate the system's **Usability (Interaction Capability)**, **Reliability**, and **Accessibility** (SOP #5), as well as full technical compliance across all nine product quality characteristics, the **ISO/IEC 25010:2023 (2nd Edition) SQuaRE** framework was applied using a **5-Point Likert Scale** ($5 = \text{Strongly Agree}$ to $1 = \text{Strongly Disagree}$). Each quality indicator was computed using the **Weighted Mean** formula:
 
-System Usability Scale (SUS) Mathematical Formulation - To quantitatively evaluate the operational acceptability, learnability, and perceived efficiency of the developed system, the standardized 10-item System Usability Scale framework was implemented (Lee et al., 2023; Lubua & Elias, 2021). The instrument employs ten 5-point Likert-scale statements ($1 = \text{Strongly Disagree}$ to $5 = \text{Strongly Agree}$), alternating between positive and negative assertions to mitigate acquiescence bias. In accordance with standard SUS scoring protocol:
-1. For odd-numbered positive items ($i \in \{1, 3, 5, 7, 9\}$), score contribution is calculated by subtracting 1 from the raw response value ($Q_i$):
-	   $$ON = \sum_{i \in \{1, 3, 5, 7, 9\}} (Q_i - 1)$$
-2. For even-numbered negative items ($i \in \{2, 4, 6, 8, 10\}$), score contribution is calculated by subtracting the raw response value ($Q_i$) from 5:
-   $$EN = \sum_{i \in \{2, 4, 6, 8, 10\}} (5 - Q_i)$$
-3. The composite SUS score is derived by multiplying the sum of all adjusted item contributions by 2.5, yielding a standardized metric on a scale from 0 to 100:
-   $$SUS = (ON + EN) \times 2.5$$
-4. Decomposing into two psychometric subscales (Lewis & Sauro, 2009): Usability Subscale (Items Q1, Q2, Q3, Q5, Q6, Q7, Q8, Q9) and Learnability Subscale (Items Q4, Q10).
+$$\text{Weighted Mean (WM)} = \frac{\sum fx}{n} = \frac{(f_5 \times 5) + (f_4 \times 4) + (f_3 \times 3) + (f_2 \times 2) + (f_1 \times 1)}{n}$$
+
+where $f_5, f_4, f_3, f_2, f_1$ denote the frequency of responses per Likert rating, $\sum fx$ is the sum of all weighted scores, and $n$ is the total number of respondents. Characteristic **Composite Means** were obtained by averaging the indicator Weighted Means within each quality dimension, while **Sample Standard Deviation ($SD$)** measured inter-rater dispersion. Resulting means were interpreted using the following 5-point verbal interpretation scale:
+
+| Score Interval | Rating | Verbal Interpretation | Descriptive Criteria |
+| :---: | :---: | :---: | :--- |
+| **4.21 – 5.00** | 5 | **Very Good** | Exceeds ISO/IEC 25010:2023 expectations; ready for municipal deployment |
+| **3.41 – 4.20** | 4 | **Good** | Meets ISO/IEC 25010:2023 standards with minor refinements recommended |
+| **2.61 – 3.40** | 3 | **Fair** | Moderately meets standards; noticeable improvements required |
+| **1.81 – 2.60** | 2 | **Poor** | Below acceptable standards; major revisions needed |
+| **1.00 – 1.80** | 1 | **Very Poor** | Fails to meet ISO/IEC 25010:2023 criteria; requires redesign |

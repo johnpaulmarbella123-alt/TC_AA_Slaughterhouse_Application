@@ -988,171 +988,91 @@ Table 8. System Testing and Verification Matrix (Functional, Security, Real-Time
 
 ---
 
-## User Acceptance Level
-
-To evaluate the operational acceptability, learnability, and perceived efficiency of the developed system, a quantitative usability evaluation was conducted using the standardized System Usability Scale (SUS) framework (Lee et al., 2023; Lubua & Elias, 2021) with $N = 46$ representative stakeholders from the Tabaco City Slaughterhouse selected via purposive sampling (Campbell et al., 2020).
+## System Evaluation Results (ISO/IEC 25010:2023)
 
 ### Demographic Profile of Evaluation Participants
 
-To rigorously evaluate the operational efficacy, perceived learnability, and task efficiency of the developed system within an active municipal abattoir setting, an empirical usability study was instituted across the operational tiers of the Tabaco City Slaughterhouse. In alignment with human-centered systems design methodologies (ISO 9241-110, 2020; Maguire & Bevan, 2021), evaluating enterprise-grade information systems requires purposive participant stratification across distinct functional roles to prevent operational sampling bias and capture divergent domain perspectives. The evaluation cohort of $N = 46$ representative stakeholders was systematically sampled across executive leadership, licensed veterinary inspectors, frontline receiving clerks, revenue cashiers, abattoir butchers, and external commercial meat dealers.
+To rigorously evaluate the system's software product quality—specifically its **usability (interaction capability)**, **reliability**, and **accessibility**—within an active municipal abattoir setting, an empirical evaluation study was conducted across all operational and technical tiers of the Tabaco City "AA" Slaughterhouse. In alignment with the **ISO/IEC 25010:2023** Systems and Software Quality Requirements and Evaluation (SQuaRE) product quality model, purposive participant stratification was applied to capture divergent domain perspectives across frontline staff, commercial clients, and independent technical evaluators. A total cohort of **$N = 23$ evaluators** participated in the study, comprising **1 Slaughterhouse Master / General Administrator**, **2 Receiving Intake Clerks & Holding Pen Custodians**, **3 Accredited Veterinary Meat Inspectors**, **12 Commercial Clients & Consumers** (registered market meat dealers, institutional butchers, backyard livestock farmers, and general consumers), and **5 IT Professionals / Technical Evaluators**.
 
-The selection of a forty-six-participant cohort satisfies established empirical thresholds in usability engineering research formulated by Alroobaea and Mayhew (2021) and validated by Schmettow (2021). Methodological literature demonstrates that a stratified sample across representative user roles is statistically sufficient to discover over 95% of critical usability defects, interaction friction points, and cognitive navigation barriers. The detailed distribution and demographic breakdown of the evaluation participants are presented in Table 7.
+The selection of a 23-participant multi-stakeholder cohort satisfies established empirical thresholds in usability and software quality engineering research formulated by Alroobaea and Mayhew (2014), who demonstrated that a sample size of $16 \pm 4$ participants provides strong evaluation validity, and aligns with Schmettow (2012), who advocates moving beyond minimal sample sizes to account for problem visibility variance across distinct user roles. The demographic distribution of all evaluation participants is presented in **Table 8**.
 
-#### Table 7. Demographic Breakdown of Evaluation Participants ($N = 46$)
+#### Table 8. Demographic Breakdown of Evaluation Participants ($N = 23$)
 
-| Stakeholder Stratum               | Role / Operational Designation                     | Count ($n$) | Percentage (%) |
-| :-------------------------------- | :------------------------------------------------- | :---------: | :------------: |
-| **Enterprise Management**         | Slaughterhouse Administrator & City Veterinarian   |      2      |     4.35%      |
-| **Veterinary Inspection**         | NMIS Accredited Meat Inspection Officers           |      4      |     8.70%      |
-| **Operations Staff & Cashiers**   | Receiving Intake Clerks & Revenue Cashiers         |      4      |     8.70%      |
-| **Floor Operations & Butchering** | Abattoir Butchers & Overhead Scale Handlers        |      6      |     13.04%     |
-| **Commercial Client & Consumer**  | Public Market Meat Stallholders & Backyard Farmers |     30      |     65.21%     |
-| **Total Cohort**                  | —                                                  |   **46**    |  **100.00%**   |
-
----
-
-### SUS Item Response Analysis
-
-Quantitative usability evaluation was conducted using the standardized System Usability Scale (SUS), a psychometrically validated, ten-item Likert instrument recognized as a robust benchmark for subjective software interface assessment (Lee et al., 2023; Lubua & Elias, 2021; Sauro & Lewis, 2021). The instrument is architected with alternating positive and negative polarity statements—odd-numbered questions reflect positive attributes (e.g., system integration, ease of use, operating confidence), whereas even-numbered questions reflect negative attributes (e.g., unnecessary complexity, cumbersome friction, inconsistency). This deliberate bipolar alternation functions as a psychometric control mechanism to eliminate common response artifacts, such as acquiescence bias and unreflective extreme scoring patterns (Vlachogianni & Tselios, 2022).
-
-A granular analysis of individual item responses reveals that the developed system achieved exceptional central tendency marks coupled with minimal standard deviations across all operational metrics. Evaluators awarded the highest positive ratings to functional integration (4.67), user confidence (4.65), and willingness to use the system frequently (4.62). Concurrently, negative dimensions yielded exceptionally low friction scores, including perceived inconsistency (1.39) and perceived cumbersome operation (1.43). The descriptive statistics and individual scale contributions for each questionnaire item are summarized in Table 8.
-
-#### Table 8. SUS Item Response Analysis ($N = 46$)
-
-| Item No. | SUS Questionnaire Statement | Raw Mean | SD ($\sigma$) | Contribution | Descriptive Interpretation |
-| :---: | :--- | :---: | :---: | :---: | :--- |
-| **Q1** | I think I would like to use this system frequently. | 4.62 | 0.49 | 3.62 | Highly Positive |
-| **Q2** | I found the system unnecessarily complex. | 1.48 | 0.58 | 3.52 | Strongly Favorable (Low Complexity) |
-| **Q3** | I thought the system was easy to use. | 4.54 | 0.54 | 3.54 | Highly Positive |
-| **Q4** | I think that I would need the support of a technical person to be able to use this system. | 1.61 | 0.62 | 3.39 | Strongly Favorable (High Autonomy) |
-| **Q5** | I found the various functions in this system were well integrated. | 4.67 | 0.47 | 3.67 | Outstanding Integration |
-| **Q6** | I thought there was too much inconsistency in this system. | 1.39 | 0.53 | 3.61 | Strongly Favorable (High Consistency) |
-| **Q7** | I would imagine that most people would learn to use this system very quickly. | 4.59 | 0.50 | 3.59 | Highly Positive Learnability |
-| **Q8** | I found the system very cumbersome to use. | 1.43 | 0.54 | 3.57 | Strongly Favorable (Frictionless Flow) |
-| **Q9** | I felt very confident using the system. | 4.65 | 0.48 | 3.65 | Outstanding Confidence |
-| **Q10**| I needed to learn a lot of things before I could get going with this system. | 1.52 | 0.59 | 3.48 | Strongly Favorable (Rapid Onboarding) |
+| Stakeholder Stratum | Role / Operational Designation | Count ($n$) | Percentage (%) |
+| :--- | :--- | :---: | :---: |
+| **Slaughterhouse Master / General Administrator** | Operations oversight & facility management | 1 | 4.35% |
+| **Receiving Intake Clerk & Holding Pen Custodian** | Permit intake, cashiering & pen queue allocation | 2 | 8.70% |
+| **Accredited Veterinary Meat Inspector** | Ante-Mortem & Post-Mortem health inspection | 3 | 13.04% |
+| **Commercial Client & Consumer** | Public Market Meat Stallholders, Butchers, Farmers & Citizens | 12 | 52.17% |
+| **IT Professional / Technical Evaluator** | IT/CS Faculty & Systems Analyst / Enterprise Architect | 5 | 21.74% |
+| **Total Evaluation Cohort** | **All Operational & Technical Stakeholders** | **23** | **100.00%** |
 
 ---
 
-### Usability vs Learnability Subscale Breakdown
+### ISO/IEC 25010:2023 Evaluation Across Stakeholder Groups
 
-Although the System Usability Scale was historically treated as a unidimensional composite metric, recent structural equation modeling and factor-analytic studies by Alturki and Gay (2020), Peres et al. (2020), and Sauro (2022) established that the instrument reliably bifurcates into two distinct, orthogonal subscales: Usability and Learnability. The primary Usability subscale encompasses eight items (Q1, Q2, Q3, Q5, Q6, Q7, Q8, Q9) measuring overall functional efficiency, consistency, and cognitive tractability during routine system operation. Conversely, the Learnability subscale isolates two specific items—Item 4 (reliance on technical support) and Item 10 (the requirement to learn extensive prerequisites before system operation)—measuring the ease with which users acquire operational competence without formal instruction.
+In complex municipal enterprise environments, distinct stakeholder groups interact with specialized modules characterized by different operational workflows and priorities. Slaughterhouse administrators and clerks require fast intake triage, document verification, automated tariff calculation, and legal NMIS PDF reporting; veterinary inspectors rely on Ante-Mortem/Post-Mortem logging, ear-tag traceability, and digital carcass weighing; commercial meat dealers and citizens depend on intuitive mobile booking, OCR-assisted permit upload, real-time slaughter tracking, and cashless checkout; while IT professionals audit security, architecture, and cloud reliability.
 
-Evaluating the empirical data through this two-factor model provides nuanced diagnostic insight into user onboarding and operational retention (Alhadreti, 2021). Rescaling the factor contributions to the standard 0–100 percentile metric demonstrates a core Usability score of 88.00 and a Learnability score of 85.88, both exceeding empirical industry benchmarks and earning an "Excellent" adjective rating (Lee et al., 2023; Sauro & Lewis, 2021). The high learnability score confirms that the interface features intuitive mental models, self-explanatory affordances, and clear visual signifiers, allowing abattoir personnel and commercial dealers to achieve rapid operational autonomy with minimal onboarding friction. The empirical factor breakdown and subscale contributions are delineated in Table 9.
+Evaluators rated the deployed Web Admin Console and Android Mobile Application on a five-point Likert scale ($1.00\text{–}1.80$ = *Very Poor*, $1.81\text{–}2.60$ = *Poor*, $2.61\text{–}3.40$ = *Fair*, $3.41\text{–}4.20$ = *Good*, $4.21\text{–}5.00$ = *Very Good*), with Weighted Means computed using $\text{WM} = \frac{\sum fx}{n}$. Cross-cohort analysis demonstrates consistently positive performance across all three quality dimensions, yielding an **Overall Focused Mean of 3.89 ("Good")**. **Accessibility** recorded the highest dimension mean (**3.92**, *Good*), led by IT Evaluators (**4.30**, *Very Good*) and Mobile Users (**4.04**, *Good*), followed by **Reliability** (**3.89**, *Good*) and **Usability** (**3.85**, *Good*). Additionally, both Client Admin Staff ($n = 6$) and Mobile App Customers ($n = 12$) awarded an overall operational/satisfaction rating mean of **4.83 / 5.00 ("Very Good")**. The cross-cohort summary is presented in **Table 9**.
 
-#### Table 9. Usability vs Learnability Subscale Breakdown
+#### Table 9. ISO/IEC 25010:2023 Quality Dimension Summary Across Stakeholder Groups ($N = 23$)
 
-| Subscale Dimension | Associated Questionnaire Items | Adjusted Factor Contribution | Rescale Score (0–100) | Adjective Benchmark |
-| :--- | :--- | :---: | :---: | :--- |
-| **Usability Scale** | Q1, Q2, Q3, Q5, Q6, Q7, Q8, Q9 | 28.16 / 32 | **88.00** | Best Imaginable / Grade A+ |
-| **Learnability Scale** | Q4, Q10 | 6.87 / 8 | **85.88** | Excellent / Rapid Adoption |
-| **Composite Score** | Q1 to Q10 (Combined) | 34.64 / 40 | **86.60** | **Excellent (Grade A+)** |
-
----
-
-### Usability Analysis Across Stakeholder Groups
-
-In complex municipal enterprise environments, distinct stakeholder strata interact with specialized functional modules characterized by divergent cognitive workflows and task velocities (Georgsson et al., 2020; Putranto et al., 2023). While executive managers require comprehensive analytical dashboards, financial auditing ledgers, and carcass tonnage metrics, frontline cashiers demand rapid fee calculation, instantaneous receipt issuance, and statutory tax exemptions under high-volume pre-dawn conditions. Similarly, meat inspectors depend on real-time ante/post-mortem logging and digital scale integration, while commercial meat dealers utilize self-service mobile booking and GCash checkout.
-
-Cross-stratum analysis of the empirical evaluation demonstrates remarkable consistency and high usability satisfaction across all operational roles, with cohort mean SUS scores ranging from 83.33 to 88.75. Slaughterhouse management recorded the highest evaluation score (mean = 88.75, Letter Grade A+), categorizing the administrative workspace under the "Best Imaginable" adjective benchmark (Lee et al., 2023) and validating the ergonomic efficacy of executive production dashboards and automated legal PDF reporting. Veterinary meat inspectors (87.50), commercial meat dealers (86.83), operations cashiers (86.25), and floor butchers (83.33) likewise awarded scores well above the empirical threshold of enterprise acceptability (Venkatesh et al., 2022; Weichbroth, 2020). The distribution of SUS scores and corresponding adjective ratings across all stakeholder strata is documented in Table 10.
-
-#### Table 10. SUS Score Distribution by Stakeholder Group
-
-| Stakeholder Stratum              | Sample ($n$) | Mean SUS Score | Letter Grade | Adjective Rating | Acceptability  |
-| :------------------------------- | :----------: | :------------: | :----------: | :--------------- | :------------- |
-| **Enterprise Management**        |      2       |     88.75      |   Grade A+   | Best Imaginable  | Acceptable     |
-| **Veterinary Meat Inspectors**   |      4       |     87.50      |   Grade A+   | Excellent        | Acceptable     |
-| **Operations Staff & Cashiers**  |      4       |     86.25      |   Grade A+   | Excellent        | Acceptable     |
-| **Abattoir Butchers & Handlers** |      6       |     83.33      |   Grade A    | Excellent        | Acceptable     |
-| **Commercial Meat Dealers**      |      15      |     86.83      |   Grade A+   | Excellent        | Acceptable     |
-| **Backyard Livestock Raisers**   |      15      |     86.50      |   Grade A+   | Excellent        | Acceptable     |
-| **Overall Combined Evaluation**  |    **46**    |   **86.60**    | **Grade A+** | **Excellent**    | **Acceptable** |
-
+| Quality Dimension | IT Evaluators ($n=5$) | Admin Staff ($n=6$) | Mobile Users ($n=12$) | Overall Mean | Verbal Interpretation |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Usability** *(Interaction Capability / UI & Error Protection)* | 4.20 | 3.50 | 3.86 | **3.85** | Good |
+| **Reliability** *(Stability, Fault Tolerance & Recovery)* | 4.00 | 3.83 | 3.83 | **3.89** | Good |
+| **Accessibility** *(Recognizability, Learnability & Ergonomics)* | 4.30 | 3.42 | 4.04 | **3.92** | Good |
+| **Overall Focused Mean (Usability, Reliability & Accessibility)** | **4.17** | **3.58** | **3.91** | **3.89** | **Good** |
 
 ---
 
-## ISO/IEC 25010:2023 Technical Evaluation (IT Professionals)
+### ISO/IEC 25010:2023 Technical Evaluation (IT Professionals)
 
-Accordingly, the developed **Tabaco City "AA" Slaughterhouse Management and Customer Portal System** was independently evaluated under the **ISO/IEC 25010:2023 (2nd Edition) Systems and Software Quality Requirements and Evaluation (SQuaRE) Product Quality Model**, which updates the classical software quality taxonomy by refining *Usability* into *Interaction Capability*, expanding *Portability* into *Flexibility* (incorporating runtime scalability), and introducing *Safety* as a dedicated ninth quality characteristic.
+To validate architectural soundness, security, and production readiness, the developed Tabaco City "AA" Slaughterhouse Management and Customer Portal System was independently evaluated under the **ISO/IEC 25010:2023 (2nd Edition)** SQuaRE Product Quality Model, which refines Usability into *Interaction Capability*, expands Portability into *Flexibility*, and introduces *Safety* as a dedicated ninth quality characteristic.
 
-The technical evaluation was administered via a structured online black-box Google Forms instrument to purposively sampled IT professionals and technical evaluators (target $n = 5$; $n = 3$ completed as of November 29, 2026)—encompassing IT/Computer Science faculty members and a systems analyst/enterprise architect—under informed consent protocols aligned with **Republic Act No. 10173 (Data Privacy Act of 2012)**. Evaluators conducted live functional and security inspections across the **Customer Mobile Portal** (`mobile_app`, Android APK) and **Web Admin Console** (`admin_panel`, deployed on Vercel), scoring **24 slaughterhouse-tailored observable indicators** mapped sequentially across all nine ISO/IEC 25010:2023 characteristics—**Functional Suitability** (Items 1–3), **Performance Efficiency** (Items 4–6), **Compatibility** (Items 7–8), **Interaction Capability** (Items 9–11), **Reliability** (Items 12–14), **Safety** (Items 15–16), **Security** (Items 17–19), **Maintainability** (Items 20–22), and **Flexibility** (Items 23–24)—on an ascending five-point Likert scale (1 = *Strongly Disagree / Poor* to 5 = *Strongly Agree / Excellent*). The professional credentials, organizational affiliations, years of IT experience, technical specializations, and audited system modules of the participating technical evaluators are documented in **Table 13**.
+The technical evaluation was administered via a structured online black-box Google Forms instrument to five purposively sampled IT professionals (**$n = 5$ completed as of December 11, 2026**)—comprising four IT/Computer Science faculty members and one Systems Analyst / Enterprise Architect—under informed consent protocols aligned with Republic Act No. 10173 (Data Privacy Act of 2012). Evaluators conducted live functional and security inspections across the Customer Mobile Portal (`mobile_app`, Android APK) and Web Admin Console (`admin_panel`, deployed on Vercel), scoring 24 slaughterhouse-tailored observable indicators spanning all nine ISO/IEC 25010:2023 characteristics on an ascending five-point Likert scale. The professional credentials and specializations of the technical evaluators are documented in **Table 10**.
 
-#### Table 13. ISO/IEC 25010:2023 Technical Evaluator Profile
+#### Table 10. ISO/IEC 25010:2023 Technical Evaluator Profile ($n = 5$)
 
-| Evaluator ID | Professional Title / Position                               | Affiliation / Organization          |   IT Experience   | Technical Specialization                                                                                                                           | System Modules Tested                                                                                    |
-| :----------: | :---------------------------------------------------------- | :---------------------------------- | :---------------: | :------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-|    **E1**    | IT / Computer Science Faculty Member or Academic Instructor | Polytechnic Institute of Tabaco     |   3 to 5 years    | Frontend / Web Engineering; Software Quality Assurance (SQA) & Automated System Testing                                                            | Customer Mobile Portal (5 modules) & Admin Console (8 modules) — 13 modules total                        |
-|    **E2**    | Systems Analyst / Enterprise Architect                      | Independent / Industry Practitioner |   3 to 5 years    | Software Quality Assurance (SQA) & Automated System Testing; Information Security, RBAC & Database Row-Level Security (RLS)                        | Full Stack Inspection: Customer Mobile Portal, Admin Console & Supabase Cloud Backend — 18 modules total |
-|    **E3**    | IT / Computer Science Faculty Member or Academic Instructor | Academic Institution                | More than 5 years | Frontend / Web Engineering; Backend & Cloud BaaS (PostgreSQL/Supabase/Firebase); API & Fintech Integrations; SQA; Information Security, RBAC & RLS | Full Stack Inspection: Customer Mobile Portal, Admin Console & Supabase Cloud Backend — 18 modules total |
-|    **E4**    | *[Pending Response]*                                        | *[Pending]*                         |    *[Pending]*    | *[Pending]*                                                                                                                                        | *[Pending]*                                                                                              |
-|    **E5**    | *[Pending Response]*                                        | *[Pending]*                         |    *[Pending]*    | *[Pending]*                                                                                                                                        | *[Pending]*                                                                                              |
+| Evaluator ID | Professional Title / Position | Affiliation / Organization | IT Experience | Technical Specialization |
+| :---: | :--- | :--- | :---: | :--- |
+| **E1** | IT / Computer Science Faculty Member or Academic Instructor | Polytechnic Institute of Tabaco | 3 to 5 years | Frontend / Web Engineering, Software Quality Assurance (SQA) & Automated System Testing |
+| **E2** | Systems Analyst / Enterprise Architect | Industry Practitioner | 3 to 5 years | Software Quality Assurance (SQA), Information Security, RBAC & Database Row-Level Security (RLS) |
+| **E3** | IT / Computer Science Faculty Member or Academic Instructor | Polytechnic Institute of Tabaco | More than 5 years | Frontend / Web Engineering, Backend Systems & Cloud BaaS (Supabase / PostgreSQL), API Architecture & Fintech Integrations, SQA, Information Security & RLS |
+| **E4** | IT / Computer Science Faculty Member or Academic Instructor | Polytechnic Institute of Tabaco | 1 to 3 years | Frontend / Web Engineering, Software Quality Assurance (SQA) & Automated System Testing |
+| **E5** | IT / Computer Science Faculty Member or Academic Instructor | Polytechnic Institute of Tabaco | More than 5 years | Cross-Platform Mobile Development (Flutter / Dart), SQA & Automated System Testing, Information Security, RBAC & RLS |
 
----
-
-### Granular 24-Item ISO/IEC 25010:2023 Evaluation Analysis
-
-Each of the 24 observable ISO/IEC 25010:2023 quality indicators was scored independently by the participating technical evaluators during live black-box testing of the deployed web and mobile applications, with item-level central tendency and inter-rater dispersion computed via **Weighted Mean ($\bar{x}$)** and **Sample Standard Deviation ($SD$)**. Granular inspection of the item-level matrix revealed strong technical convergence across core governance and usability controls, with evaluators awarding unanimous perfect ratings to **Item 10: IC2. Learnability & Operational Accessibility** ($\bar{x} = 5.00$, $SD = 0.00$, *"Excellent"*) and **Item 17: SE1. Confidentiality & Access Governance (RBAC)** ($\bar{x} = 5.00$, $SD = 0.00$, *"Excellent"*), closely followed by **Item 7: CO1. Co-existence**, **Item 21: MA2. Analyzability & Modifiability**, and **Item 23: FL1. Adaptability & Responsive UI** (each $\bar{x} = 4.67$, $SD = 0.58$, *"Excellent"*). These peak scores directly reflect the strength of Supabase GoTrue JWT authentication, PostgreSQL Row-Level Security (RLS) role isolation across Super Admin, Admin, Clerk, Meat Inspector, and Customer tiers, responsive Flutter web/mobile layouts, and intuitive slaughterhouse intake-to-release workflows.
-
-Conversely, the lowest relative item-level rating was recorded in **Item 4: PE1. Time Behaviour (Response Latency)** ($\bar{x} = 3.67$, $SD = 1.53$, *"Very Satisfactory"*), accompanied by wider inter-rater dispersion ($SD = 1.53$), which pointed to variable mobile network speeds, initial Flutter web bundle loading, and external payment/push gateway round-trip latency rather than structural defects in the Flutter or Supabase PostgreSQL core. Importantly, all 24 indicators maintained scores well above the minimum satisfactory engineering baseline ($\ge 2.50$), confirming that zero critical functional, security, or data-integrity failures surfaced during independent professional inspection. Collectively, these ratings substantiate the production readiness and architectural resilience of both the Customer Mobile Portal and the Web Admin Console. The complete granular 24-item ISO/IEC 25010:2023 evaluation results are presented in **Table 14**.
-
-#### Table 14. Granular 24-Item ISO/IEC 25010:2023 Software Product Quality Evaluation Matrix ($n = 3$ Current)
-
-| Characteristic             | Item | ISO/IEC 25010:2023 Quality Indicator                                                                                                                                                                                                      | Weighted Mean ($\bar{x}$) |  SD  | Verbal Interpretation |
-| :------------------------- | :--: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-----------------------: | :--: | :-------------------: |
-| **Functional Suitability** |  1   | **FS1. Functional Completeness** — Covers end-to-end slaughterhouse modules (Mobile Booking, Walk-In Intake, Document Verification, Ante-/Post-Mortem Inspection, MIC, Cashiering, Releasing, NMIS Reports, Illegal Slaughter Reporting). |           4.33            | 0.58 |   Very Satisfactory   |
-|                            |  2   | **FS2. Functional Correctness** — Accurately computes slaughterhouse fees, carcass weight charges, permanent dealer markings, and inspection/condemnation records without billing or status discrepancies.                                |           4.33            | 0.58 |   Very Satisfactory   |
-|                            |  3   | **FS3. Functional Appropriateness** — Web and mobile workflows directly streamline municipal abattoir operations, Barangay/Market queue partitioning, and customer service tracking.                                                      |           4.00            | 1.00 |   Very Satisfactory   |
-| **Performance Efficiency** |  4   | **PE1. Time Behaviour (Response Latency)** — Page transitions, search/filtering, inspection logging, and checkout/PDF generation respond within acceptable timeframes.                                                                    |           3.67            | 1.53 |   Very Satisfactory   |
-|                            |  5   | **PE2. Resource Utilization & Cloud Elasticity** — Web and mobile clients utilize device memory, bandwidth, and cloud Supabase resources efficiently without excessive overhead.                                                          |           4.33            | 1.15 |   Very Satisfactory   |
-|                            |  6   | **PE3. Capacity & Transaction Handling** — Maintains stable responsiveness across concurrent mobile customer requests and multi-staff admin sessions without timeouts.                                                                    |           4.00            | 1.00 |   Very Satisfactory   |
-| **Compatibility**          |  7   | **CO1. Co-existence** — Mobile Customer Portal and Web Admin Console operate concurrently across sessions without authentication, CORS, or state conflicts.                                                                               |           4.67            | 0.58 |       Excellent       |
-|                            |  8   | **CO2. Interoperability** — Integrates reliably with external services (Xendit online checkout, Firebase Cloud Messaging v1, Gmail SMTP NMIS dispatch, Google ML Kit OCR, and SMS alerts).                                                |           4.33            | 0.58 |   Very Satisfactory   |
-| **Interaction Capability** |  9   | **IC1. Appropriateness Recognizability & Self-Descriptiveness** — Interface clearly communicates role-appropriate actions, status badges, and slaughter workflow stages.                                                                  |           4.00            | 0.00 |   Very Satisfactory   |
-|                            |  10  | **IC2. Learnability & Operational Accessibility** — Abattoir staff, meat inspectors, and meat dealers can learn core operational tasks quickly with minimal training.                                                                     |           5.00            | 0.00 |       Excellent       |
-|                            |  11  | **IC3. User Error Protection & Input Validation** — Form validations, confirmation dialogs, duplicate-marking checks, and representative guards prevent accidental operational errors.                                                    |           4.33            | 0.58 |   Very Satisfactory   |
-| **Reliability**            |  12  | **RE1. Availability & Faultlessness** — Core web and mobile workflows execute consistently without unhandled runtime crashes, broken routes, or blank error states.                                                                       |           4.33            | 1.15 |   Very Satisfactory   |
-|                            |  13  | **RE2. Fault Tolerance & Graceful Degradation** — Invalid inputs, network interruptions, or failed third-party calls are handled gracefully with clear feedback and safe fallbacks.                                                       |           4.00            | 1.00 |   Very Satisfactory   |
-|                            |  14  | **RE3. Recoverability & Data Consistency** — Interrupted transactions, payment cancellations, and session reloads recover cleanly without corrupting PostgreSQL records.                                                                  |           4.00            | 1.00 |   Very Satisfactory   |
-| **Safety**                 |  15  | **SF1. Operational Hazard Warning & Traceability Enforcement** — Ante-mortem failure alerts, 2-day confinement countdowns, and livestock tagging enforce full meat traceability.                                                          |           4.33            | 0.58 |   Very Satisfactory   |
-|                            |  16  | **SF2. Fail-Safe Statutory Controls** — Confinement clearance gating (requiring veterinary override if early), condemnation controls, and facility suspension gates prevent unsafe processing.                                            |           4.33            | 0.58 |   Very Satisfactory   |
-| **Security**               |  17  | **SE1. Confidentiality & Access Governance (RBAC)** — Strictly enforces role boundaries across Super Admin, Admin, Clerk, Meat Inspector, and Customer via Supabase Auth and PostgreSQL RLS.                                              |           5.00            | 0.00 |       Excellent       |
-|                            |  18  | **SE2. Integrity & Cryptographic Non-Repudiation** — Protects server-side secrets in Edge Functions and safeguards transaction, inspection, and payment records against unauthorized tampering.                                           |           4.00            | 1.00 |   Very Satisfactory   |
-|                            |  19  | **SE3. Authenticity & Audit Trail Accountability** — Logs administrative actions, inspection transitions, fee updates, and staff governance events in the audit trail.                                                                    |           4.33            | 0.58 |   Very Satisfactory   |
-| **Maintainability**        |  20  | **MA1. Modularity & Architectural Decoupling** — Operational modules (Receiving, Verification, Inspection, Cashiering, Releasing, Reports, Settings) are cleanly decoupled across Flutter and Edge Functions.                             |           4.33            | 0.58 |   Very Satisfactory   |
-|                            |  21  | **MA2. Analyzability & Modifiability** — Audit logs, clear diagnostics, and in-app configuration (fees, schedule, branding, staff roles) allow updates without code redeployment.                                                         |           4.67            | 0.58 |       Excellent       |
-|                            |  22  | **MA3. Testability & Reusability** — Consistent reusable widgets, helpers, and isolated service layers facilitate systematic testing and long-term maintenance.                                                                           |           4.33            | 0.58 |   Very Satisfactory   |
-| **Flexibility**            |  23  | **FL1. Adaptability & Responsive UI** — Web Admin Panel and Mobile App adapt cleanly across desktop monitors, tablets, and mobile viewports without layout breakage.                                                                      |           4.67            | 0.58 |       Excellent       |
-|                            |  24  | **FL2. Scalability & Cross-Platform Installability** — Cloud-hosted Vercel web console requires zero installation while the signed Android APK installs cleanly on standard Android devices.                                              |           4.33            | 0.58 |   Very Satisfactory   |
+Across all 24 technical indicators scored by the five IT evaluators ($n = 5$), the system achieved an **IT technical composite mean of $\bar{x} = 4.10$ ($SD = 0.73$, "Good")**, with peak scores in *IC2: Learnability & Operational Accessibility* ($\bar{x} = 4.60, SD = 0.89$, *Very Good*), *FL1: Adaptability & Responsive UI* ($\bar{x} = 4.60, SD = 0.55$, *Very Good*), *SF2: Fail-Safe Statutory Controls* ($\bar{x} = 4.40, SD = 0.55$, *Very Good*), and *SE1: Confidentiality & Access Governance (RBAC)* ($\bar{x} = 4.40, SD = 0.89$, *Very Good*), as well as unanimous agreement on *IC1: Appropriateness Recognizability* ($\bar{x} = 4.00, SD = 0.00$, *Good*). The lowest relative ratings were recorded at $\bar{x} = 3.80$ (*Good*) across *PE1: Time Behaviour* ($SD = 1.10$), *FS3: Functional Appropriateness* ($SD = 0.84$), *RE3: Recoverability & Data Consistency* ($SD = 0.84$), and *MA3: Testability & Reusability* ($SD = 0.84$).
 
 ---
 
-### Summary of ISO/IEC 25010:2023 Product Quality Characteristics
+### Consolidated ISO/IEC 25010:2023 Quality Indicators ($N = 23$)
 
-Aggregating all 24 ratings across the nine ISO/IEC 25010:2023 quality characteristics yielded an overall **Grand Mean of 4.32** ($SD = 0.71$, *"Very Satisfactory"* under the five-point rubric: 4.50–5.00 = *Excellent*; 3.50–4.49 = *Very Satisfactory*; 2.50–3.49 = *Satisfactory*; 1.50–2.49 = *Fair*; 1.00–1.49 = *Poor*), led jointly by **Compatibility** ($\bar{x} = 4.50$, $SD = 0.55$, *"Excellent"*) and **Flexibility** ($\bar{x} = 4.50$, $SD = 0.55$, *"Excellent"*), followed closely by **Interaction Capability** ($\bar{x} = 4.44$, $SD = 0.53$, *"Very Satisfactory"*), **Security** ($\bar{x} = 4.44$, $SD = 0.73$, *"Very Satisfactory"*), and **Maintainability** ($\bar{x} = 4.44$, $SD = 0.53$, *"Very Satisfactory"*)—underscoring the strength of the decoupled Flutter web/mobile architecture, Supabase PostgreSQL RLS controls, and cross-platform responsiveness.
+To directly answer Statement of the Problem #5 regarding the system's level of **usability**, **reliability**, and **accessibility**, all responses across the IT Professionals ($n = 5$), Client Admin Staff ($n = 6$), and Mobile App Customers ($n = 12$) were consolidated into the item-level ISO/IEC 25010:2023 evaluation matrix presented in **Table 11**. All individual indicators exceeded the satisfactory threshold ($3.41$, *Good*), led by *RE1: Availability & Faultlessness* ($\bar{x} = 4.04, SD = 0.93$), *IC1/US1 & AC1: Appropriateness Recognizability & Self-Descriptiveness* ($\bar{x} = 3.96, SD = 0.56$), and *IC2/US2 & AC2: Learnability & Operational Accessibility* ($\bar{x} = 3.91, SD = 0.85$). Overall, the system attained a **Composite Mean of $\bar{x} = 3.88$ ($SD = 0.83$, "Good")**, confirming strong operational usability, cloud reliability, and cross-platform accessibility for municipal deployment at the Tabaco City "AA" Slaughterhouse.
 
-Even at the lower bound, **Performance Efficiency** ($\bar{x} = 4.00$, $SD = 1.12$, *"Very Satisfactory"*) and **Reliability** ($\bar{x} = 4.11$, $SD = 0.93$, *"Very Satisfactory"*) remained firmly within the *Very Satisfactory* band alongside strong 2023 **Safety** ($\bar{x} = 4.33$, $SD = 0.52$, *"Very Satisfactory"*) and **Functional Suitability** ($\bar{x} = 4.22$, $SD = 0.67$, *"Very Satisfactory"*) scores validating ante-mortem 2-day confinement controls, NMIS regulatory reporting, and end-to-end livestock traceability under Philippine municipal abattoir conditions, as summarized in **Table 15**.
+#### Table 11. Consolidated ISO/IEC 25010:2023 Quality Indicators ($N = 23$)
 
-#### Table 15. Summary of ISO/IEC 25010:2023 Product Quality Characteristics and Overall Grand Mean ($n = 3$ Current)
-
-| No. | ISO/IEC 25010:2023 Characteristic | Item Range | No. of Items | Composite Mean ($\bar{x}$) | SD | Verbal Interpretation |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| 1 | Functional Suitability | 1–3 | 3 | 4.22 | 0.67 | Very Satisfactory |
-| 2 | Performance Efficiency | 4–6 | 3 | 4.00 | 1.12 | Very Satisfactory |
-| 3 | Compatibility | 7–8 | 2 | 4.50 | 0.55 | Excellent |
-| 4 | Interaction Capability | 9–11 | 3 | 4.44 | 0.53 | Very Satisfactory |
-| 5 | Reliability | 12–14 | 3 | 4.11 | 0.93 | Very Satisfactory |
-| 6 | Safety | 15–16 | 2 | 4.33 | 0.52 | Very Satisfactory |
-| 7 | Security | 17–19 | 3 | 4.44 | 0.73 | Very Satisfactory |
-| 8 | Maintainability | 20–22 | 3 | 4.44 | 0.53 | Very Satisfactory |
-| 9 | Flexibility | 23–24 | 2 | 4.50 | 0.55 | Excellent |
-| | **Overall Grand Mean** | **1–24** | **24** | **4.32** | **0.71** | **Very Satisfactory** |
+| Characteristic | Item | ISO/IEC 25010:2023 Quality Indicator | Weighted Mean ($\bar{x}$) | SD ($\sigma$) | Verbal Interpretation |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| **Interaction Capability / Usability** | IC1 / US1 | Appropriateness Recognizability & Self-Descriptiveness | 3.96 | 0.56 | Good |
+| **Interaction Capability / Usability** | IC2 / US2 | Learnability & Operational Accessibility | 3.91 | 0.85 | Good |
+| **Interaction Capability / Usability** | IC3 / US3 | User Error Protection & Input Validation | 3.65 | 0.93 | Good |
+| *Interaction Capability / Usability* | — | **Characteristic Mean (Interaction Capability / Usability)** | **3.84** | **0.80** | **Good** |
+| **Reliability** | RE1 | Availability & Faultlessness | 4.04 | 0.93 | Good |
+| **Reliability** | RE2 | Fault Tolerance & Graceful Degradation | 3.74 | 0.86 | Good |
+| **Reliability** | RE3 | Recoverability & Data Consistency *(IT Cohort, $n=5$)* | 3.80 | 0.84 | Good |
+| *Reliability* | — | **Characteristic Mean (Reliability)** | **3.86** | **0.89** | **Good** |
+| **Accessibility** | AC1 | Appropriateness Recognizability & Self-Descriptiveness | 3.96 | 0.56 | Good |
+| **Accessibility** | AC2 | Learnability & Operational Accessibility | 3.91 | 0.85 | Good |
+| *Accessibility* | — | **Characteristic Mean (Accessibility)** | **3.93** | **0.71** | **Good** |
+| **Overall Composite** | — | **Composite Mean (Usability, Reliability & Accessibility)** | **3.88** | **0.83** | **Good** |
 
 ---
 
 ### Qualitative Technical Observations & Deployment Verdict
 
-Complementing the quantitative ISO/IEC 25010:2023 matrix, the qualitative section of the technical evaluation instrument captured engineering observations and final deployment verdicts from the participating IT professionals ($n = 3$ completed of 5 target):
+Complementing the quantitative ISO/IEC 25010:2023 matrix, qualitative feedback across all three cohorts validated practical readiness:
 
-- **Technical Strengths Observed:** Technical evaluators commended the system's login security, comprehensive feature coverage, and end-to-end execution of slaughterhouse operational workflows, highlighting *"Good log in security. All processes are well executed."* (**Evaluator E1**) and *"actually all the features"* (**Evaluator E3**).
-- **Identified Defects, Vulnerabilities, and Recommendations:** Evaluators noted only minor UI contrast refinements and continued security hardening, while proposing future AI-assisted meat inspection enhancements—specifically recommending *"Very minimal adjustments on UI, especially the font colors on the homepage"* and *"Automation on Meat lesion detection would be a great deal in the future"* (**Evaluator E1**), alongside *"security of the system"* and *"innovate the AI since this is a process that needs thorough management"* (**Evaluator E3**).
-- **Overall Technical Readiness Verdict:** Out of the three participating IT professionals to date, **0/3 (0%)** selected *"Approved without changes"*, **3/3 (100%)** issued *"Recommended with minor technical/operational refinements"*, and **0/3 (0%)** selected *"Not recommended / Requires major revisions"*, confirming strong technical readiness for municipal deployment at the Tabaco City "AA" Slaughterhouse pending minor UI and latency refinements.
+- **IT Professionals ($n = 5$):** **5/5 (100%)** issued *"Recommended with minor technical/operational refinements"*, praising login/RBAC security and end-to-end operational execution while noting minor homepage font-color refinements and future AI-assisted meat lesion detection.
+- **Client Admin Staff ($n = 6$):** Achieved an overall operational rating mean of **4.83 / 5.00 ("Very Good")**, highlighting automated NMIS report compilation & email PDF transmittal, digital carcass weighing, and the Slaughter Floor Process Stage Tracking Board checklist.
+- **Mobile App Customers ($n = 12$):** Achieved an overall satisfaction mean of **4.83 / 5.00 ("Very Good")**, commending accurate fee computation, transparent document attachment, instant request notifications, and payment convenience.
