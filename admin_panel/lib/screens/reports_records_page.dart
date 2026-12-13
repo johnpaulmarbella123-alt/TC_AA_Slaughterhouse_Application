@@ -2690,7 +2690,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         ),
         const SizedBox(height: 20),
 
-        // Market Section Preview (Rows 1-40)
+        // Market Section Preview
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -2716,7 +2716,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('MARKET SECTION (40 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text(
+                    'MARKET SECTION (${marketDealers.length} ${marketDealers.length == 1 ? 'Dealer' : 'Dealers'})',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                  ),
                   Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
@@ -2727,7 +2730,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         ),
         const SizedBox(height: 20),
 
-        // Barangay Section Preview (Rows 1-63)
+        // Barangay Section Preview
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -2753,7 +2756,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('BARANGAY SECTION (63 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text(
+                    'BARANGAY SECTION (${barangayDealers.length} ${barangayDealers.length == 1 ? 'Dealer' : 'Dealers'})',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                  ),
                   Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
