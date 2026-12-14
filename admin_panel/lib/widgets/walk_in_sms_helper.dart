@@ -8,7 +8,8 @@ import '../services/walk_in_sms_service.dart';
 /// Replaces printed claim stubs with a direct, zero-printer SMS / Phone feedback workflow
 /// using the walk-in customer's recorded `contact_number`.
 class WalkInSmsHelper {
-  /// Builds a clean default SMS message tailored to the current operational stage.
+  /// Builds a crisp, pure GSM-7 (single-part <= 160 chars) default SMS message
+  /// tailored to the current operational stage for fast TextBee SIM delivery.
   static String buildDefaultMessage({
     required String stage,
     required String refNo,
@@ -24,85 +25,85 @@ class WalkInSmsHelper {
     int? condemnedCount,
     int? confinementDays,
   }) {
-    final headLabel = '$animalCount ${animalCount == 1 ? 'head' : 'heads'}';
-    final animalInfo = livestockType.isNotEmpty ? '$headLabel of $livestockType' : headLabel;
-    final markPart = marking.isNotEmpty ? ', Marking: $marking' : '';
-    final inspPart = inspectorName.trim().isNotEmpty ? ' Inspector: ${inspectorName.trim()}.' : '';
-    final findingsText = findings.trim().isNotEmpty
-        ? findings.trim()
-        : (statusSummary.trim().isNotEmpty ? statusSummary.trim() : 'Health abnormality detected during inspection');
+    final headLabel = '$animalCount ${animalCount == 1 ? 'hd' : 'hds'}';
+    final animalInfo = livestockType.isNotEmpty ? '$headLabel $livestockType' : headLabel;
+    final markPart = marking.trim().isNotEmpty ? ' [${marking.trim()}]' : '';
+    final shortName = customerName.trim().split(RegExp(r'\s+')).first;
+    final cleanFindings = WalkInSmsService.sanitizeForGsm7(
+      findings.trim().isNotEmpty
+          ? findings.trim()
+          : (statusSummary.trim().isNotEmpty ? statusSummary.trim() : 'Health issue noted'),
+    );
+    String clip(String text, int maxLen) =>
+        text.length <= maxLen ? text : '${text.substring(0, maxLen - 3).trimRight()}...';
 
+    String rawMsg;
     switch (stage.toLowerCase()) {
       case 'receiving':
-        return 'Tabaco City AA Slaughterhouse: Hello $customerName, your walk-in request '
-            '(Ref: $refNo$markPart) for $animalInfo has been received. '
-            'We will notify you on this number for inspection, billing, and meat release updates.';
+        rawMsg =
+            '[TC Slaughterhouse] Hi $shortName, walk-in $refNo$markPart ($animalInfo) received. We will text updates for inspection, billing & pickup.';
+        break;
       case 'ante_mortem_failed':
-        final partialPart = (passedCount != null && condemnedCount != null && condemnedCount > 0 && passedCount > 0)
-            ? ' ($condemnedCount of $animalCount head(s) placed in ${confinementDays ?? 2}-day confinement; $passedCount healthy head(s) proceeding to slaughter).'
-            : ' has FAILED ante-mortem inspection and has been placed in facility confinement.';
-        return 'Tabaco City AA Slaughterhouse — ANTE-MORTEM FAILED: Hello $customerName, '
-            'your $animalInfo (Ref: $refNo$markPart)$partialPart '
-            'Findings: $findingsText.$inspPart '
-            'Reply CONFINE to keep under observation or TAKE BACK to arrange retrieval, or text your response to this number.';
+        final partial = (passedCount != null && condemnedCount != null && condemnedCount > 0 && passedCount > 0)
+            ? '$condemnedCount/$animalCount confined (${confinementDays ?? 2}d), $passedCount ok.'
+            : 'Placed in confinement.';
+        rawMsg =
+            '[TC Slaughterhouse] ANTE-MORTEM FAILED $refNo$markPart: $partial ${clip(cleanFindings, 40)}. Reply CONFINE or TAKE BACK.';
+        break;
       case 'post_mortem_failed':
-        final pmPartialPart = (passedCount != null && condemnedCount != null && condemnedCount > 0 && passedCount > 0)
-            ? ' ($condemnedCount of $animalCount head(s) affected; $passedCount healthy head(s) cleared).'
-            : ' has FAILED post-mortem veterinary inspection after slaughter.';
-        return 'Tabaco City AA Slaughterhouse — POST-MORTEM FAILED: Hello $customerName, '
-            'your $animalInfo (Ref: $refNo$markPart)$pmPartialPart '
-            'Findings: $findingsText.$inspPart '
-            'Please visit the Tabaco City Abattoir Office to review the official inspection record, or reply to this SMS with your response.';
+        final pmPartial = (passedCount != null && condemnedCount != null && condemnedCount > 0 && passedCount > 0)
+            ? '$condemnedCount/$animalCount condemned, $passedCount ok.'
+            : 'Carcass condemned.';
+        rawMsg =
+            '[TC Slaughterhouse] POST-MORTEM FAILED $refNo$markPart: $pmPartial ${clip(cleanFindings, 45)}. Visit Abattoir Office.';
+        break;
       case 'inspection':
-        final detail = statusSummary.isNotEmpty ? statusSummary : 'Slaughter & inspection update recorded';
-        return 'Tabaco City AA Slaughterhouse: Hello $customerName, inspection update for '
-            'Ref: $refNo$markPart ($animalInfo) — $detail. '
-            'Please contact the Abattoir Office if you have questions.';
+        final detail = clip(
+          WalkInSmsService.sanitizeForGsm7(
+            statusSummary.trim().isNotEmpty ? statusSummary : 'Inspection updated',
+          ),
+          75,
+        );
+        rawMsg = '[TC Slaughterhouse] $refNo$markPart ($animalInfo): $detail.';
+        break;
       case 'bill_ready':
-        final wtPart = statusSummary.trim().isNotEmpty ? ' ($statusSummary)' : '';
-        final billAmtPart = amountDue.trim().isNotEmpty ? ' Total fee: $amountDue.' : '';
-        final billAction = findings.trim().isNotEmpty
-            ? findings.trim()
-            : 'Please proceed to the Tabaco City Abattoir Cashier window to settle payment before 5:00 PM.';
-        return 'Tabaco City AA Slaughterhouse — READY FOR PAYMENT: Hello $customerName, '
-            'your $animalInfo (Ref: $refNo$markPart) passed inspection$wtPart.$billAmtPart $billAction';
+        final wtPart = statusSummary.trim().isNotEmpty ? ' (${clip(statusSummary.trim(), 25)})' : '';
+        final amtPart = amountDue.trim().isNotEmpty ? ' Fee: ${amountDue.trim()}.' : '';
+        rawMsg =
+            '[TC Slaughterhouse] READY FOR PAYMENT $refNo$markPart$wtPart.$amtPart Please pay at the Cashier window before 5PM.';
+        break;
       case 'payment_confirmed':
-        final payAmtPart = amountDue.trim().isNotEmpty ? ' of $amountDue' : '';
-        final methodPart = statusSummary.trim().isNotEmpty ? ' via $statusSummary' : '';
-        final nextAction = findings.trim().isNotEmpty
-            ? findings.trim()
-            : 'You may now proceed to the Releasing Bay to claim your meat carcass.';
-        return 'Tabaco City AA Slaughterhouse — PAYMENT CONFIRMED: Hello $customerName, '
-            'your payment$payAmtPart$methodPart for Ref: $refNo$markPart is confirmed. $nextAction';
+        final amtPart = amountDue.trim().isNotEmpty ? ' ${amountDue.trim()}' : '';
+        rawMsg =
+            '[TC Slaughterhouse] PAID$amtPart for $refNo$markPart. Payment confirmed! Proceed to Releasing Bay for meat pickup/dispatch.';
+        break;
       case 'pickup_ready':
-        final pickupDetail = findings.trim().isNotEmpty
-            ? findings.trim()
-            : 'Please claim your carcass at the Releasing Bay before 5:00 PM to avoid the PHP 150.00 Cold Storage fee.';
-        return 'Tabaco City AA Slaughterhouse — READY FOR PICKUP: Hello $customerName, '
-            'your meat carcass (Ref: $refNo$markPart, $animalInfo) is ready for collection. $pickupDetail';
+        rawMsg =
+            '[TC Slaughterhouse] READY FOR PICKUP $refNo$markPart ($animalInfo). Claim at Releasing Bay before 5PM (PHP 150/night cold storage after).';
+        break;
       case 'out_for_delivery':
-        final driverInfo = statusSummary.trim().isNotEmpty ? ' ($statusSummary)' : '';
-        return 'Tabaco City AA Slaughterhouse — OUT FOR DELIVERY: Hello $customerName, '
-            'your meat order (Ref: $refNo$markPart, $animalInfo) is now out for delivery to your market stall$driverInfo.';
+        final driverInfo = statusSummary.trim().isNotEmpty ? ' (${clip(statusSummary.trim(), 38)})' : '';
+        rawMsg =
+            '[TC Slaughterhouse] OUT FOR DELIVERY $refNo$markPart ($animalInfo)$driverInfo. En route to your market stall.';
+        break;
       case 'released':
-        final releaseDetail = findings.trim().isNotEmpty
-            ? findings.trim()
-            : 'Your meat carcass has been officially released.';
-        return 'Tabaco City AA Slaughterhouse — MEAT RELEASED: Hello $customerName, '
-            'Ref: $refNo$markPart ($animalInfo) — $releaseDetail Thank you!';
+        rawMsg =
+            '[TC Slaughterhouse] MEAT RELEASED $refNo$markPart ($animalInfo). Handover confirmed. Thank you!';
+        break;
       case 'payment':
-        final amtPart = amountDue.isNotEmpty ? ' Total fee: $amountDue.' : '';
-        return 'Tabaco City AA Slaughterhouse: Hello $customerName, billing for your request '
-            '(Ref: $refNo$markPart) is ready.$amtPart '
-            'Please settle payment at the Abattoir Cashier window for meat release.';
+        final amtPart = amountDue.trim().isNotEmpty ? ' Total: ${amountDue.trim()}.' : '';
+        rawMsg =
+            '[TC Slaughterhouse] Billing ready for $refNo$markPart.$amtPart Please settle payment at the Abattoir Cashier window.';
+        break;
       case 'releasing':
-        return 'Tabaco City AA Slaughterhouse: Hello $customerName, your meat carcass '
-            '(Ref: $refNo$markPart, $animalInfo) is cleared and ready for pickup/release '
-            'at the Tabaco City Abattoir releasing bay. Please present this reference number.';
+        rawMsg =
+            '[TC Slaughterhouse] $refNo$markPart ($animalInfo) is cleared and ready for pickup at the Releasing Bay. Present this Ref #.';
+        break;
       default:
-        return 'Tabaco City AA Slaughterhouse: Status update for $customerName '
-            '(Ref: $refNo$markPart) — ${statusSummary.isNotEmpty ? statusSummary : "Updated"}.';
+        rawMsg =
+            '[TC Slaughterhouse] Update for $refNo$markPart: ${clip(WalkInSmsService.sanitizeForGsm7(statusSummary.isNotEmpty ? statusSummary : "Status updated"), 85)}.';
     }
+    return WalkInSmsService.sanitizeForGsm7(rawMsg);
   }
 
   /// Compact icon button to drop into any operational table/card row when a request has a phone number.

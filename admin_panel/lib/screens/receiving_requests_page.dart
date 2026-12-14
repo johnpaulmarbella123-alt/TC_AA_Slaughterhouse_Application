@@ -14,6 +14,8 @@ import '../widgets/animals_in_lot_editor.dart';
 import '../widgets/animated_select_dropdown.dart';
 import '../services/ear_tag_registry_service.dart';
 import '../services/regular_dealers_service.dart';
+import '../services/walk_in_sms_service.dart';
+import '../widgets/walk_in_sms_helper.dart';
 import 'package:flutter/services.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
@@ -3201,6 +3203,31 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
         debugPrint('Note on auto-locking walk-in dealer marking: $err');
       }
 
+      // Auto-send immediate Walk-In Receiving confirmation SMS
+      String? smsFeedback;
+      if (contactStr.isNotEmpty) {
+        final savedName = _customerNameCtrl.text.trim();
+        final smsBody = WalkInSmsHelper.buildDefaultMessage(
+          stage: 'receiving',
+          refNo: refNo,
+          customerName: savedName,
+          marking: _markingCtrl.text.trim(),
+          livestockType: _selectedAnimalType ?? 'Livestock',
+          animalCount: _walkInLot.length,
+        );
+        final smsRes = await WalkInSmsService.sendSms(
+          phone: contactStr,
+          message: smsBody,
+          stage: 'receiving',
+          refNo: refNo,
+          customerName: savedName,
+          requestId: reqId?.toString(),
+        );
+        smsFeedback = smsRes.success
+            ? 'SMS sent to $contactStr'
+            : 'SMS notice: ${smsRes.message}';
+      }
+
       if (mounted) {
         final savedCustomerName = _customerNameCtrl.text.trim();
         final messenger = ScaffoldMessenger.of(context);
@@ -3210,7 +3237,11 @@ class _NewReceivingEntryDialogState extends State<_NewReceivingEntryDialog> {
 
         messenger.showSnackBar(
           SnackBar(
-            content: Text('Walk-in request $refNo saved for $savedCustomerName.'),
+            content: Text(
+              smsFeedback != null
+                  ? 'Walk-in request $refNo saved for $savedCustomerName • $smsFeedback'
+                  : 'Walk-in request $refNo saved for $savedCustomerName.',
+            ),
             backgroundColor: const Color(0xFF0F5132),
             duration: const Duration(seconds: 4),
           ),

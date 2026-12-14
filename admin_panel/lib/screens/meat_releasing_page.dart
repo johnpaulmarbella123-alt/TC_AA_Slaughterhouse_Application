@@ -577,6 +577,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       );
 
       // Auto-send Meat Released confirmation SMS to walk-in customers
+      String? releaseSmsNote;
       final walkInPhone = WalkInSmsService.resolveWalkInPhone(req);
       if (walkInPhone.isNotEmpty) {
         final custName = (req['customer_name'] ?? 'Customer').toString();
@@ -592,7 +593,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           animalCount: (req['animal_count'] as num?)?.toInt() ?? 1,
           findings: releaseDetail,
         );
-        WalkInSmsService.sendSms(
+        final smsRes = await WalkInSmsService.sendSms(
           phone: walkInPhone,
           message: smsBody,
           stage: 'released',
@@ -600,6 +601,9 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           customerName: custName,
           requestId: reqId?.toString(),
         );
+        releaseSmsNote = smsRes.success
+            ? 'SMS sent to $walkInPhone'
+            : 'SMS failed: ${smsRes.message}';
       }
 
       _loadRequests();
@@ -610,9 +614,15 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
             content: Row(children: [
               const Icon(Icons.verified, color: Colors.white, size: 20),
               const SizedBox(width: 8),
-              Text(isDelivery
-                  ? 'Delivery confirmed & verified! Customer notified.'
-                  : 'Meat handover verified & released! Customer notified.'),
+              Expanded(
+                child: Text(
+                  releaseSmsNote != null
+                      ? '${isDelivery ? 'Delivery confirmed & verified!' : 'Meat handover verified & released!'} • $releaseSmsNote'
+                      : (isDelivery
+                          ? 'Delivery confirmed & verified! Customer notified.'
+                          : 'Meat handover verified & released! Customer notified.'),
+                ),
+              ),
             ]),
             backgroundColor: Colors.green.shade600,
           ),
@@ -1975,6 +1985,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
       );
 
       // Auto-send Out for Delivery SMS to walk-in Market customers
+      String? dispatchSmsNote;
       final walkInPhone = WalkInSmsService.resolveWalkInPhone(req);
       if (walkInPhone.isNotEmpty) {
         final custName = (req['customer_name'] ?? 'Customer').toString();
@@ -1988,7 +1999,7 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           animalCount: (req['animal_count'] as num?)?.toInt() ?? 1,
           statusSummary: driverInfo,
         );
-        WalkInSmsService.sendSms(
+        final smsRes = await WalkInSmsService.sendSms(
           phone: walkInPhone,
           message: smsBody,
           stage: 'out_for_delivery',
@@ -1996,18 +2007,27 @@ class _MeatReleasingPageState extends State<MeatReleasingPage> {
           customerName: custName,
           requestId: reqId?.toString(),
         );
+        dispatchSmsNote = smsRes.success
+            ? 'SMS sent to $walkInPhone'
+            : 'SMS failed: ${smsRes.message}';
       }
 
       _loadRequests();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Row(children: [
-              Icon(Icons.local_shipping, color: Colors.white, size: 20),
-              SizedBox(width: 8),
-              Text('Delivery van dispatched! Customer notified.'),
+              const Icon(Icons.local_shipping, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  dispatchSmsNote != null
+                      ? 'Delivery van dispatched! • $dispatchSmsNote'
+                      : 'Delivery van dispatched! Customer notified.',
+                ),
+              ),
             ]),
-            backgroundColor: Color(0xFF185FA5),
+            backgroundColor: const Color(0xFF185FA5),
           ),
         );
       }

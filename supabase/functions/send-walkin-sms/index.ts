@@ -1,6 +1,18 @@
 /// <reference path="../edge-runtime.d.ts" />
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 
+function sanitizeSmsText(raw: string): string {
+  return raw
+    .replace(/[\u2014\u2013\u2212]/g, "-") // em-dash, en-dash, minus -> ASCII hyphen
+    .replace(/[\u2018\u2019\u2032]/g, "'") // curly single quotes -> ASCII apostrophe
+    .replace(/[\u201C\u201D\u2033]/g, '"') // curly double quotes -> ASCII quote
+    .replace(/\u2026/g, "...") // ellipsis -> three dots
+    .replace(/\u20B1/g, "PHP ") // Peso sign -> GSM-7 safe PHP
+    .replace(/\u00A0/g, " ") // non-breaking space -> space
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 function normalizePhPhone(raw: string): string {
   const trimmed = raw.trim();
   const digits = trimmed.replace(/\D/g, "");
@@ -68,51 +80,41 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 2. Verify caller is staff (Admin, Clerk, or Inspector) — matches create-gcash-payment
+    // 2. Fast-path staff check (in-memory JWT metadata / staff email first, DB fallback in parallel)
     const allowedRoles = ["admin", "clerk", "inspector", "cashier", "staff", "superadmin"];
-    let isStaff = false;
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const profileRole = (profile?.role || "").toString().toLowerCase();
     const metaRole = (user.user_metadata?.role || "").toString().toLowerCase();
-    if (allowedRoles.includes(profileRole) || allowedRoles.includes(metaRole)) {
-      isStaff = true;
-    }
-
     const userEmail = (user.email || "").toLowerCase();
-    if (!isStaff && userEmail) {
-      try {
-        const { data: staffSetting } = await supabase
-          .from("system_settings")
-          .select("value")
-          .eq("key", "staff_accounts")
-          .maybeSingle();
-        if (staffSetting?.value && Array.isArray(staffSetting.value)) {
-          const match = staffSetting.value.find(
-            (s: Record<string, unknown>) =>
-              String(s?.email || "").toLowerCase() === userEmail && s?.isActive !== false
-          );
-          if (match) isStaff = true;
-        }
-      } catch {
-        // ignore lookup error
-      }
-    }
 
-    if (
-      !isStaff &&
-      (userEmail.includes("tcaaslaughterhouse") ||
-        userEmail.endsWith("@tabaco.gov.ph") ||
-        userEmail.includes("admin") ||
-        userEmail.includes("clerk") ||
-        userEmail.includes("inspector"))
-    ) {
-      isStaff = true;
+    let isStaff =
+      allowedRoles.includes(metaRole) ||
+      userEmail.includes("tcaaslaughterhouse") ||
+      userEmail.endsWith("@tabaco.gov.ph") ||
+      userEmail.includes("admin") ||
+      userEmail.includes("clerk") ||
+      userEmail.includes("inspector");
+
+    if (!isStaff) {
+      const [profileRes, staffSettingRes] = await Promise.all([
+        supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+        userEmail
+          ? supabase
+              .from("system_settings")
+              .select("value")
+              .eq("key", "staff_accounts")
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+      const profileRole = (profileRes?.data?.role || "").toString().toLowerCase();
+      if (allowedRoles.includes(profileRole)) {
+        isStaff = true;
+      } else if (staffSettingRes?.data?.value && Array.isArray(staffSettingRes.data.value)) {
+        const match = staffSettingRes.data.value.find(
+          (s: Record<string, unknown>) =>
+            String(s?.email || "").toLowerCase() === userEmail && s?.isActive !== false
+        );
+        if (match) isStaff = true;
+      }
     }
 
     if (!isStaff) {
@@ -122,10 +124,10 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 3. Parse request payload
+    // 3. Parse request payload and sanitize to GSM-7 safe text for fast single-part delivery
     const body = await req.json();
     const rawPhone = (body?.phone ?? "").toString().trim();
-    const message = (body?.message ?? "").toString().trim();
+    const message = sanitizeSmsText((body?.message ?? "").toString());
 
     if (!rawPhone || !message) {
       return new Response(
@@ -237,17 +239,25 @@ Deno.serve(async (req: Request) => {
     }
 
     const textBeeUrl = `https://api.textbee.dev/api/v1/gateway/devices/${encodeURIComponent(textBeeDeviceId)}/send-sms`;
-    const tbRes = await fetch(textBeeUrl, {
-      method: "POST",
-      headers: {
-        "x-api-key": textBeeApiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        recipients: [recipient],
-        message,
-      }),
-    });
+    const tbController = new AbortController();
+    const tbTimeout = setTimeout(() => tbController.abort(), 12000);
+    let tbRes: Response;
+    try {
+      tbRes = await fetch(textBeeUrl, {
+        method: "POST",
+        headers: {
+          "x-api-key": textBeeApiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          recipients: [recipient],
+          message,
+        }),
+        signal: tbController.signal,
+      });
+    } finally {
+      clearTimeout(tbTimeout);
+    }
 
     const tbText = await tbRes.text();
     let tbData: unknown = tbText;

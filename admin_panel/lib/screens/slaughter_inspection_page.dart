@@ -2966,7 +2966,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
       );
 
       // Auto-send detailed Post-Mortem / Condemnation SMS for walk-in customers (details only, no slip document)
-      final walkInPhone = (req['contact_number'] ?? '').toString().trim();
+      String? condemnSmsNote;
+      final walkInPhone = WalkInSmsService.resolveWalkInPhone(req);
       if (walkInPhone.isNotEmpty) {
         final refNoStr = _refNo(req);
         final smsBody = WalkInSmsHelper.buildDefaultMessage(
@@ -2979,7 +2980,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           findings: reason,
           inspectorName: inspectorName,
         );
-        WalkInSmsService.sendSms(
+        final smsRes = await WalkInSmsService.sendSms(
           phone: walkInPhone,
           message: smsBody,
           stage: 'post_mortem_failed',
@@ -2987,18 +2988,27 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           customerName: (req['customer_name'] ?? 'Customer').toString(),
           requestId: reqId?.toString(),
         );
+        condemnSmsNote = smsRes.success
+            ? 'SMS sent to $walkInPhone'
+            : 'SMS failed: ${smsRes.message}';
       }
 
       await _loadRequests();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Row(children: [
-              Icon(Icons.gpp_bad_outlined, color: Colors.white, size: 20),
-              SizedBox(width: 8),
-              Text('Confined livestock marked as Condemned. Customer notified with Condemnation Slip.'),
+              const Icon(Icons.gpp_bad_outlined, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  condemnSmsNote != null
+                      ? 'Confined livestock marked as Condemned • $condemnSmsNote'
+                      : 'Confined livestock marked as Condemned. Customer notified with Condemnation Slip.',
+                ),
+              ),
             ]),
-            backgroundColor: Color(0xFFC0392B),
+            backgroundColor: const Color(0xFFC0392B),
           ),
         );
         showDialog(

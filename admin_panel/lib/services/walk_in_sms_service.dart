@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_settings_service.dart';
@@ -7,6 +8,20 @@ import 'regular_dealers_service.dart';
 /// Dispatches real SMS notifications to Walk-In customers via the
 /// `send-walkin-sms` Supabase Edge Function (Semaphore / TextBee).
 class WalkInSmsService {
+  /// Normalizes Unicode punctuation/symbols that trigger 70-char UCS-2 SMS
+  /// splitting on carrier SIMs (e.g. em-dash, curly quotes, Peso sign) into
+  /// pure GSM-7 ASCII so TextBee dispatches fast single-part SMS like OTP.
+  static String sanitizeForGsm7(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[\u2014\u2013\u2212]'), '-')
+        .replaceAll(RegExp(r'[\u2018\u2019\u2032]'), "'")
+        .replaceAll(RegExp(r'[\u201C\u201D\u2033]'), '"')
+        .replaceAll('\u2026', '...')
+        .replaceAll('\u20B1', 'PHP ')
+        .replaceAll('\u00A0', ' ')
+        .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+        .trim();
+  }
   /// Returns true when [req] represents a walk-in customer (no mobile app user_id,
   /// tagged `[WALK_IN]`, or has a direct `contact_number`).
   static bool isWalkInRequest(Map<String, dynamic>? req) {
@@ -53,14 +68,17 @@ class WalkInSmsService {
     String? requestId,
   }) async {
     final cleanPhone = phone.trim();
-    final cleanMsg = message.trim();
+    final cleanMsg = sanitizeForGsm7(message);
     if (cleanPhone.isEmpty || cleanMsg.isEmpty) {
       return (success: false, message: 'Phone number and message are required.');
     }
 
     try {
-      // Ensure active Supabase JWT session before invoking Edge Function
-      await AppSettingsService.instance.ensureAdminAuthSession();
+      // Fast-path: reuse active non-expired Supabase JWT session without extra round-trips
+      final currentSession = Supabase.instance.client.auth.currentSession;
+      if (currentSession == null || currentSession.isExpired) {
+        await AppSettingsService.instance.ensureAdminAuthSession();
+      }
 
       final res = await Supabase.instance.client.functions.invoke(
         'send-walkin-sms',
@@ -79,16 +97,21 @@ class WalkInSmsService {
           (data is! Map || data['success'] != false);
 
       if (ok) {
-        await AuditLogService.instance.log(
-          action: 'WALKIN_SMS_SENT',
-          module: stage.toUpperCase(),
-          targetId: requestId ?? refNo,
-          details: {
-            'provider': 'textbee',
-            'customer_name': customerName,
-            'contact_number': cleanPhone,
-            'ref_no': refNo,
-          },
+        unawaited(
+          AuditLogService.instance.log(
+            action: 'WALKIN_SMS_SENT',
+            module: stage.toUpperCase(),
+            targetId: requestId ?? refNo,
+            details: {
+              'provider': (data is Map && data['provider'] != null)
+                  ? data['provider'].toString()
+                  : 'textbee',
+              'customer_name': customerName,
+              'contact_number': cleanPhone,
+              'ref_no': refNo,
+              'char_length': cleanMsg.length,
+            },
+          ),
         );
         return (
           success: true,
@@ -99,32 +122,36 @@ class WalkInSmsService {
       final errMsg = (data is Map && data['error'] != null)
           ? data['error'].toString()
           : 'Failed to send SMS (HTTP ${res.status})';
-      await AuditLogService.instance.log(
-        action: 'WALKIN_SMS_FAILED',
-        module: stage.toUpperCase(),
-        targetId: requestId ?? refNo,
-        details: {
-          'provider': 'textbee',
-          'customer_name': customerName,
-          'contact_number': cleanPhone,
-          'ref_no': refNo,
-          'error': errMsg,
-        },
+      unawaited(
+        AuditLogService.instance.log(
+          action: 'WALKIN_SMS_FAILED',
+          module: stage.toUpperCase(),
+          targetId: requestId ?? refNo,
+          details: {
+            'provider': 'textbee',
+            'customer_name': customerName,
+            'contact_number': cleanPhone,
+            'ref_no': refNo,
+            'error': errMsg,
+          },
+        ),
       );
       return (success: false, message: errMsg);
     } catch (e) {
       debugPrint('WalkInSmsService.sendSms error: $e');
-      await AuditLogService.instance.log(
-        action: 'WALKIN_SMS_FAILED',
-        module: stage.toUpperCase(),
-        targetId: requestId ?? refNo,
-        details: {
-          'provider': 'textbee',
-          'customer_name': customerName,
-          'contact_number': cleanPhone,
-          'ref_no': refNo,
-          'error': e.toString(),
-        },
+      unawaited(
+        AuditLogService.instance.log(
+          action: 'WALKIN_SMS_FAILED',
+          module: stage.toUpperCase(),
+          targetId: requestId ?? refNo,
+          details: {
+            'provider': 'textbee',
+            'customer_name': customerName,
+            'contact_number': cleanPhone,
+            'ref_no': refNo,
+            'error': e.toString(),
+          },
+        ),
       );
       return (success: false, message: 'SMS delivery error: $e');
     }
