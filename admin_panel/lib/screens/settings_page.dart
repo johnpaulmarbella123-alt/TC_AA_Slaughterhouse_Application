@@ -6,6 +6,7 @@ import '../services/audit_log_service.dart';
 import '../services/notification_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/admin_responsive.dart';
+import '../widgets/butcher_schedule_tab.dart';
 
 class SettingsPage extends StatefulWidget {
   final int initialTab;
@@ -18,7 +19,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _tabController;
   final _settingsService = AppSettingsService.instance;
 
@@ -87,7 +88,7 @@ class _SettingsPageState extends State<SettingsPage>
 
   int _currentTabIndex = 0;
 
-  int get _tabCount => 6;
+  int get _tabCount => 7;
   int get _customersTabIndex => 5;
 
   @override
@@ -311,9 +312,9 @@ class _SettingsPageState extends State<SettingsPage>
     // Hot-reload & role-switch resilience for Flutter Web
     _customerAccounts ??= [];
     final isAdmin = _settingsService.isAdmin;
-    const tabCount = 6;
+    final tabCount = _tabCount;
     if (_tabController.length != tabCount) {
-      _tabController.dispose();
+      final oldController = _tabController;
       _currentTabIndex = _currentTabIndex.clamp(0, tabCount - 1);
       _tabController = TabController(
         length: tabCount,
@@ -327,6 +328,7 @@ class _SettingsPageState extends State<SettingsPage>
           });
         }
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -384,6 +386,7 @@ class _SettingsPageState extends State<SettingsPage>
                 Tab(icon: Icon(Icons.person_outline, size: 20), text: 'My Profile'),
                 Tab(icon: Icon(Icons.palette_outlined, size: 20), text: 'Appearance'),
                 Tab(icon: Icon(Icons.people_outline, size: 20), text: 'Customer Accounts'),
+                Tab(icon: Icon(Icons.engineering_outlined, size: 20), text: 'Butchers & Daily Schedule'),
               ],
             ),
           ),
@@ -399,6 +402,7 @@ class _SettingsPageState extends State<SettingsPage>
                 _buildMyProfileTab(isDark),
                 _buildAppearanceTab(isDark),
                 _buildCustomerAccountsTab(isDark),
+                ButcherScheduleTab(isDark: isDark),
               ],
             ),
           ),

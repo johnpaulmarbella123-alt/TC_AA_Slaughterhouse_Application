@@ -1187,7 +1187,7 @@ class NmicReportPdfGenerator {
                               _th('Marking'),
                               _th('Category'),
                               _th('Contact'),
-                              _th('Heads'),
+                              _th('Total Heads'),
                               _th('Status'),
                             ],
                           ),
