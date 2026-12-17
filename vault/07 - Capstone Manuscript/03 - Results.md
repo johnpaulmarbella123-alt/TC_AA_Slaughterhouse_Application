@@ -314,9 +314,11 @@ flowchart TD
     UpdateAudit --> EndNode
 ```
 
-Figure 20. Proposed System Flowchart
+![[figure20_proposed_system_flowchart.png]]
 
-*(Note: A standalone high-resolution print-ready vector asset is provided in [figure20_proposed_system_flowchart.svg](figure20_proposed_system_flowchart.svg).)*
+Figure 20. Proposed System Flowchart (Revised with Counters & Accumulators: `PEN_CNT`, `COLD_CNT`, `TOTAL_HEADS`, `TOTAL_WT`, `TOTAL_REV`, and On-Page Connectors `A`–`F`)
+
+*(Note: Standalone print-ready and editable assets are provided in [figure20_proposed_system_flowchart.png](figure20_proposed_system_flowchart.png), [figure20_proposed_system_flowchart.pdf](figure20_proposed_system_flowchart.pdf), [figure20_proposed_system_flowchart.svg](figure20_proposed_system_flowchart.svg), and [figure20_proposed_system_flowchart.drawio](figure20_proposed_system_flowchart.drawio).)*
 
 ---
 
@@ -428,7 +430,11 @@ graph TD
     Actor_Admin --> UC_Audit
 ```
 
-Figure 21. Use Case Diagram
+![[figure7_use_case_diagram.png]]
+
+Figure 21. Use Case Diagram (Revised — UML 2.5 Compliant)
+
+*(Note: Standalone print-ready and editable assets are provided in [figure7_use_case_diagram.png](figure7_use_case_diagram.png), [figure7_use_case_diagram.pdf](figure7_use_case_diagram.pdf), [figure7_use_case_diagram.svg](figure7_use_case_diagram.svg), and [figure7_use_case_diagram.drawio](figure7_use_case_diagram.drawio).)*
 
 ---
 

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-16T06:48:29.148Z" agent="Antigravity" version="24.0.0">
+  <diagram id="tcaa-conceptual-ipo" name="Conceptual Design Diagram (IPO)">
+    <mxGraphModel dx="1480" dy="1040" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1480" pageHeight="1040" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="&lt;b&gt;Operation Management Application for AA Slaughterhouse of Tabaco City&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;Conceptual Design Diagram (Input–Process–Output Model)&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Georgia;fontSize=20;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="190" y="16" width="1100" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="box_input" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;INPUT&lt;/font&gt;&lt;/b&gt;&lt;hr&gt;&lt;br&gt;User Credentials &amp;amp; OTP&lt;br&gt;&lt;br&gt;Customer &amp;amp; Dealer Profile&lt;br&gt;&lt;br&gt;Slaughter Schedule Request&lt;br&gt;&lt;br&gt;Livestock Details &amp;amp; Live Weight&lt;br&gt;&lt;br&gt;Statutory Permits &amp;amp; Certificates&lt;br&gt;&lt;br&gt;Payment Details (Cash / GCash)&lt;br&gt;&lt;br&gt;Illegal Slaughter Report &amp;amp; Evidence&lt;br&gt;&lt;br&gt;Carcass Weight &amp;amp; Inspection Findings&lt;br&gt;&lt;br&gt;Butcher Records &amp;amp; Daily Shifts&lt;br&gt;&lt;br&gt;Facility Capacities &amp;amp; Equipment Logs" style="shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;size=28;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=16;spacingLeft=24;spacingRight=24;fillColor=#ffffff;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=13;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="48" y="105" width="392" height="710" as="geometry" />
+        </mxCell>
+        <mxCell id="box_process" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;PROCESS&lt;/font&gt;&lt;/b&gt;&lt;hr&gt;&lt;br&gt;Authentication &amp;amp; Role-Based Access&lt;br&gt;&lt;br&gt;Intake Screening &amp;amp; Pen Allocation&lt;br&gt;&lt;br&gt;Permit &amp;amp; Ear-Tag Verification&lt;br&gt;&lt;br&gt;Ante-Mortem &amp;amp; Post-Mortem Inspection&lt;br&gt;&lt;br&gt;Slaughter Line &amp;amp; Butcher Scheduling&lt;br&gt;&lt;br&gt;Carcass Weight Security Validation&lt;br&gt;&lt;br&gt;Municipal Fee &amp;amp; Payment Processing&lt;br&gt;&lt;br&gt;QR Gate Pass &amp;amp; Carcass Releasing&lt;br&gt;&lt;br&gt;Facility Resource Utilization Tracking&lt;br&gt;&lt;br&gt;Complaint Investigation &amp;amp; Reporting" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=16;spacingLeft=22;spacingRight=22;fillColor=#ffffff;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=13;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="510" y="105" width="460" height="710" as="geometry" />
+        </mxCell>
+        <mxCell id="box_output" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;OUTPUT&lt;/font&gt;&lt;/b&gt;&lt;hr&gt;&lt;br&gt;Schedule Confirmation / Rejection&lt;br&gt;&lt;br&gt;Digital Meat Inspection Certificate&lt;br&gt;&lt;br&gt;Condemnation &amp;amp; Quarantine Slips&lt;br&gt;&lt;br&gt;Official Receipt &amp;amp; QR Gate Pass&lt;br&gt;&lt;br&gt;Live Slaughter &amp;amp; Complaint Trackers&lt;br&gt;&lt;br&gt;Real-Time App &amp;amp; Walk-In SMS Alerts&lt;br&gt;&lt;br&gt;Authorized Carcass Release Record&lt;br&gt;&lt;br&gt;Daily Butcher Assignment Schedule&lt;br&gt;&lt;br&gt;Facility Resource Utilization Report&lt;br&gt;&lt;br&gt;NMIS Daily Production &amp;amp; Audit PDF" style="shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;size=28;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=16;spacingLeft=24;spacingRight=24;fillColor=#ffffff;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=13;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="105" width="392" height="710" as="geometry" />
+        </mxCell>
+        <mxCell id="box_feedback" value="&lt;b&gt;FEEDBACK&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=15;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="605" y="920" width="270" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="arr_in_proc" value="" style="shape=flexArrow;endArrow=classic;html=1;strokeColor=#000000;fillColor=#ffffff;strokeWidth=1.8;width=14;endSize=8;" edge="1" parent="1" source="box_input" target="box_process">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arr_proc_out" value="" style="shape=flexArrow;endArrow=classic;html=1;strokeColor=#000000;fillColor=#ffffff;strokeWidth=1.8;width=14;endSize=8;" edge="1" parent="1" source="box_process" target="box_output">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arr_proc_fb" value="" style="endArrow=open;dashed=1;dashPattern=4 4;html=1;strokeColor=#000000;strokeWidth=1.6;" edge="1" parent="1" source="box_process" target="box_feedback">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arr_out_fb" value="" style="shape=flexArrow;endArrow=classic;edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#000000;fillColor=#ffffff;strokeWidth=1.8;width=12;endSize=8;" edge="1" parent="1" source="box_output" target="box_feedback">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1227" y="955" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="arr_fb_in" value="" style="shape=flexArrow;endArrow=classic;edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#000000;fillColor=#ffffff;strokeWidth=1.8;width=12;endSize=8;" edge="1" parent="1" source="box_feedback" target="box_input">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="230" y="955" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

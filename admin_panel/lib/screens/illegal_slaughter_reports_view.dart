@@ -1197,18 +1197,23 @@ class _ReportActionCenterModalState extends State<_ReportActionCenterModal> {
         updateData['resolved_at'] = DateTime.now().toIso8601String();
       }
 
-      // 1. Update reports table
+      // 1. Update reports table (only columns that exist in public.reports schema)
       try {
         final rId = _report['id']?.toString() ?? _report['report_id']?.toString();
         final repUpdate = <String, dynamic>{
           'status': newStatus,
-          'severity_level': _severityLevel,
           if (ref.isNotEmpty && ref != 'Report') 'reference_no': ref,
         };
         if (rId != null && rId.length > 10) {
           try {
             await widget.supabase.from('reports').update(repUpdate).eq('id', rId);
-          } catch (_) {}
+          } catch (_) {
+            try {
+              await widget.supabase
+                  .from('reports')
+                  .update({'status': newStatus}).eq('id', rId);
+            } catch (_) {}
+          }
         }
         if (ref.isNotEmpty && ref != 'Report') {
           try {

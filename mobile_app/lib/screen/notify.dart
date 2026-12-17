@@ -8,7 +8,6 @@ import 'condemnation_slip_screen.dart';
 import 'notification_options_dialog.dart';
 import 'receipt_detail_screen.dart';
 import 'view_status_update_screen.dart';
-import 'complaint_status_tracker_screen.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../widgets/resubmit_documents_sheet.dart';
 
@@ -1947,7 +1946,6 @@ class _NotifyPageState extends State<NotifyPage> {
         children: [
           _buildHeader(),
           if (_activeRequest != null) _buildStatusUpdateBanner(),
-          _buildTrackComplaintCard(),
           _buildTabs(),
           Expanded(child: _buildList()),
         ],
@@ -2009,73 +2007,6 @@ class _NotifyPageState extends State<NotifyPage> {
                     SizedBox(height: 3),
                     Text(
                       'Track your request update status.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: Colors.black45, size: 20),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTrackComplaintCard() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const ComplaintStatusTrackerScreen(),
-            ),
-          );
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF7ED),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFFED7AA), width: 1.2),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFEDD5),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.report_problem_outlined,
-                  color: Color(0xFFC2410C),
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Track Complaint Status',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'View progress of your illegal slaughter reports.',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
