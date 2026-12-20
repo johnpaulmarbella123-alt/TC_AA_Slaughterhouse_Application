@@ -209,8 +209,11 @@ class _AdminShellState extends State<AdminShell> {
       } else if (targetIndex == 7 && resolvedTab == 'customers') {
         _settingsInitialTab = 5;
         _settingsNavVersion++;
+      } else if (targetIndex == 7 && resolvedTab == 'butchers') {
+        _settingsInitialTab = 6;
+        _settingsNavVersion++;
       } else if (targetIndex == 7 && resolvedTab is int) {
-        final maxTab = AppSettingsService.instance.isAdmin ? 5 : 0;
+        final maxTab = AppSettingsService.instance.isAdmin ? 6 : 0;
         _settingsInitialTab = resolvedTab.clamp(0, maxTab);
         _settingsNavVersion++;
       } else if (targetIndex == 7) {

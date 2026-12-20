@@ -6,6 +6,7 @@ import '../services/audit_log_service.dart';
 import '../services/notification_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/admin_responsive.dart';
+import '../widgets/butcher_schedule_tab.dart';
 
 class SettingsPage extends StatefulWidget {
   final int initialTab;
@@ -18,7 +19,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _tabController;
   final _settingsService = AppSettingsService.instance;
 
@@ -87,7 +88,7 @@ class _SettingsPageState extends State<SettingsPage>
 
   int _currentTabIndex = 0;
 
-  int get _tabCount => 6;
+  int get _tabCount => 7;
   int get _customersTabIndex => 5;
 
   @override
@@ -311,9 +312,9 @@ class _SettingsPageState extends State<SettingsPage>
     // Hot-reload & role-switch resilience for Flutter Web
     _customerAccounts ??= [];
     final isAdmin = _settingsService.isAdmin;
-    const tabCount = 6;
+    final tabCount = _tabCount;
     if (_tabController.length != tabCount) {
-      _tabController.dispose();
+      final oldController = _tabController;
       _currentTabIndex = _currentTabIndex.clamp(0, tabCount - 1);
       _tabController = TabController(
         length: tabCount,
@@ -327,6 +328,7 @@ class _SettingsPageState extends State<SettingsPage>
           });
         }
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -384,6 +386,7 @@ class _SettingsPageState extends State<SettingsPage>
                 Tab(icon: Icon(Icons.person_outline, size: 20), text: 'My Profile'),
                 Tab(icon: Icon(Icons.palette_outlined, size: 20), text: 'Appearance'),
                 Tab(icon: Icon(Icons.people_outline, size: 20), text: 'Customer Accounts'),
+                Tab(icon: Icon(Icons.engineering_outlined, size: 20), text: 'Butchers & Daily Schedule'),
               ],
             ),
           ),
@@ -399,6 +402,7 @@ class _SettingsPageState extends State<SettingsPage>
                 _buildMyProfileTab(isDark),
                 _buildAppearanceTab(isDark),
                 _buildCustomerAccountsTab(isDark),
+                ButcherScheduleTab(isDark: isDark),
               ],
             ),
           ),
@@ -2774,16 +2778,22 @@ class _SettingsPageState extends State<SettingsPage>
       const staffRoles = {'admin', 'inspector', 'cashier', 'clerk', 'staff'};
       final customers = <Map<String, dynamic>>[];
 
-      // Also fetch request counts & latest barangay/market per user
+      // Also fetch request counts, cancellations, penalties & latest barangay/market per user
       final Map<String, Map<String, dynamic>> reqStats = {};
       try {
         final reqs = await client
             .from('requests')
-            .select('user_id, request_type, municipality, barangay, market_name, market_stall_number, marking, customer_marking');
+            .select('id, user_id, request_type, status, cancellation_reason, cancelled_at, anti_mortem_response, anti_mortem_response_at, livestock_type, preferred_date, created_at, municipality, barangay, market_name, market_stall_number, marking, customer_marking')
+            .order('created_at', ascending: false);
         for (final r in List<Map<String, dynamic>>.from(reqs)) {
           final uid = r['user_id']?.toString() ?? '';
           if (uid.isEmpty) continue;
-          final entry = reqStats.putIfAbsent(uid, () => {'count': 0});
+          final entry = reqStats.putIfAbsent(uid, () => {
+            'count': 0,
+            'cancelled_count': 0,
+            'penalty_count': 0,
+            'penalty_history': <Map<String, dynamic>>[],
+          });
           entry['count'] = (entry['count'] as int) + 1;
           entry['request_type'] ??= r['request_type'];
           entry['municipality'] ??= r['municipality'];
@@ -2791,6 +2801,31 @@ class _SettingsPageState extends State<SettingsPage>
           entry['market_name'] ??= r['market_name'];
           entry['stall_number'] ??= r['market_stall_number'];
           entry['marking_tag'] ??= r['marking'] ?? r['customer_marking'];
+
+          final st = (r['status'] ?? '').toString().trim().toLowerCase();
+          final amResp = (r['anti_mortem_response'] ?? '').toString().trim().toLowerCase();
+          final isLatePenalty = amResp == 'accept_penalty';
+          final cReason = (r['cancellation_reason'] ?? '').toString().trim();
+
+          if (st == 'cancelled') {
+            entry['cancelled_count'] = (entry['cancelled_count'] as int) + 1;
+          }
+          if (isLatePenalty) {
+            entry['penalty_count'] = (entry['penalty_count'] as int) + 1;
+          }
+          if (st == 'cancelled' || isLatePenalty) {
+            (entry['penalty_history'] as List<Map<String, dynamic>>).add({
+              'id': r['id'],
+              'status': st,
+              'is_late_penalty': isLatePenalty,
+              'cancellation_reason': cReason,
+              'cancelled_at': r['cancelled_at'],
+              'anti_mortem_response_at': r['anti_mortem_response_at'],
+              'livestock_type': r['livestock_type'],
+              'preferred_date': r['preferred_date'],
+              'created_at': r['created_at'],
+            });
+          }
         }
       } catch (e) {
         debugPrint('Error loading customer request stats: $e');
@@ -2804,6 +2839,9 @@ class _SettingsPageState extends State<SettingsPage>
         customers.add({
           ...p,
           '_request_count': stats?['count'] ?? 0,
+          '_cancelled_count': stats?['cancelled_count'] ?? 0,
+          '_penalty_count': stats?['penalty_count'] ?? 0,
+          '_penalty_history': stats?['penalty_history'] ?? <Map<String, dynamic>>[],
           '_req_type': stats?['request_type'],
           '_req_barangay': stats?['barangay'],
           '_req_market': stats?['market_name'],
@@ -3884,9 +3922,12 @@ class _SettingsPageState extends State<SettingsPage>
                 final roleLabel = _resolveDealerRoleLabel(c);
                 final location = _resolveDealerLocation(c);
                 final reqCount = (c['_request_count'] as int?) ?? 0;
+                final cancelledCount = (c['_cancelled_count'] as int?) ?? 0;
+                final penaltyCount = (c['_penalty_count'] as int?) ?? 0;
                 final reason = (c['deactivation_reason'] ?? '').toString().trim();
                 final warnCount = (c['warning_count'] as num?)?.toInt() ?? 0;
                 final lastWarnReason = (c['last_warning_reason'] ?? '').toString().trim();
+                final totalPenaltyIncidents = penaltyCount + cancelledCount + warnCount;
 
                 final isCompactCard = MediaQuery.sizeOf(context).width < 760;
                 final avatarWidget = CircleAvatar(
@@ -3953,6 +3994,44 @@ class _SettingsPageState extends State<SettingsPage>
                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC2410C)),
                             ),
                           ),
+                        if (cancelledCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                            ),
+                            child: Text(
+                              '$cancelledCount ${cancelledCount == 1 ? 'Cancellation' : 'Cancellations'}',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB91C1C)),
+                            ),
+                          ),
+                        if (penaltyCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFEF4444)),
+                            ),
+                            child: Text(
+                              '$penaltyCount Late/No-Show ${penaltyCount == 1 ? 'Penalty' : 'Penalties'}',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                            ),
+                          ),
+                        if (totalPenaltyIncidents == 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              '0 Penalties',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -3979,73 +4058,58 @@ class _SettingsPageState extends State<SettingsPage>
                     ],
                   ],
                 );
+                final hasRoleDoc = (c['role_document_url'] ?? '').toString().trim().isNotEmpty;
                 final actionsWrap = Wrap(
                   spacing: 8,
                   runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if ((c['role_document_url'] ?? '').toString().trim().isNotEmpty)
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          final docUrl = c['role_document_url'].toString().trim();
-                          showDialog(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: Text('$name — $roleLabel Document'),
-                              content: SizedBox(
-                                width: AdminResponsive.dialogWidth(context, 480),
-                                child: SingleChildScrollView(
-                                  child: Image.network(
-                                    docUrl,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => SelectableText('Document URL:\n$docUrl'),
-                                  ),
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text('Close'),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.description_outlined, size: 16),
-                        label: const Text('View Document'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0284C7),
-                          side: const BorderSide(color: Color(0xFF0284C7)),
-                        ),
-                      ),
-                    if (isActive)
-                      OutlinedButton.icon(
-                        onPressed: () => _requireCustomerDocRenewal(c),
-                        icon: const Icon(Icons.update_rounded, size: 16),
-                        label: Text(
-                          c['role_doc_renewal_required'] == true ? 'Renewal Pending' : 'Require Renewal',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFD97706),
-                          side: const BorderSide(color: Color(0xFFF59E0B)),
-                        ),
-                      ),
                     OutlinedButton.icon(
-                      onPressed: () => _toggleCustomerActive(c),
-                      icon: Icon(isActive ? Icons.pause_circle_outline : Icons.check_circle_outline, size: 16),
-                      label: Text(isActive ? 'Deactivate' : 'Reactivate'),
+                      onPressed: () => _showCustomerPenaltyHistoryDialog(c, isDark),
+                      icon: Icon(
+                        Icons.gavel_rounded,
+                        size: 16,
+                        color: totalPenaltyIncidents > 0 ? const Color(0xFFB91C1C) : const Color(0xFF64748B),
+                      ),
+                      label: Text(
+                        totalPenaltyIncidents > 0
+                            ? 'Penalties ($totalPenaltyIncidents)'
+                            : 'Penalty History',
+                      ),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF16A34A),
-                        side: BorderSide(color: isActive ? const Color(0xFFD97706) : const Color(0xFF16A34A)),
+                        foregroundColor: totalPenaltyIncidents > 0
+                            ? const Color(0xFFB91C1C)
+                            : const Color(0xFF475569),
+                        side: BorderSide(
+                          color: totalPenaltyIncidents > 0
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFFCBD5E1),
+                        ),
                       ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () => _deleteCustomerAccount(c),
-                      icon: const Icon(Icons.delete_outline, size: 16),
-                      label: const Text('Delete'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFDC2626),
-                        side: const BorderSide(color: Color(0xFFDC2626)),
-                      ),
+                    _CustomerActionsDropdown(
+                      isDark: isDark,
+                      borderColor: borderCol,
+                      textColor: textCol,
+                      subColor: subCol,
+                      hasRoleDoc: hasRoleDoc,
+                      isActive: isActive,
+                      renewalPending: c['role_doc_renewal_required'] == true,
+                      onSelected: (action) {
+                        if (action == 'view_doc') {
+                          _showCustomerDocumentDialog(
+                            name,
+                            roleLabel,
+                            c['role_document_url'].toString().trim(),
+                          );
+                        } else if (action == 'require_renewal') {
+                          _requireCustomerDocRenewal(c);
+                        } else if (action == 'toggle_active') {
+                          _toggleCustomerActive(c);
+                        } else if (action == 'delete') {
+                          _deleteCustomerAccount(c);
+                        }
+                      },
                     ),
                   ],
                 );
@@ -4091,6 +4155,230 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+  void _showCustomerDocumentDialog(String name, String roleLabel, String docUrl) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$name — $roleLabel Document'),
+        content: SizedBox(
+          width: AdminResponsive.dialogWidth(context, 480),
+          child: SingleChildScrollView(
+            child: Image.network(
+              docUrl,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => SelectableText('Document URL:\n$docUrl'),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCustomerPenaltyHistoryDialog(Map<String, dynamic> c, bool isDark) {
+    final name = (c['display_name'] ?? 'Customer').toString().trim();
+    final cancelledCount = (c['_cancelled_count'] as int?) ?? 0;
+    final penaltyCount = (c['_penalty_count'] as int?) ?? 0;
+    final warnCount = (c['warning_count'] as num?)?.toInt() ?? 0;
+    final lastWarnReason = (c['last_warning_reason'] ?? '').toString().trim();
+    final history = List<Map<String, dynamic>>.from(
+      (c['_penalty_history'] as List?) ?? const [],
+    );
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF19211F) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: Row(
+          children: [
+            const Icon(Icons.gavel_rounded, color: Color(0xFFB91C1C), size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Penalty & Cancellation Summary — $name',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: AdminResponsive.dialogWidth(context, 540),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    _customerStatChip(
+                      'Cancelled Schedules',
+                      '$cancelledCount',
+                      cancelledCount > 0 ? const Color(0xFFB91C1C) : const Color(0xFF16A34A),
+                      isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0),
+                      isDark ? Colors.white : const Color(0xFF0F172A),
+                      isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                    ),
+                    _customerStatChip(
+                      'Late / No-Show Penalties',
+                      '$penaltyCount',
+                      penaltyCount > 0 ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                      isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0),
+                      isDark ? Colors.white : const Color(0xFF0F172A),
+                      isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                    ),
+                    _customerStatChip(
+                      'Admin Warnings',
+                      '$warnCount',
+                      warnCount > 0 ? const Color(0xFFD97706) : const Color(0xFF16A34A),
+                      isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0),
+                      isDark ? Colors.white : const Color(0xFF0F172A),
+                      isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                    ),
+                  ],
+                ),
+                if (warnCount > 0 && lastWarnReason.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFDBA74)),
+                    ),
+                    child: Text(
+                      'Latest Admin Warning: $lastWarnReason',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFC2410C),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Text(
+                  'Cancellation & Penalty Log (${history.length} ${history.length == 1 ? 'record' : 'records'})',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (history.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E2926) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: isDark ? const Color(0xFF2D3A36) : const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      'This customer has a clean record with no cancelled schedules or penalty incidents.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark ? const Color(0xFF94A89E) : const Color(0xFF64748B),
+                      ),
+                    ),
+                  )
+                else
+                  ...history.map((item) {
+                    final idStr = (item['id'] ?? '').toString().padLeft(3, '0');
+                    final refLabel = 'MI-${DateTime.now().year}-$idStr';
+                    final isCancelled = item['status'] == 'cancelled';
+                    final isLatePenalty = item['is_late_penalty'] == true;
+                    final cReason = (item['cancellation_reason'] ?? '').toString().trim();
+                    final livestock = (item['livestock_type'] ?? 'Livestock').toString();
+                    final schedRaw = (item['preferred_date'] ?? '').toString().trim();
+                    final dtRaw = (item['cancelled_at'] ?? item['anti_mortem_response_at'] ?? item['created_at'] ?? '').toString();
+                    final dt = DateTime.tryParse(dtRaw)?.toLocal();
+                    final dtStr = dt != null ? DateFormat('MMM d, yyyy • h:mm a').format(dt) : '—';
+
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF241B1B) : const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFCA5A5)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '$refLabel • $livestock',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF991B1B),
+                                ),
+                              ),
+                              if (isLatePenalty)
+                                const Text(
+                                  'Late / No-Show Penalty',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${isCancelled ? 'Cancelled' : 'Penalized'} on $dtStr${schedRaw.isNotEmpty ? ' • Scheduled: $schedRaw' : ''}',
+                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                          if (isCancelled) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Reason: ${cReason.isNotEmpty ? cReason : 'No reason provided'}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF7F1D1D),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _customerStatChip(String label, String value, Color accent, Color bg, Color border, Color textCol, Color subCol) {
     return Container(
       width: 180,
@@ -4107,4 +4395,281 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+}
+
+class _CustomerActionsDropdown extends StatefulWidget {
+  final bool isDark;
+  final Color borderColor;
+  final Color textColor;
+  final Color subColor;
+  final bool hasRoleDoc;
+  final bool isActive;
+  final bool renewalPending;
+  final ValueChanged<String> onSelected;
+
+  const _CustomerActionsDropdown({
+    required this.isDark,
+    required this.borderColor,
+    required this.textColor,
+    required this.subColor,
+    required this.hasRoleDoc,
+    required this.isActive,
+    required this.renewalPending,
+    required this.onSelected,
+  });
+
+  @override
+  State<_CustomerActionsDropdown> createState() => _CustomerActionsDropdownState();
+}
+
+class _CustomerActionsDropdownState extends State<_CustomerActionsDropdown>
+    with SingleTickerProviderStateMixin {
+  final OverlayPortalController _overlayController = OverlayPortalController();
+  final LayerLink _layerLink = LayerLink();
+  late final AnimationController _animController;
+  late final Animation<double> _fadeAnim;
+  late final Animation<Offset> _slideAnim;
+  late final Animation<double> _scaleAnim;
+  late final Animation<double> _turnsAnim;
+  bool _isOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      reverseDuration: const Duration(milliseconds: 140),
+    );
+    final curved = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _fadeAnim = curved;
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(0, -0.08),
+      end: Offset.zero,
+    ).animate(curved);
+    _scaleAnim = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
+    _turnsAnim = Tween<double>(begin: 0.0, end: 0.5).animate(curved);
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  void _toggleMenu() {
+    if (_isOpen) {
+      _closeMenu();
+    } else {
+      setState(() => _isOpen = true);
+      _overlayController.show();
+      _animController.forward();
+    }
+  }
+
+  Future<void> _closeMenu() async {
+    if (!_isOpen) return;
+    setState(() => _isOpen = false);
+    await _animController.reverse();
+    if (mounted && !_isOpen && _overlayController.isShowing) {
+      _overlayController.hide();
+    }
+  }
+
+  void _handleSelect(String value) {
+    _closeMenu();
+    widget.onSelected(value);
+  }
+
+  Widget _buildMenuRow({
+    required String value,
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    Color? labelColor,
+  }) {
+    return InkWell(
+      onTap: () => _handleSelect(value),
+      borderRadius: BorderRadius.circular(8),
+      hoverColor: widget.isDark
+          ? Colors.white.withValues(alpha: 0.06)
+          : const Color(0xFFF1F5F9),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: iconColor),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: labelColor ?? widget.textColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final menuBg = widget.isDark ? const Color(0xFF1E2926) : Colors.white;
+    final menuBorder = widget.isDark ? const Color(0xFF2D3E38) : const Color(0xFFE2E8F0);
+    final activeBorder = const Color(0xFF16A34A);
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: OverlayPortal(
+        controller: _overlayController,
+        overlayChildBuilder: (overlayCtx) {
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _closeMenu,
+                ),
+              ),
+              CompositedTransformFollower(
+                link: _layerLink,
+                showWhenUnlinked: false,
+                targetAnchor: Alignment.bottomRight,
+                followerAnchor: Alignment.topRight,
+                offset: const Offset(0, 6),
+                child: FadeTransition(
+                  opacity: _fadeAnim,
+                  child: SlideTransition(
+                    position: _slideAnim,
+                    child: ScaleTransition(
+                      scale: _scaleAnim,
+                      alignment: Alignment.topRight,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Container(
+                          width: 215,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: menuBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: menuBorder),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: widget.isDark ? 0.35 : 0.12),
+                                blurRadius: 16,
+                                offset: const Offset(0, 8),
+                              ),
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.04),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (widget.hasRoleDoc)
+                                _buildMenuRow(
+                                  value: 'view_doc',
+                                  icon: Icons.description_outlined,
+                                  iconColor: const Color(0xFF0284C7),
+                                  label: 'View Document',
+                                ),
+                              if (widget.isActive)
+                                _buildMenuRow(
+                                  value: 'require_renewal',
+                                  icon: Icons.update_rounded,
+                                  iconColor: const Color(0xFFD97706),
+                                  label: widget.renewalPending ? 'Renewal Pending' : 'Require Renewal',
+                                ),
+                              if (widget.hasRoleDoc || widget.isActive)
+                                Divider(height: 10, thickness: 1, color: menuBorder),
+                              _buildMenuRow(
+                                value: 'toggle_active',
+                                icon: widget.isActive
+                                    ? Icons.pause_circle_outline
+                                    : Icons.check_circle_outline,
+                                iconColor: widget.isActive
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFF16A34A),
+                                label: widget.isActive ? 'Deactivate Account' : 'Reactivate Account',
+                                labelColor: widget.isActive
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFF16A34A),
+                              ),
+                              _buildMenuRow(
+                                value: 'delete',
+                                icon: Icons.delete_outline,
+                                iconColor: const Color(0xFFDC2626),
+                                label: 'Delete Account',
+                                labelColor: const Color(0xFFDC2626),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _toggleMenu,
+            borderRadius: BorderRadius.circular(20),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: _isOpen
+                    ? (widget.isDark ? const Color(0xFF1B3328) : const Color(0xFFF0FDF4))
+                    : (widget.isDark ? const Color(0xFF222E2A) : const Color(0xFFF8FAFC)),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _isOpen ? activeBorder : widget.borderColor,
+                  width: _isOpen ? 1.4 : 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Actions',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _isOpen ? activeBorder : widget.textColor,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  RotationTransition(
+                    turns: _turnsAnim,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: _isOpen ? activeBorder : widget.subColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -3252,6 +3252,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
       }
 
       // Auto-send Payment Confirmed SMS to walk-in customers
+      String? paySmsNote;
       final walkInPhone = WalkInSmsService.resolveWalkInPhone(req);
       if (!isImmediateOnSite && walkInPhone.isNotEmpty) {
         final isMarket = (req['request_type'] ?? '').toString().toLowerCase() == 'market';
@@ -3269,7 +3270,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
               ? 'Your meat is now cleared and queued for market delivery dispatch.'
               : 'You may now proceed to the Releasing Bay to claim your meat carcass.',
         );
-        WalkInSmsService.sendSms(
+        final smsRes = await WalkInSmsService.sendSms(
           phone: walkInPhone,
           message: smsBody,
           stage: 'payment_confirmed',
@@ -3277,6 +3278,9 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
           customerName: staffCustLabel,
           requestId: reqId.toString(),
         );
+        paySmsNote = smsRes.success
+            ? 'SMS sent to $walkInPhone'
+            : 'SMS failed: ${smsRes.message}';
       }
 
       if (mounted) {
@@ -3284,10 +3288,16 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
         widget.onDone();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Row(children: [
-              Icon(Icons.check_circle, color: Colors.white, size: 20),
-              SizedBox(width: 8),
-              Text('Payment processed successfully'),
+            content: Row(children: [
+              const Icon(Icons.check_circle, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  paySmsNote != null
+                      ? 'Payment processed successfully • $paySmsNote'
+                      : 'Payment processed successfully',
+                ),
+              ),
             ]),
             backgroundColor: Colors.green.shade600,
           ),
@@ -3635,7 +3645,7 @@ class _NewPaymentEntryDialogState extends State<_NewPaymentEntryDialog> {
             ? 'Your meat is now cleared and queued for market delivery dispatch.'
             : 'You may now proceed to the Releasing Bay to claim your meat carcass.',
       );
-      WalkInSmsService.sendSms(
+      await WalkInSmsService.sendSms(
         phone: walkInPhone,
         message: smsBody,
         stage: 'payment_confirmed',

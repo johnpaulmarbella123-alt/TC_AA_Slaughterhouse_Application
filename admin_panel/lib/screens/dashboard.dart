@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/app_settings_service.dart';
+import '../services/butcher_schedule_service.dart';
+import '../services/resource_utilization_service.dart';
 import '../services/admin_realtime_hub.dart';
 import '../services/audit_log_service.dart';
 import '../services/notification_service.dart';
@@ -89,6 +91,19 @@ class _DashboardPageState extends State<DashboardPage> {
   int _todayCapCarabao = 0;
   int _todayCapGoat = 0;
   List<({String name, String role, int actions})> _todayWorkforceActivity = [];
+  List<ButcherDailyAssignment> _todayAssignedButchers = [];
+  LiveResourceMetrics _liveResources = const LiveResourceMetrics(
+    holdingPenUsed: 0,
+    holdingPenCap: 120,
+    slaughterBaysUsed: 0,
+    slaughterBaysCap: 10,
+    coldStorageUsed: 0,
+    coldStorageCap: 80,
+    deliveryVansUsed: 0,
+    deliveryVansCap: 2,
+  );
+  int _equipmentOperationalCount = 6;
+  int _equipmentTotalCount = 6;
 
   // Recent activity list
   List<Map<String, dynamic>> _recentActivities = [];
@@ -457,6 +472,26 @@ class _DashboardPageState extends State<DashboardPage> {
       debugPrint('Dashboard workforce activity notice: $e');
     }
 
+    List<ButcherDailyAssignment> todayButchers = const [];
+    try {
+      await ButcherScheduleService.instance.reload();
+      todayButchers = ButcherScheduleService.instance.getAssignmentsForDate(now);
+    } catch (e) {
+      debugPrint('Dashboard butcher schedule notice: $e');
+    }
+
+    LiveResourceMetrics liveRes = _liveResources;
+    int eqOp = _equipmentOperationalCount;
+    int eqTot = _equipmentTotalCount;
+    try {
+      await ResourceUtilizationService.instance.init();
+      liveRes = ResourceUtilizationService.instance.computeLiveMetrics(_allRequests);
+      eqOp = ResourceUtilizationService.instance.operationalEquipmentCount;
+      eqTot = ResourceUtilizationService.instance.equipment.length;
+    } catch (e) {
+      debugPrint('Dashboard resource utilization notice: $e');
+    }
+
     final sortedStaff = staffCounts.values.toList()
       ..sort((a, b) => b.actions.compareTo(a.actions));
 
@@ -468,6 +503,10 @@ class _DashboardPageState extends State<DashboardPage> {
         _todayCapCarabao = carabao;
         _todayCapGoat = goat;
         _todayWorkforceActivity = sortedStaff.take(5).toList();
+        _todayAssignedButchers = todayButchers;
+        _liveResources = liveRes;
+        _equipmentOperationalCount = eqOp;
+        _equipmentTotalCount = eqTot;
       });
     }
   }
@@ -2277,19 +2316,92 @@ class _DashboardPageState extends State<DashboardPage> {
               speciesCountChip('Goat / Sheep', _todayCapGoat, const Color(0xFFD97706), const Color(0xFFFFFBEB)),
             ],
           ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () => widget.onNavigate?.call(7, 'schedule'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.accentEmeraldSoft,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          const SizedBox(height: 14),
+          Divider(height: 1, color: AppColors.surfaceBorder),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Facility Resource Utilization',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
               ),
-              child: const Text('Configure Capacity →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.badgeBg(const Color(0xFFECFDF5), const Color(0xFF10B981)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$_equipmentOperationalCount/$_equipmentTotalCount Equipment OK',
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...[
+            ('Holding Pens (Lairage)', _liveResources.holdingPenUsed, _liveResources.holdingPenCap, 'hds', _liveResources.holdingPenRatio),
+            ('Slaughter Line Bays', _liveResources.slaughterBaysUsed, _liveResources.slaughterBaysCap, 'bays', _liveResources.slaughterBaysRatio),
+            ('Cold Storage Room', _liveResources.coldStorageUsed, _liveResources.coldStorageCap, 'carcasses', _liveResources.coldStorageRatio),
+            ('Delivery Van Fleet', _liveResources.deliveryVansUsed, _liveResources.deliveryVansCap, 'vans', _liveResources.deliveryVansRatio),
+          ].map((m) {
+            final col = barColorFor(m.$5);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(m.$1, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
+                      Text(
+                        '${m.$2} / ${m.$3} ${m.$4} (${(m.$5 * 100).round()}%)',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: col),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: m.$5,
+                      minHeight: 6,
+                      backgroundColor: AppColors.surfaceBorder,
+                      valueColor: AlwaysStoppedAnimation<Color>(col),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => widget.onNavigate?.call(6, 'Resource Utilization'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accentEmeraldSoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Full Resource Report →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: () => widget.onNavigate?.call(7, 'schedule'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.inkSecondary,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Configure Capacity →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ),
+            ],
           ),
         ],
       ),
@@ -2395,6 +2507,62 @@ class _DashboardPageState extends State<DashboardPage> {
                           '${item.actions} action${item.actions == 1 ? '' : 's'}',
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkSecondary),
                         ),
+                      ),
+                    ],
+                  ),
+                )),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: AppColors.surfaceBorder),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.engineering_outlined, size: 16, color: AppColors.accentEmerald),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Assigned Butchers Today (${_todayAssignedButchers.length})',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.inkPrimary),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: () => widget.onNavigate?.call(7, 'butchers'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accentEmeraldSoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Schedule →', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (_todayAssignedButchers.isEmpty)
+            Text(
+              'No floor butchers scheduled for today yet.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted, fontStyle: FontStyle.italic),
+            )
+          else
+            ..._todayAssignedButchers.take(4).map((b) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.check_circle_outline, size: 14, color: Color(0xFF10B981)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${b.butcherName} — ${b.station}',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        b.shift.split(' ').first,
+                        style: TextStyle(fontSize: 10.5, color: AppColors.inkMuted),
                       ),
                     ],
                   ),

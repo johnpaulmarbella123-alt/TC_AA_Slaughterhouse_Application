@@ -11,14 +11,12 @@
             "id": "f313bd710e068298",
             "type": "leaf",
             "state": {
-              "type": "markdown",
+              "type": "image",
               "state": {
-                "file": "07 - Capstone Manuscript/04 - Discussion.md",
-                "mode": "source",
-                "source": false
+                "file": "07 - Capstone Manuscript/figure20_proposed_system_flowchart.png"
               },
-              "icon": "lucide-file",
-              "title": "04 - Discussion"
+              "icon": "lucide-image",
+              "title": "figure20_proposed_system_flowchart"
             }
           }
         ]
@@ -190,11 +188,15 @@
   },
   "active": "f313bd710e068298",
   "lastOpenFiles": [
-    "07 - Capstone Manuscript/01 - Introduction.md",
-    "07 - Capstone Manuscript/06 - Appendices.md",
+    "07 - Capstone Manuscript/figure20_proposed_system_flowchart.svg",
     "07 - Capstone Manuscript/03 - Results.md",
     "07 - Capstone Manuscript/04 - Discussion.md",
     "07 - Capstone Manuscript/02 - Methods.md",
+    "07 - Capstone Manuscript/figure20_proposed_system_flowchart.drawio",
+    "07 - Capstone Manuscript/figure20_proposed_system_flowchart.pdf",
+    "07 - Capstone Manuscript/figure20_proposed_system_flowchart.png",
+    "07 - Capstone Manuscript/06 - Appendices.md",
+    "07 - Capstone Manuscript/01 - Introduction.md",
     "04 - Development Logs/2026-11-29 - Production Modernization, Deployment & ISO 25010 Evaluation.md",
     "07 - Capstone Manuscript/00 - Preliminaries.md",
     "07 - Capstone Manuscript/Chapter 1 - Introduction.md",
@@ -205,7 +207,6 @@
     "07 - Capstone Manuscript/Chapter 3 - Methodology.md",
     "07 - Capstone Manuscript/References.md",
     "07 - Capstone Manuscript/References_CopyPaste_Layout.html",
-    "07 - Capstone Manuscript/figure20_proposed_system_flowchart.svg",
     "07 - Capstone Manuscript/figure20_proposed_system_flowchart 1.svg",
     "07 - Capstone Manuscript/figure20_proposed_system_flowchart 2.svg",
     "00 - Index/00 - System Map of Content (MOC).md",
@@ -221,7 +222,6 @@
     "01 - Architecture & System Maps/End-to-End Workflow State Machine.md",
     "07 - Capstone Manuscript",
     "fix_headers.js",
-    "06 - Templates/Template - Component Reference.md",
-    "06 - Templates/Template - Feature Specification.md"
+    "06 - Templates/Template - Component Reference.md"
   ]
 }

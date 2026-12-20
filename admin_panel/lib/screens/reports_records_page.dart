@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import 'customer_reviews_view.dart';
 import 'audit_logs_tab.dart';
@@ -16,6 +18,7 @@ import '../services/csv_export_helper.dart';
 import '../services/report_pdf_generator.dart';
 import '../services/regular_dealers_service.dart';
 import '../services/nmic_report_pdf_generator.dart';
+import '../services/resource_utilization_service.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
 import '../utils/admin_responsive.dart';
@@ -23,6 +26,7 @@ import '../widgets/animated_date_dropdown.dart';
 import '../widgets/animated_date_range_dropdown.dart';
 import '../widgets/animated_export_dropdown.dart';
 import '../widgets/animated_select_dropdown.dart';
+import '../widgets/resource_utilization_tab.dart';
 import '../theme.dart';
 
 class ReportsRecordsPage extends StatefulWidget {
@@ -75,6 +79,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         'NMIS Reports & Transmittal',
         'Customer Records',
         'Meat Dealers Directory',
+        'Resource Utilization',
         'Customer Reviews',
         if (AppSettingsService.instance.isAdmin) 'Audit Logs',
       ];
@@ -903,6 +908,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                                     _buildCustomerHistoricalRecordsTab(),
                                   ] else if (_activeTab == 'Meat Dealers Directory') ...[
                                     _buildMeatDealersDirectoryTab(),
+                                  ] else if (_activeTab == 'Resource Utilization') ...[
+                                    ResourceUtilizationTab(requests: _allRequests),
                                   ] else if (_activeTab == 'Customer Reviews') ...[
                                     const CustomerReviewsView(),
                                   ] else if (_activeTab == 'Audit Logs' && AppSettingsService.instance.isAdmin) ...[
@@ -936,6 +943,8 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         return Icons.history_edu_outlined;
       case 'Meat Dealers Directory':
         return Icons.storefront_outlined;
+      case 'Resource Utilization':
+        return Icons.speed_rounded;
       case 'Customer Reviews':
         return Icons.rate_review_outlined;
       case 'Audit Logs':
@@ -1200,12 +1209,70 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
       if (_activeTab == 'Meat Dealers Directory') {
         final pdfBytes = await NmicReportPdfGenerator.generateDealersDirectoryPdf(
           dealers: _getFilteredDealers(),
-          dealerHeadsCount: _calcDealerLifetimeHeads(),
+          dealerHeadsCount: _calcDealerTotalHeads(),
         );
         final dateSlug = DateFormat('yyyy-MM-dd').format(DateTime.now());
         await Printing.sharePdf(
           bytes: pdfBytes,
           filename: 'Meat_Dealers_Directory_$dateSlug.pdf',
+        );
+        return;
+      }
+      if (_activeTab == 'Resource Utilization') {
+        await ResourceUtilizationService.instance.init();
+        final svc = ResourceUtilizationService.instance;
+        final live = svc.computeLiveMetrics(_allRequests);
+        final dateSlug = DateFormat('yyyy-MM-dd').format(DateTime.now());
+        final doc = pw.Document();
+        doc.addPage(
+          pw.MultiPage(
+            pageFormat: PdfPageFormat.a4,
+            margin: const pw.EdgeInsets.all(24),
+            build: (ctx) => [
+              pw.Text(
+                'TABACO CITY "AA" SLAUGHTERHOUSE — RESOURCE UTILIZATION REPORT',
+                style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+              ),
+              pw.SizedBox(height: 4),
+              pw.Text('Generated: $dateSlug', style: const pw.TextStyle(fontSize: 9)),
+              pw.SizedBox(height: 12),
+              pw.Text('1. Live Facility Resource Occupancy', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headers: ['Facility Resource', 'Active / Used', 'Capacity', 'Utilization'],
+                data: [
+                  ['Holding Pens (Lairage)', '${live.holdingPenUsed} heads', '${live.holdingPenCap} heads', '${(live.holdingPenRatio * 100).round()}%'],
+                  ['Slaughter Line Bays', '${live.slaughterBaysUsed} bays', '${live.slaughterBaysCap} bays', '${(live.slaughterBaysRatio * 100).round()}%'],
+                  ['Cold Storage Room', '${live.coldStorageUsed} carcasses', '${live.coldStorageCap} carcasses', '${(live.coldStorageRatio * 100).round()}%'],
+                  ['Delivery Van Fleet', '${live.deliveryVansUsed} vans', '${live.deliveryVansCap} vans', '${(live.deliveryVansRatio * 100).round()}%'],
+                ],
+              ),
+              pw.SizedBox(height: 14),
+              pw.Text('2. Equipment & Facility Assets (${svc.operationalEquipmentCount}/${svc.equipment.length} Operational)', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headers: ['Equipment', 'Category', 'Status', 'Last Checked', 'Notes'],
+                data: svc.equipment
+                    .map((e) => [e.name, e.category, e.status, e.lastChecked, e.notes])
+                    .toList(),
+              ),
+              if (svc.usageLogs.isNotEmpty) ...[
+                pw.SizedBox(height: 14),
+                pw.Text('3. Daily Utilities & Consumables Usage Log', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                pw.SizedBox(height: 6),
+                pw.TableHelper.fromTextArray(
+                  headers: ['Date', 'Resource', 'Qty', 'Unit', 'Est. Cost (PHP)', 'Logged By'],
+                  data: svc.usageLogs
+                      .map((l) => [l.date, l.resourceType, l.quantity.toString(), l.unit, l.costPhp.toStringAsFixed(2), l.loggedBy])
+                      .toList(),
+                ),
+              ],
+            ],
+          ),
+        );
+        await Printing.sharePdf(
+          bytes: await doc.save(),
+          filename: 'Resource_Utilization_Report_$dateSlug.pdf',
         );
       }
     } catch (e) {
@@ -1316,7 +1383,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           rows: rows,
         );
       } else if (_activeTab == 'Meat Dealers Directory') {
-        final lifetime = _calcDealerLifetimeHeads();
+        final totalHeads = _calcDealerTotalHeads();
         final dealers = _getFilteredDealers();
         final rows = dealers.map((d) => [
           d.dealerNumber,
@@ -1324,11 +1391,28 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
           d.markings,
           d.category.toUpperCase(),
           d.phone ?? '',
-          lifetime[d.name.trim().toLowerCase()] ?? 0,
+          totalHeads[d.name.trim().toLowerCase()] ?? 0,
         ]).toList();
         await downloadCsvFile(
           filename: 'Meat_Dealers_Directory_$dateStamp.csv',
-          headers: ['No.', 'Dealer Name', 'Official Mark', 'Section', 'Contact Number', 'Lifetime Heads'],
+          headers: ['No.', 'Dealer Name', 'Official Mark', 'Section', 'Contact Number', 'Total Heads'],
+          rows: rows,
+        );
+      } else if (_activeTab == 'Resource Utilization') {
+        await ResourceUtilizationService.instance.init();
+        final svc = ResourceUtilizationService.instance;
+        final live = svc.computeLiveMetrics(_allRequests);
+        final rows = <List<dynamic>>[
+          ['Facility', 'Holding Pens (Lairage)', live.holdingPenUsed, '${live.holdingPenCap} heads', '${(live.holdingPenRatio * 100).round()}%', 'Live Occupancy'],
+          ['Facility', 'Slaughter Line Bays', live.slaughterBaysUsed, '${live.slaughterBaysCap} bays', '${(live.slaughterBaysRatio * 100).round()}%', 'Live Occupancy'],
+          ['Facility', 'Cold Storage Room', live.coldStorageUsed, '${live.coldStorageCap} carcasses', '${(live.coldStorageRatio * 100).round()}%', 'Live Occupancy'],
+          ['Facility', 'Delivery Van Fleet', live.deliveryVansUsed, '${live.deliveryVansCap} vans', '${(live.deliveryVansRatio * 100).round()}%', 'Live Occupancy'],
+          ...svc.equipment.map((e) => ['Equipment', e.name, e.status, e.category, e.lastChecked, e.notes]),
+          ...svc.usageLogs.map((l) => ['Usage Log', l.resourceType, '${l.quantity} ${l.unit}', 'PHP ${l.costPhp.toStringAsFixed(2)}', l.date, l.notes]),
+        ];
+        await downloadCsvFile(
+          filename: 'Resource_Utilization_$dateStamp.csv',
+          headers: ['Section', 'Resource / Asset', 'Value / Status', 'Capacity / Category', 'Utilization / Date', 'Notes'],
           rows: rows,
         );
       }
@@ -2690,7 +2774,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         ),
         const SizedBox(height: 20),
 
-        // Market Section Preview (Rows 1-40)
+        // Market Section Preview
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -2716,7 +2800,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('MARKET SECTION (40 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text(
+                    'MARKET SECTION (${marketDealers.length} ${marketDealers.length == 1 ? 'Dealer' : 'Dealers'})',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                  ),
                   Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
@@ -2727,7 +2814,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
         ),
         const SizedBox(height: 20),
 
-        // Barangay Section Preview (Rows 1-63)
+        // Barangay Section Preview
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -2753,7 +2840,10 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('BARANGAY SECTION (63 Dealers)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary)),
+                  Text(
+                    'BARANGAY SECTION (${barangayDealers.length} ${barangayDealers.length == 1 ? 'Dealer' : 'Dealers'})',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.inkPrimary),
+                  ),
                   Text('Pre-assigned permanent markings active', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                 ],
               ),
@@ -3889,11 +3979,25 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
   // ════════════════════════════════════════════
   //  MEAT DEALERS DIRECTORY & EMAIL CONFIG
   // ════════════════════════════════════════════
-  Map<String, int> _calcDealerLifetimeHeads() {
+  Map<String, int> _calcDealerTotalHeads() {
+    const paidStatuses = {'paid', 'out_for_delivery', 'released', 'completed'};
+    const excludedStatuses = {
+      'cancelled',
+      'rejected',
+      'condemned',
+      'post_mortem_failed',
+      'anti_mortem_failed',
+      'taken_back',
+    };
     final Map<String, int> map = {};
     for (var r in _allRequests) {
       final name = (r['customer_name'] ?? '').toString().trim().toLowerCase();
       if (name.isEmpty) continue;
+      final status = (r['status'] ?? '').toString().trim().toLowerCase();
+      final payStatus = (r['payment_status'] ?? '').toString().trim().toLowerCase();
+      if (excludedStatuses.contains(status)) continue;
+      final isPaidOrCompleted = paidStatuses.contains(status) || payStatus == 'paid';
+      if (!isPaidOrCompleted) continue;
       final count = int.tryParse((r['animal_count'] ?? 1).toString()) ?? 1;
       map[name] = (map[name] ?? 0) + count;
     }
@@ -4343,7 +4447,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
   Widget _buildMeatDealersDirectoryTab() {
     final dealersService = RegularDealersService.instance;
     final allDealers = dealersService.allDealers;
-    final headsMap = _calcDealerLifetimeHeads();
+    final headsMap = _calcDealerTotalHeads();
 
     final filteredDealers = _getFilteredDealers();
 
@@ -4388,7 +4492,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Official registry of regular and newly enrolled meat dealers, permanent carcass markings, categories, and lifetime slaughter records.',
+                      'Official registry of regular and newly enrolled meat dealers, permanent carcass markings, categories, and total paid slaughter records.',
                       style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
                     ),
                   ],
@@ -4760,7 +4864,7 @@ class _ReportsRecordsPageState extends State<ReportsRecordsPage> {
                           const Padding(padding: EdgeInsets.all(10), child: Text('Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                           if (!isCompact) ...[
                             const Padding(padding: EdgeInsets.all(10), child: Text('Contact', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                            const Padding(padding: EdgeInsets.all(10), child: Text('Lifetime Heads', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                            const Padding(padding: EdgeInsets.all(10), child: Text('Total Heads', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                             const Padding(padding: EdgeInsets.all(10), child: Text('Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                           ],
                           const Padding(padding: EdgeInsets.all(10), child: Text('Actions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),

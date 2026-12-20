@@ -1,0 +1,355 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1990" height="1360" viewBox="0 0 1990 1360">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 10 5 L 0 8.8 z" fill="#000000"/>
+    </marker>
+  </defs>
+  <rect width="1990" height="1360" fill="#ffffff"/>
+  <polyline points="940,68 940,89" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="940,195 940,220" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="940,264 940,286 280,286 280,305" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="334,338 741,338" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="520" y="329" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="849,338 1201,338" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1020" y="329" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="1309,338 1815,338 1815,421" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1555" y="329" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No (ADM)</text>
+  <polyline points="280,371 280,392 165,392 165,410" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="256" y="386" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="165,486 165,523" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="146" y="504" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="165,577 165,612" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="165,656 165,683" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="233,448 331,448" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="280" y="439" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="395,485 395,523" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="376" y="504" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="395,577 395,613" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="459,448 508,448 508,744 240,744 240,786 186,786" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="484" y="439" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="165,807 165,840" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="165,916 165,954" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="146" y="936" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="165,1006 165,1045" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="235,878 302.5,878" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="268" y="869" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="395,902 395,944 296,944 296,1066 186,1066" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="395,1036 395,1085" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="395,1135 395,1236 940,1236 940,1276" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="795,371 795,394 700,394 700,420" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="774" y="386" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="576,448 597,448" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="700,476 700,514" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="769,552 844,552" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="804" y="543" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="1032,552 1068,552 1068,1236 940,1236" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter"/>
+  <polyline points="700,590 700,629" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="680" y="610" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="700,675 700,708" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="700,752 700,779" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,671 938,705" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,759 938,793" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,839 938,873" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,919 938,951" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,997 938,1029" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,1075 938,1105" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="938,1147 938,1167" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1255,371 1255,410" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1236" y="392" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="1146,448 1186,448" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1324,448 1405,448" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1342" y="439" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="1492,472 1492,507" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1492,553 1492,583" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1567,604 1618,604 1618,1236 940,1236" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter"/>
+  <polyline points="1255,486 1255,525" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1236" y="506" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="1255,571 1255,610" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1255,662 1255,703" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1182,742 1114,742 1114,636 1157,636" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1114" y="760" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No (Invalid)</text>
+  <polyline points="1255,781 1255,818" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1236" y="799" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="1324,856 1403,856" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1341" y="847" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">No</text>
+  <polyline points="1581,856 1618,856 1618,1236" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter"/>
+  <polyline points="1255,894 1255,933" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <text x="1236" y="914" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="#000000">Yes</text>
+  <polyline points="1255,979 1255,1009" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1255,1055 1255,1083" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1255,1129 1255,1157" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1815,475 1815,523" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1815,573 1815,627" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1683,654 1706,654" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1815,681 1815,731" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter" marker-end="url(#arrow)"/>
+  <polyline points="1924,758 1962,758 1962,1236 940,1236" fill="none" stroke="#000000" stroke-width="1.6" stroke-linejoin="miter"/>
+  <g id="start">
+    <ellipse cx="940" cy="44" rx="68" ry="24" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="940" y="48.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#000000">Start</text>
+  </g>
+  <g id="init">
+    <polygon points="692,89 1188,89 1220,142 1188,195 692,195 660,142" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="940" y="116.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">CST = Customer     |   PEN_CNT = 0</text>
+    <text x="940" y="136.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">CLK = Clerk            |   COLD_CNT = 0</text>
+    <text x="940" y="156.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">INSP = Inspector     |   TOTAL_HEADS = 0</text>
+    <text x="940" y="176.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">ADM = Admin          |   TOTAL_WT = 0,  TOTAL_REV = 0</text>
+  </g>
+  <g id="login">
+    <polygon points="838,220 1060,220 1042,264 820,264" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="940" y="246.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Login / OTP Auth</text>
+  </g>
+  <g id="d_cst">
+    <polygon points="280,305 334,338 280,371 226,338" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="280" y="342.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">CST?</text>
+  </g>
+  <g id="d_clk">
+    <polygon points="795,305 849,338 795,371 741,338" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="795" y="342.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">CLK?</text>
+  </g>
+  <g id="d_insp">
+    <polygon points="1255,305 1309,338 1255,371 1201,338" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="342.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">INSP?</text>
+  </g>
+  <g id="d_book">
+    <polygon points="165,410 233,448 165,486 97,448" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="444.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Book</text>
+    <text x="165" y="461.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Slaughter?</text>
+  </g>
+  <g id="cst_book">
+    <rect x="55" y="523" width="220" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="546.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Submit Booking &amp; Permits</text>
+    <text x="165" y="563.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">(Live Wt, Heads)</text>
+  </g>
+  <g id="cst_notif">
+    <rect x="77.5" y="612" width="175" height="44" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="638.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Notify Clerk</text>
+  </g>
+  <g id="conn_a_out">
+    <circle cx="165" cy="704" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="708.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">A</text>
+  </g>
+  <g id="d_rpt">
+    <polygon points="395,411 459,448 395,485 331,448" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="395" y="444.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Report</text>
+    <text x="395" y="461.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Illegal?</text>
+  </g>
+  <g id="cst_rpt">
+    <rect x="297" y="523" width="196" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="395" y="546.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Submit Complaint &amp;</text>
+    <text x="395" y="563.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Track Status</text>
+  </g>
+  <g id="conn_f_out">
+    <circle cx="395" cy="634" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="395" y="638.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">F</text>
+  </g>
+  <g id="conn_c_in">
+    <circle cx="165" cy="786" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="790.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">C</text>
+  </g>
+  <g id="d_pay">
+    <polygon points="165,840 235,878 165,916 95,878" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="874.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Pay Online</text>
+    <text x="165" y="891.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">(GCash)?</text>
+  </g>
+  <g id="cst_gcash">
+    <rect x="57.5" y="954" width="215" height="52" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="976.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">GCash / Xendit Payment</text>
+    <text x="165" y="993.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">&amp; Notify Clerk</text>
+  </g>
+  <g id="cst_cash">
+    <rect x="302.5" y="854" width="185" height="48" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="395" y="882.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Pay Cash at Window</text>
+  </g>
+  <g id="conn_d_out">
+    <circle cx="165" cy="1066" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="165" y="1070.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">D</text>
+  </g>
+  <g id="conn_e_in">
+    <circle cx="395" cy="1015" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="395" y="1019.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">E</text>
+  </g>
+  <g id="cst_claim">
+    <rect x="297" y="1085" width="196" height="50" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="395" y="1106.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Present QR &amp;</text>
+    <text x="395" y="1123.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Claim Meat</text>
+  </g>
+  <g id="conn_a_in">
+    <circle cx="555" cy="448" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="555" y="452.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">A</text>
+  </g>
+  <g id="clk_entry">
+    <rect x="597" y="420" width="206" height="56" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="700" y="444.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Receive Booking / Walk-In</text>
+    <text x="700" y="461.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Verify Permits &amp; Assign Pen</text>
+  </g>
+  <g id="d_pen">
+    <polygon points="700,514 769,552 700,590 631,552" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="700" y="548.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Valid &amp;</text>
+    <text x="700" y="565.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Pen Avail?</text>
+  </g>
+  <g id="clk_rej">
+    <rect x="844" y="527" width="188" height="50" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="938" y="548.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Reject &amp; Notify CST</text>
+    <text x="938" y="565.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">(SMS / App)</text>
+  </g>
+  <g id="cnt_pen_add">
+    <rect x="591" y="629" width="218" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="700" y="656.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">PEN_CNT = PEN_CNT + HEADS</text>
+  </g>
+  <g id="clk_notif_insp">
+    <rect x="611" y="708" width="178" height="44" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="700" y="734.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Notify Inspector</text>
+  </g>
+  <g id="conn_b_out">
+    <circle cx="700" cy="800" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="700" y="804.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">B</text>
+  </g>
+  <g id="conn_d_in">
+    <circle cx="938" cy="650" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="938" y="654.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">D</text>
+  </g>
+  <g id="clk_pay">
+    <rect x="833" y="705" width="210" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="938" y="728.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Verify Payment (Cash/GCash)</text>
+    <text x="938" y="745.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">&amp; Issue Official Receipt</text>
+  </g>
+  <g id="acc_rev">
+    <rect x="833" y="793" width="210" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="938" y="820.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">TOTAL_REV = TOTAL_REV + FEE</text>
+  </g>
+  <g id="clk_rel">
+    <rect x="833" y="873" width="210" height="46" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="938" y="900.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Scan QR &amp; Release Carcass</text>
+  </g>
+  <g id="cnt_cold_sub">
+    <rect x="827" y="951" width="222" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="938" y="978.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">COLD_CNT = COLD_CNT - HEADS</text>
+  </g>
+  <g id="cnt_heads">
+    <rect x="810" y="1029" width="256" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="938" y="1056.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">TOTAL_HEADS = TOTAL_HEADS + HEADS</text>
+  </g>
+  <g id="clk_notif_cst">
+    <rect x="840" y="1105" width="196" height="42" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="938" y="1130.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Notify CST (SMS / App)</text>
+  </g>
+  <g id="conn_e_out">
+    <circle cx="938" cy="1188" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="938" y="1192.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">E</text>
+  </g>
+  <g id="conn_b_in">
+    <circle cx="1125" cy="448" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1125" y="452.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">B</text>
+  </g>
+  <g id="d_am">
+    <polygon points="1255,410 1324,448 1255,486 1186,448" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="444.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Ante-Mortem</text>
+    <text x="1255" y="461.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Passed?</text>
+  </g>
+  <g id="insp_cond1">
+    <rect x="1405" y="424" width="174" height="48" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1492" y="444.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Condemn / Hold</text>
+    <text x="1492" y="461.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Livestock</text>
+  </g>
+  <g id="cnt_pen_sub1">
+    <rect x="1388" y="507" width="208" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="1492" y="534.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">PEN_CNT = PEN_CNT - HEADS</text>
+  </g>
+  <g id="insp_notif1">
+    <rect x="1417" y="583" width="150" height="42" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1492" y="608.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Notify CST</text>
+  </g>
+  <g id="cnt_pen_sub2">
+    <rect x="1148" y="525" width="214" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="1255" y="552.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">PEN_CNT = PEN_CNT - HEADS</text>
+  </g>
+  <g id="insp_sl">
+    <rect x="1157" y="610" width="196" height="52" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="632.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Slaughter &amp; Enter</text>
+    <text x="1255" y="649.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Carcass Weight</text>
+  </g>
+  <g id="d_wt">
+    <polygon points="1255,703 1328,742 1255,781 1182,742" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="738.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Carcass Wt</text>
+    <text x="1255" y="755.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">&lt; Live Wt?</text>
+  </g>
+  <g id="d_pm">
+    <polygon points="1255,818 1324,856 1255,894 1186,856" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="852.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Post-Mortem</text>
+    <text x="1255" y="869.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Passed?</text>
+  </g>
+  <g id="insp_cond2">
+    <rect x="1403" y="831" width="178" height="50" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1492" y="852.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Condemn Carcass</text>
+    <text x="1492" y="869.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">&amp; Notify CST</text>
+  </g>
+  <g id="acc_wt">
+    <rect x="1129" y="933" width="252" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="1255" y="960.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">TOTAL_WT = TOTAL_WT + CARCASS_WT</text>
+  </g>
+  <g id="cnt_cold_add">
+    <rect x="1144" y="1009" width="222" height="46" fill="#f7f7f7" stroke="#000000" stroke-width="2.1"/>
+    <text x="1255" y="1036.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">COLD_CNT = COLD_CNT + HEADS</text>
+  </g>
+  <g id="insp_mic">
+    <rect x="1155" y="1083" width="200" height="46" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="1110.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Issue MIC &amp; Notify CST</text>
+  </g>
+  <g id="conn_c_out">
+    <circle cx="1255" cy="1178" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1255" y="1182.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">C</text>
+  </g>
+  <g id="adm_1">
+    <rect x="1706" y="421" width="218" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1815" y="444.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Manage Staff &amp;</text>
+    <text x="1815" y="461.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Butcher Schedule</text>
+  </g>
+  <g id="adm_2">
+    <rect x="1706" y="523" width="218" height="50" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1815" y="544.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Monitor Facility</text>
+    <text x="1815" y="561.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Resource Utilization</text>
+  </g>
+  <g id="conn_f_in">
+    <circle cx="1662" cy="654" r="21" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1662" y="658.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#000000">F</text>
+  </g>
+  <g id="adm_3">
+    <rect x="1706" y="627" width="218" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1815" y="650.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Review &amp; Update</text>
+    <text x="1815" y="667.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Complaint Status</text>
+  </g>
+  <g id="adm_4">
+    <rect x="1706" y="731" width="218" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="1815" y="754.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Generate NMIS &amp;</text>
+    <text x="1815" y="771.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#000000">Production Reports</text>
+  </g>
+  <g id="end">
+    <ellipse cx="940" cy="1300" rx="68" ry="24" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+    <text x="940" y="1304.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#000000">End</text>
+  </g>
+
+  <g id="legend">
+    <rect x="1654" y="846" width="286" height="346" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="5,3"/>
+    <text x="1797" y="870" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#000000">CONNECTOR &amp; VARIABLE KEY</text>
+    <line x1="1668" y1="880" x2="1926" y2="880" stroke="#000000" stroke-width="1"/>
+    <text x="1668" y="900" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">On-Page Connectors:</text>
+    <text x="1668" y="918" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">(A) CST Booking  →  CLK Receiving</text>
+    <text x="1668" y="935" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">(B) CLK Pen Assigned  →  INSP Ante-Mortem</text>
+    <text x="1668" y="952" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">(C) INSP MIC Issued  →  CST Payment</text>
+    <text x="1668" y="969" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">(D) CST Payment  →  CLK Cashier / Release</text>
+    <text x="1668" y="986" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">(E) CLK Released  →  CST QR Pickup</text>
+    <text x="1668" y="1003" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">(F) CST Complaint  →  ADM Review</text>
+    <line x1="1668" y1="1016" x2="1926" y2="1016" stroke="#000000" stroke-width="0.9"/>
+    <text x="1668" y="1036" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#000000">Counters &amp; Accumulators:</text>
+    <text x="1668" y="1055" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">PEN_CNT : Holding Pen Occupancy (+/-)</text>
+    <text x="1668" y="1073" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">COLD_CNT : Cold Storage Carcasses (+/-)</text>
+    <text x="1668" y="1091" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">TOTAL_HEADS : Paid &amp; Released Heads (+)</text>
+    <text x="1668" y="1109" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">TOTAL_WT : Verified Carcass Weight (+)</text>
+    <text x="1668" y="1127" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#000000">TOTAL_REV : Collected Municipal Fees (+)</text>
+    <line x1="1668" y1="1141" x2="1926" y2="1141" stroke="#000000" stroke-width="0.9"/>
+    <rect x="1670" y="1152" width="24" height="14" fill="#f7f7f7" stroke="#000000" stroke-width="2"/>
+    <text x="1702" y="1163" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#000000">Bold Box = Counter / Accumulator Update</text>
+  </g>
+
+</svg>

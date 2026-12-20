@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1040" viewBox="0 0 1480 1040">
+  <defs>
+    <marker id="openArrowDown" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1.5 L 10 6 L 1 10.5" fill="none" stroke="#000000" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <rect width="1480" height="1040" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="740" y="46" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="23" font-weight="700" fill="#000000">Operation Management Application for AA Slaughterhouse of Tabaco City</text>
+  <text x="740" y="76" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333333">Conceptual Design Diagram (Input–Process–Output Model)</text>
+
+  <!-- INPUT -->
+  <polygon points="76,105 440,105 412,815 48,815" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <text x="248" y="146" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#000000">INPUT</text>
+  <line x1="108" y1="162" x2="394" y2="162" stroke="#000000" stroke-width="1.2"/>
+    <text x="244" y="210" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">User Credentials &amp; OTP</text>
+    <text x="244" y="272" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Customer &amp; Dealer Profile</text>
+    <text x="244" y="334" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Slaughter Schedule Request</text>
+    <text x="244" y="396" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Livestock Details &amp; Live Weight</text>
+    <text x="244" y="458" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Statutory Permits &amp; Certificates</text>
+    <text x="244" y="520" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Payment Details (Cash / GCash)</text>
+    <text x="244" y="582" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Illegal Slaughter Report &amp; Evidence</text>
+    <text x="244" y="644" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Carcass Weight &amp; Inspection Findings</text>
+    <text x="244" y="706" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Butcher Records &amp; Daily Shifts</text>
+    <text x="244" y="768" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Facility Capacities &amp; Equipment Logs</text>
+
+  <!-- PROCESS -->
+  <rect x="510" y="105" width="460" height="710" rx="54" ry="54" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <text x="740" y="146" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#000000">PROCESS</text>
+  <line x1="565" y1="162" x2="915" y2="162" stroke="#000000" stroke-width="1.2"/>
+    <text x="740" y="210" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Authentication &amp; Role-Based Access</text>
+    <text x="740" y="272" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Intake Screening &amp; Pen Allocation</text>
+    <text x="740" y="334" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Permit &amp; Ear-Tag Verification</text>
+    <text x="740" y="396" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Ante-Mortem &amp; Post-Mortem Inspection</text>
+    <text x="740" y="458" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Slaughter Line &amp; Butcher Scheduling</text>
+    <text x="740" y="520" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Carcass Weight Security Validation</text>
+    <text x="740" y="582" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Municipal Fee &amp; Payment Processing</text>
+    <text x="740" y="644" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">QR Gate Pass &amp; Carcass Releasing</text>
+    <text x="740" y="706" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Facility Resource Utilization Tracking</text>
+    <text x="740" y="768" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Complaint Investigation &amp; Reporting</text>
+
+  <!-- OUTPUT -->
+  <polygon points="1068,105 1432,105 1404,815 1040,815" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <text x="1240" y="146" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#000000">OUTPUT</text>
+  <line x1="1100" y1="162" x2="1386" y2="162" stroke="#000000" stroke-width="1.2"/>
+    <text x="1236" y="210" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Schedule Confirmation / Rejection</text>
+    <text x="1236" y="272" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Digital Meat Inspection Certificate</text>
+    <text x="1236" y="334" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Condemnation &amp; Quarantine Slips</text>
+    <text x="1236" y="396" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Official Receipt &amp; QR Gate Pass</text>
+    <text x="1236" y="458" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Live Slaughter &amp; Complaint Trackers</text>
+    <text x="1236" y="520" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Real-Time App &amp; Walk-In SMS Alerts</text>
+    <text x="1236" y="582" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Authorized Carcass Release Record</text>
+    <text x="1236" y="644" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Daily Butcher Assignment Schedule</text>
+    <text x="1236" y="706" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">Facility Resource Utilization Report</text>
+    <text x="1236" y="768" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="500" fill="#000000">NMIS Daily Production &amp; Audit PDF</text>
+
+  <!-- Horizontal Block Arrows -->
+  <polygon points="432,453 480,453 480,443 504,460 480,477 480,467 432,467" fill="#ffffff" stroke="#000000" stroke-width="2" stroke-linejoin="miter"/>
+  <polygon points="976,453 1024,453 1024,443 1048,460 1024,477 1024,467 976,467" fill="#ffffff" stroke="#000000" stroke-width="2" stroke-linejoin="miter"/>
+
+  <!-- Dotted Process -> Feedback -->
+  <line x1="740" y1="815" x2="740" y2="915" stroke="#000000" stroke-width="1.8" stroke-dasharray="4,5" marker-end="url(#openArrowDown)"/>
+
+  <!-- Feedback Loop Block Arrows -->
+  <polygon points="1220,815 1234,815 1234,962 902,962 902,974 875,955 902,936 902,948 1220,948" fill="#ffffff" stroke="#000000" stroke-width="1.8" stroke-linejoin="miter"/>
+  <polygon points="605,948 605,962 223,962 223,842 211,842 230,815 249,842 237,842 237,948" fill="#ffffff" stroke="#000000" stroke-width="1.8" stroke-linejoin="miter"/>
+
+  <!-- FEEDBACK Box -->
+  <rect x="605" y="920" width="270" height="70" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <text x="740" y="961" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#000000">FEEDBACK</text>
+</svg>

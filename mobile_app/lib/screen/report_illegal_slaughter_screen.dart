@@ -6,57 +6,89 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../utils/text_capitalization_formatters.dart';
 import '../utils/phone_number_formatter.dart';
+import 'complaint_status_tracker_screen.dart';
 
-/// Full-screen page for reporting illegal slaughter activities.
+/// Full-screen page for reporting illegal slaughter activities and tracking report status.
 class ReportIllegalSlaughterScreen extends StatelessWidget {
   const ReportIllegalSlaughterScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: Column(
-        children: [
-          // ── HEADER ──────────────────────────────────────────
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 70, 16, 20),
-            color: const Color(0xFFC8E6C9),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back, size: 20),
-                  onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF5F5F5),
+        body: Column(
+          children: [
+            // ── HEADER ──────────────────────────────────────────
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 62, 16, 12),
+              color: const Color(0xFFC8E6C9),
+              child: Column(
+                children: [
+                  Row(
                     children: [
-                      Text("Report Illegal Slaughter",
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w600)),
-                      SizedBox(height: 2),
-                      Text(
-                          "Help us maintain food safety standards by reporting illegal or unauthorized slaughtering operations.",
-                          style: TextStyle(
-                              fontSize: 11, color: Color(0xFF6B6B6B))),
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back, size: 20),
+                        onPressed: () => Navigator.pop(context),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text("Report Illegal Slaughter",
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.w600)),
+                            SizedBox(height: 2),
+                            Text(
+                                "Report unauthorized slaughtering and track your complaint status live.",
+                                style: TextStyle(
+                                    fontSize: 11, color: Color(0xFF475569))),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.75),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const TabBar(
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicator: BoxDecoration(
+                        color: Color(0xFF1E855A),
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+                      labelColor: Colors.white,
+                      unselectedLabelColor: Color(0xFF1E293B),
+                      labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                      unselectedLabelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      dividerColor: Colors.transparent,
+                      tabs: [
+                        Tab(height: 36, text: 'Submit Report'),
+                        Tab(height: 36, text: 'My Reports (Track)'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
 
-          // ── BODY ────────────────────────────────────────────
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            // ── BODY ────────────────────────────────────────────
+            Expanded(
+              child: TabBarView(
                 children: [
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                   // ── YOUR PROTECTION BANNER ─────────────────────
                   Container(
                     width: double.infinity,
@@ -252,11 +284,15 @@ class ReportIllegalSlaughterScreen extends StatelessWidget {
                   // ── DIRECT AUTHORITY ESCALATION DIRECTORY ────
                   const _AuthorityHotlinesCard(),
                   const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
+                  const ComplaintTrackerListView(),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1043,11 +1079,12 @@ class _ReportFormSheetState extends State<_ReportFormSheet> {
 
       final fullDescription = '[Category: $_selectedCategory] ${_descriptionCtrl.text.trim()}';
 
-      // 3. Insert report
+      // 3. Insert report (keep private user_id so status updates reach the reporter's Notify feed,
+      //    while masking reporter_name & contact_number when _isAnonymous is true)
       final report = await supabase
           .from('reports')
           .insert({
-            'user_id': _isAnonymous ? null : user.id,
+            'user_id': user.id,
             'location': _locationCtrl.text.trim(),
             'incident_date': isoDate,
             'description': fullDescription,
@@ -1077,7 +1114,7 @@ class _ReportFormSheetState extends State<_ReportFormSheet> {
       final reportPayload = {
         'reference_no': refNo,
         'report_id': report['id'],
-        'user_id': _isAnonymous ? null : user.id,
+        'user_id': user.id,
         'location': _locationCtrl.text.trim(),
         'incident_date': isoDate,
         'violation_category': _selectedCategory,
@@ -1104,25 +1141,21 @@ class _ReportFormSheetState extends State<_ReportFormSheet> {
           'is_read': false,
           'type': 'admin_illegal_report',
           'reference_no': refNo,
-          'data': {
-            ...reportPayload,
-            if (_isAnonymous) 'user_id': null,
-          },
+          'data': reportPayload,
         });
 
-        // B. If NOT anonymous, send explicit customer submission confirmation to customer's personal notifications feed
-        if (!_isAnonymous) {
-          await supabase.from('notifications').insert({
-            'user_id': user.id,
-            'title': '✅ Report Submission Confirmed ($refNo)',
-            'message':
-                'Your illegal slaughter report regarding "$_selectedCategory" has been safely submitted to Tabaco City Slaughterhouse & City Veterinary Office.\n\nReference: $refNo\nStatus: Pending Review\nLocation: ${_locationCtrl.text.trim()}\n\nOur veterinary inspectors are conducting initial triage. You will receive updates as the investigation progresses.',
-            'is_read': false,
-            'type': 'report_filed',
-            'reference_no': refNo,
-            'data': reportPayload,
-          });
-        }
+        // B. Always send private submission confirmation to the reporter's personal notifications feed
+        //    (even when anonymous, so they can privately track Acknowledged / Investigating / Resolved updates)
+        await supabase.from('notifications').insert({
+          'user_id': user.id,
+          'title': '✅ Report Submission Confirmed ($refNo)',
+          'message':
+              'Your illegal slaughter report regarding "$_selectedCategory" has been safely submitted to Tabaco City Slaughterhouse & City Veterinary Office.\n\nReference: $refNo\nStatus: Pending Review${_isAnonymous ? '\nIdentity: Protected (Anonymous)' : ''}\nLocation: ${_locationCtrl.text.trim()}\n\nOur veterinary inspectors are conducting initial triage. You will receive updates as the investigation progresses.',
+          'is_read': false,
+          'type': 'report_filed',
+          'reference_no': refNo,
+          'data': reportPayload,
+        });
       } catch (e) {
         debugPrint('Notification insert error: $e');
       }

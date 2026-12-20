@@ -2966,7 +2966,8 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
       );
 
       // Auto-send detailed Post-Mortem / Condemnation SMS for walk-in customers (details only, no slip document)
-      final walkInPhone = (req['contact_number'] ?? '').toString().trim();
+      String? condemnSmsNote;
+      final walkInPhone = WalkInSmsService.resolveWalkInPhone(req);
       if (walkInPhone.isNotEmpty) {
         final refNoStr = _refNo(req);
         final smsBody = WalkInSmsHelper.buildDefaultMessage(
@@ -2979,7 +2980,7 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           findings: reason,
           inspectorName: inspectorName,
         );
-        WalkInSmsService.sendSms(
+        final smsRes = await WalkInSmsService.sendSms(
           phone: walkInPhone,
           message: smsBody,
           stage: 'post_mortem_failed',
@@ -2987,18 +2988,27 @@ class _SlaughterInspectionPageState extends State<SlaughterInspectionPage> {
           customerName: (req['customer_name'] ?? 'Customer').toString(),
           requestId: reqId?.toString(),
         );
+        condemnSmsNote = smsRes.success
+            ? 'SMS sent to $walkInPhone'
+            : 'SMS failed: ${smsRes.message}';
       }
 
       await _loadRequests();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Row(children: [
-              Icon(Icons.gpp_bad_outlined, color: Colors.white, size: 20),
-              SizedBox(width: 8),
-              Text('Confined livestock marked as Condemned. Customer notified with Condemnation Slip.'),
+              const Icon(Icons.gpp_bad_outlined, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  condemnSmsNote != null
+                      ? 'Confined livestock marked as Condemned • $condemnSmsNote'
+                      : 'Confined livestock marked as Condemned. Customer notified with Condemnation Slip.',
+                ),
+              ),
             ]),
-            backgroundColor: Color(0xFFC0392B),
+            backgroundColor: const Color(0xFFC0392B),
           ),
         );
         showDialog(
@@ -3362,6 +3372,43 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
   }
 
   int get _totalHeads => int.tryParse(widget.request['animal_count']?.toString() ?? '1') ?? 1;
+
+  /// Computes the recorded total live weight (kg) for the passed/slaughtered
+  /// livestock in this request from `animals_in_lot` or `requests.live_weight`.
+  /// Returns `null` if no live weight was recorded (e.g., legacy requests).
+  double? get _recordedLiveWeightKg {
+    double sumFromLot = 0.0;
+    final rawLot = widget.request['animals_in_lot'];
+    if (rawLot != null) {
+      final parsed = AnimalLotItem.parseList(rawLot, fallbackCount: _totalHeads);
+      for (final item in parsed) {
+        if (item.liveWeight != null && item.liveWeight! > 0) {
+          sumFromLot += item.liveWeight!;
+        }
+      }
+    }
+    final topLevel = double.tryParse((widget.request['live_weight'] ?? '').toString());
+    final totalLive = sumFromLot > 0
+        ? sumFromLot
+        : ((topLevel != null && topLevel > 0) ? topLevel : 0.0);
+    if (totalLive <= 0) return null;
+
+    if (_effectivePassedCount > 0 && _effectivePassedCount < _totalHeads && _totalHeads > 0) {
+      return totalLive * (_effectivePassedCount / _totalHeads);
+    }
+    return totalLive;
+  }
+
+  /// Security check: dressed carcass weight must be strictly less than recorded
+  /// live weight because internal organs, blood, and hair/hide are removed.
+  bool _isCarcassWeightInvalidAgainstLive(double? carcassWeight) {
+    final liveWt = _recordedLiveWeightKg;
+    if (liveWt == null || liveWt <= 0 || carcassWeight == null || carcassWeight <= 0) {
+      return false;
+    }
+    return carcassWeight >= liveWt;
+  }
+
   bool get _isPartialPartCondemnation =>
       _postMortem == 'Failed' && _resolvedCondemnationType == 'Partial Condemnation';
   bool get _isWholeCondemnation =>
@@ -3589,6 +3636,22 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
 
   Future<void> _updateProcess({bool notifyDelay = false}) async {
     final weight = double.tryParse(_carcassCtrl.text.trim());
+    final liveWt = _recordedLiveWeightKg;
+
+    if (!notifyDelay && _isCarcassWeightInvalidAgainstLive(weight)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Security Verification Failed: Carcass weight (${weight!.toStringAsFixed(1)} kg) '
+            'must be less than the recorded Live Weight (${liveWt!.toStringAsFixed(1)} kg) '
+            'because internal organs have been removed.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+      return;
+    }
 
     if (_processStage == 'Complete' && !notifyDelay) {
       if (weight == null || weight <= 0) {
@@ -4846,6 +4909,19 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                                             _processStage = 'Weighing';
                                             return;
                                           }
+                                          if (_isCarcassWeightInvalidAgainstLive(weight)) {
+                                            final liveWt = _recordedLiveWeightKg!;
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Invalid Carcass Weight: Must be less than recorded Live Weight (${liveWt.toStringAsFixed(1)} kg).',
+                                                ),
+                                                backgroundColor: Colors.red.shade700,
+                                              ),
+                                            );
+                                            _processStage = 'Weighing';
+                                            return;
+                                          }
                                         }
                                         _processStage = v!;
                                         if (_processStage == 'Complete' && _postMortem == 'Pending') {
@@ -4874,36 +4950,74 @@ class _UpdateProcessDialogState extends State<_UpdateProcessDialog> {
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Carcass Weight (kg)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _carcassCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            filled: true,
-                            fillColor: AppColors.surfaceAlt,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-                            hintText: 'e.g. 75.0',
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Builder(
-                          builder: (context) {
-                            final count = _effectivePassedCount > 0 ? _effectivePassedCount : _totalHeads;
-                            final type = widget.request['livestock_type']?.toString() ?? 'Livestock';
-                            final unit = count == 1 ? 'head' : 'heads';
-                            return Text(
-                              '$count $unit $type',
-                              style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
-                            );
-                          },
-                        ),
+                    child: Builder(
+                      builder: (context) {
+                        final enteredWt = double.tryParse(_carcassCtrl.text.trim());
+                        final liveWt = _recordedLiveWeightKg;
+                        final isExceedingLive = _isCarcassWeightInvalidAgainstLive(enteredWt);
+                        final count = _effectivePassedCount > 0 ? _effectivePassedCount : _totalHeads;
+                        final type = widget.request['livestock_type']?.toString() ?? 'Livestock';
+                        final unit = count == 1 ? 'head' : 'heads';
 
-                      ],
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Carcass Weight (kg)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.inkSecondary)),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: _carcassCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: isExceedingLive
+                                    ? Colors.red.shade50
+                                    : AppColors.surfaceAlt,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: isExceedingLive
+                                      ? BorderSide(color: Colors.red.shade700, width: 1.5)
+                                      : BorderSide.none,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: isExceedingLive
+                                      ? BorderSide(color: Colors.red.shade700, width: 1.5)
+                                      : BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    color: isExceedingLive ? Colors.red.shade700 : const Color(0xFF0F5132),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                hintText: liveWt != null
+                                    ? 'Must be < ${liveWt.toStringAsFixed(1)} kg'
+                                    : 'e.g. 75.0',
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            if (isExceedingLive && liveWt != null)
+                              Text(
+                                'Carcass weight cannot be >= Live Weight (${liveWt.toStringAsFixed(1)} kg) after organs are removed.',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.red.shade700,
+                                ),
+                              )
+                            else
+                              Text(
+                                liveWt != null
+                                    ? '$count $unit $type • Live Wt: ${liveWt.toStringAsFixed(1)} kg (Carcass must be < ${liveWt.toStringAsFixed(1)} kg)'
+                                    : '$count $unit $type',
+                                style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ],

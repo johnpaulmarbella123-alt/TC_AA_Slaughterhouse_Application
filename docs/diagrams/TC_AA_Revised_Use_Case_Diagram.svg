@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1220" viewBox="0 0 1720 1220">
+  <defs>
+    <marker id="openArrow" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1.5 L 10.5 6 L 1 10.5" fill="none" stroke="#000000" stroke-width="1.5"/>
+    </marker>
+  </defs>
+  <rect width="1720" height="1220" fill="#ffffff"/>
+
+  <!-- System Boundary -->
+  <rect x="245" y="28" width="1230" height="1158" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+  <text x="860" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#000000">Operation Management Application for AA Slaughterhouse of Tabaco City</text>
+  <line x1="245" y1="78" x2="1475" y2="78" stroke="#000000" stroke-width="1.2"/>
+
+  <!-- Associations -->
+  <line x1="139" y1="311" x2="384.3" y2="165.2" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="311" x2="357.4" y2="244.2" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="311" x2="322.2" y2="307.9" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="311" x2="351.8" y2="367.3" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="311" x2="380.6" y2="441.3" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="311" x2="395.7" y2="523.6" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="886" x2="388.1" y2="721.6" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="886" x2="359.6" y2="814.7" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="886" x2="322.3" y2="889.8" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="886" x2="365.3" y2="970.0" stroke="#000000" stroke-width="1.4"/>
+  <line x1="139" y1="886" x2="390.9" y2="1066.0" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="321" x2="1340.5" y2="194.5" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="321" x2="1383.4" y2="289.1" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="321" x2="1376.2" y2="363.9" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="321" x2="1336.2" y2="464.9" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="886" x2="1331.9" y2="721.6" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="886" x2="1360.4" y2="814.7" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="886" x2="1397.7" y2="889.8" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="886" x2="1354.7" y2="970.0" stroke="#000000" stroke-width="1.4"/>
+  <line x1="1581" y1="886" x2="1329.1" y2="1066.0" stroke="#000000" stroke-width="1.4"/>
+
+  <!-- Dependencies (<<include>> / <<extend>>) -->
+  <g>
+    <line x1="538.0" y1="222.0" x2="612.0" y2="222.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="575.0" y="216.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(0.0 575.0 216.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="538.0" y1="306.0" x2="612.0" y2="306.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="575.0" y="300.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(0.0 575.0 300.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="523.6" y1="537.0" x2="628.6" y2="520.3" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="576.1" y="522.7" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(-9.1 576.1 522.7)">«include»</text>
+  </g>
+  <g>
+    <line x1="621.9" y1="573.3" x2="530.3" y2="563.1" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="576.1" y="562.2" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(6.3 576.1 562.2)">«extend»</text>
+  </g>
+  <g>
+    <line x1="538.0" y1="694.0" x2="612.0" y2="694.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="575.0" y="688.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(0.0 575.0 688.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="612.0" y1="792.0" x2="538.0" y2="792.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="575.0" y="786.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(360.0 575.0 786.0)">«extend»</text>
+  </g>
+  <g>
+    <line x1="538.0" y1="892.0" x2="612.0" y2="892.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="575.0" y="886.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(0.0 575.0 886.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="538.0" y1="994.0" x2="612.0" y2="994.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="575.0" y="988.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(0.0 575.0 988.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="1085.3" y1="212.1" x2="1204.6" y2="186.4" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1145.0" y="193.2" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(-12.1 1145.0 193.2)">«extend»</text>
+  </g>
+  <g>
+    <line x1="1051.9" y1="256.3" x2="1239.7" y2="355.5" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1145.8" y="299.9" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(27.8 1145.8 299.9)">«extend»</text>
+  </g>
+  <g>
+    <line x1="1182.0" y1="382.0" x2="1108.0" y2="382.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1145.0" y="376.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(360.0 1145.0 376.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="1182.0" y1="492.0" x2="1108.0" y2="492.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1145.0" y="486.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(360.0 1145.0 486.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="1182.0" y1="892.0" x2="1110.0" y2="892.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1146.0" y="886.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(360.0 1146.0 886.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="1182.0" y1="994.0" x2="1108.0" y2="994.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1145.0" y="988.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(360.0 1145.0 988.0)">«include»</text>
+  </g>
+  <g>
+    <line x1="1182.0" y1="1094.0" x2="1108.0" y2="1094.0" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#openArrow)"/>
+    <text x="1145.0" y="1088.0" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-style="italic" fill="#000000" transform="rotate(360.0 1145.0 1088.0)">«include»</text>
+  </g>
+
+  <!-- Use Cases -->
+  <g id="uc_auth">
+    <ellipse cx="430" cy="138" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="134.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Authenticate Account</text>
+    <text x="430" y="150.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">(Login / OTP)</text>
+  </g>
+  <g id="uc_book">
+    <ellipse cx="430" cy="222" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="218.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Book Slaughter</text>
+    <text x="430" y="234.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Intake Schedule</text>
+  </g>
+  <g id="uc_permits">
+    <ellipse cx="718" cy="222" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="218.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Attach Statutory Permits</text>
+    <text x="718" y="234.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">&amp; Declared Live Weight</text>
+  </g>
+  <g id="uc_track">
+    <ellipse cx="430" cy="306" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="302.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Track Live Slaughter</text>
+    <text x="430" y="318.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Line Status</text>
+  </g>
+  <g id="uc_alerts">
+    <ellipse cx="718" cy="306" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="302.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Receive Real-Time</text>
+    <text x="718" y="318.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">App &amp; SMS Alerts</text>
+  </g>
+  <g id="uc_pay">
+    <ellipse cx="430" cy="388" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="384.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Settle Municipal Tariff</text>
+    <text x="430" y="400.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">(GCash / Cash)</text>
+  </g>
+  <g id="uc_qr">
+    <ellipse cx="430" cy="468" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="464.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Access Official Receipt</text>
+    <text x="430" y="480.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">&amp; QR Gate Pass</text>
+  </g>
+  <g id="uc_report">
+    <ellipse cx="430" cy="552" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="548.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">File Illegal Slaughter</text>
+    <text x="430" y="564.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Report</text>
+  </g>
+  <g id="uc_gps">
+    <ellipse cx="718" cy="506" rx="104" ry="28" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="502.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Attach GPS Geolocation</text>
+    <text x="718" y="518.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">&amp; Photo Evidence</text>
+  </g>
+  <g id="uc_comp_track">
+    <ellipse cx="718" cy="584" rx="104" ry="28" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="580.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Track Complaint</text>
+    <text x="718" y="596.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Status</text>
+  </g>
+  <g id="uc_intake">
+    <ellipse cx="430" cy="694" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="690.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Receive Online &amp;</text>
+    <text x="430" y="706.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Walk-In Intake</text>
+  </g>
+  <g id="uc_pen_cap">
+    <ellipse cx="718" cy="694" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="690.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Check Holding Pen</text>
+    <text x="718" y="706.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Capacity &amp; Allocate Pen</text>
+  </g>
+  <g id="uc_verify">
+    <ellipse cx="430" cy="792" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="788.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Verify Permits &amp;</text>
+    <text x="430" y="804.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Livestock Ear-Tags</text>
+  </g>
+  <g id="uc_reject">
+    <ellipse cx="718" cy="792" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="788.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Reject Intake &amp; Notify</text>
+    <text x="718" y="804.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Customer (SMS / App)</text>
+  </g>
+  <g id="uc_billing">
+    <ellipse cx="430" cy="892" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="888.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Compute Fees &amp; Verify</text>
+    <text x="430" y="904.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Payment (Cash / GCash)</text>
+  </g>
+  <g id="uc_or">
+    <ellipse cx="718" cy="892" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="888.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Issue Official Receipt</text>
+    <text x="718" y="904.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">&amp; Update Revenue</text>
+  </g>
+  <g id="uc_release">
+    <ellipse cx="430" cy="994" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="990.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Scan QR Gate Pass &amp;</text>
+    <text x="430" y="1006.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Release Carcass</text>
+  </g>
+  <g id="uc_cold_upd">
+    <ellipse cx="718" cy="994" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="718" y="990.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Update Cold Storage &amp;</text>
+    <text x="718" y="1006.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Total Paid Heads</text>
+  </g>
+  <g id="uc_sms">
+    <ellipse cx="430" cy="1094" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="430" y="1090.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Dispatch Real-Time</text>
+    <text x="430" y="1106.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Walk-In SMS Updates</text>
+  </g>
+  <g id="uc_am">
+    <ellipse cx="1290" cy="168" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="164.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Conduct Ante-Mortem</text>
+    <text x="1290" y="180.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Clinical Inspection</text>
+  </g>
+  <g id="uc_condemn">
+    <ellipse cx="1002" cy="230" rx="104" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1002" y="226.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Issue Condemnation</text>
+    <text x="1002" y="242.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Slip &amp; Log Disposal</text>
+  </g>
+  <g id="uc_line">
+    <ellipse cx="1290" cy="274" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="270.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Update Live Slaughter</text>
+    <text x="1290" y="286.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Floor Line Stages</text>
+  </g>
+  <g id="uc_pm">
+    <ellipse cx="1290" cy="382" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="378.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Perform Post-Mortem</text>
+    <text x="1290" y="394.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Pathology Inspection</text>
+  </g>
+  <g id="uc_mic">
+    <ellipse cx="1002" cy="382" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1002" y="378.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Issue Digital Meat</text>
+    <text x="1002" y="394.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Inspection Cert (MIC)</text>
+  </g>
+  <g id="uc_weight">
+    <ellipse cx="1290" cy="492" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="488.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Record Net Dressed</text>
+    <text x="1290" y="504.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Carcass Weight</text>
+  </g>
+  <g id="uc_wt_val">
+    <ellipse cx="1002" cy="492" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1002" y="488.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Validate Carcass Weight</text>
+    <text x="1002" y="504.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">(&lt; Declared Live Weight)</text>
+  </g>
+  <g id="uc_staff">
+    <ellipse cx="1290" cy="694" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="690.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Manage Staff Accounts</text>
+    <text x="1290" y="706.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">&amp; RBAC Permissions</text>
+  </g>
+  <g id="uc_butcher">
+    <ellipse cx="1290" cy="792" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="788.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Manage Butcher Records</text>
+    <text x="1290" y="804.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">&amp; Daily Schedule</text>
+  </g>
+  <g id="uc_resource">
+    <ellipse cx="1290" cy="892" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="888.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Monitor Facility</text>
+    <text x="1290" y="904.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Resource Utilization</text>
+  </g>
+  <g id="uc_assets">
+    <ellipse cx="1002" cy="892" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1002" y="888.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Track Pens, Bays, Cold</text>
+    <text x="1002" y="904.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Storage &amp; Equipment</text>
+  </g>
+  <g id="uc_inv">
+    <ellipse cx="1290" cy="994" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="990.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Investigate Illegal</text>
+    <text x="1290" y="1006.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Slaughter Reports</text>
+  </g>
+  <g id="uc_status">
+    <ellipse cx="1002" cy="994" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1002" y="990.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Update Complaint</text>
+    <text x="1002" y="1006.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Enforcement Status</text>
+  </g>
+  <g id="uc_reports">
+    <ellipse cx="1290" cy="1094" rx="108" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1290" y="1090.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Generate NMIS &amp; Daily</text>
+    <text x="1290" y="1106.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Production Reports</text>
+  </g>
+  <g id="uc_audit">
+    <ellipse cx="1002" cy="1094" rx="106" ry="30" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+    <text x="1002" y="1090.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Audit Revenue &amp;</text>
+    <text x="1002" y="1106.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="500" fill="#000000">Total Paid Heads</text>
+  </g>
+
+  <!-- Actors -->
+  <g id="act_cst">
+    <circle cx="115" cy="281" r="14" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+    <line x1="115" y1="295" x2="115" y2="331" stroke="#000000" stroke-width="2"/>
+    <line x1="93" y1="307" x2="137" y2="307" stroke="#000000" stroke-width="2"/>
+    <line x1="115" y1="331" x2="97" y2="357" stroke="#000000" stroke-width="2"/>
+    <line x1="115" y1="331" x2="133" y2="357" stroke="#000000" stroke-width="2"/>
+    <text x="115" y="377" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Customer /</text>
+    <text x="115" y="394" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Meat Dealer</text>
+  </g>
+  <g id="act_clk">
+    <circle cx="115" cy="856" r="14" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+    <line x1="115" y1="870" x2="115" y2="906" stroke="#000000" stroke-width="2"/>
+    <line x1="93" y1="882" x2="137" y2="882" stroke="#000000" stroke-width="2"/>
+    <line x1="115" y1="906" x2="97" y2="932" stroke="#000000" stroke-width="2"/>
+    <line x1="115" y1="906" x2="133" y2="932" stroke="#000000" stroke-width="2"/>
+    <text x="115" y="952" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Receiving Clerk /</text>
+    <text x="115" y="969" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Cashier</text>
+  </g>
+  <g id="act_insp">
+    <circle cx="1605" cy="291" r="14" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+    <line x1="1605" y1="305" x2="1605" y2="341" stroke="#000000" stroke-width="2"/>
+    <line x1="1583" y1="317" x2="1627" y2="317" stroke="#000000" stroke-width="2"/>
+    <line x1="1605" y1="341" x2="1587" y2="367" stroke="#000000" stroke-width="2"/>
+    <line x1="1605" y1="341" x2="1623" y2="367" stroke="#000000" stroke-width="2"/>
+    <text x="1605" y="387" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Veterinary</text>
+    <text x="1605" y="404" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Meat Inspector</text>
+  </g>
+  <g id="act_adm">
+    <circle cx="1605" cy="856" r="14" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+    <line x1="1605" y1="870" x2="1605" y2="906" stroke="#000000" stroke-width="2"/>
+    <line x1="1583" y1="882" x2="1627" y2="882" stroke="#000000" stroke-width="2"/>
+    <line x1="1605" y1="906" x2="1587" y2="932" stroke="#000000" stroke-width="2"/>
+    <line x1="1605" y1="906" x2="1623" y2="932" stroke="#000000" stroke-width="2"/>
+    <text x="1605" y="952" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Slaughterhouse</text>
+    <text x="1605" y="969" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#000000">Administrator</text>
+  </g>
+</svg>
