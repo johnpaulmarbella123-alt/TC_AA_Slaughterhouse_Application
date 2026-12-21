@@ -94,7 +94,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<ButcherDailyAssignment> _todayAssignedButchers = [];
   LiveResourceMetrics _liveResources = const LiveResourceMetrics(
     holdingPenUsed: 0,
-    holdingPenCap: 120,
+    holdingPenCap: 300,
     slaughterBaysUsed: 0,
     slaughterBaysCap: 10,
     coldStorageUsed: 0,

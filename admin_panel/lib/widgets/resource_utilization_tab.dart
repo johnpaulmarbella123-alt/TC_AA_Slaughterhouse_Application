@@ -47,7 +47,7 @@ class _ResourceUtilizationTabState extends State<ResourceUtilizationTab> {
 
   Future<void> _openCapacitiesDialog() async {
     final cap = _service.capacities;
-    final penCtrl = TextEditingController(text: cap.holdingPenHeads.toString());
+    final penCtrl = TextEditingController(text: _service.effectiveHoldingPenCap.toString());
     final bayCtrl = TextEditingController(text: cap.slaughterBays.toString());
     final coldCtrl = TextEditingController(text: cap.coldStorageCarcasses.toString());
     final vanCtrl = TextEditingController(text: cap.deliveryVans.toString());
@@ -75,6 +75,7 @@ class _ResourceUtilizationTabState extends State<ResourceUtilizationTab> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'Holding Pens / Lairage Max Heads',
+                    helperText: 'Synced with Settings → Schedule & Capacity (Daily Handling Limit)',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -117,7 +118,7 @@ class _ResourceUtilizationTabState extends State<ResourceUtilizationTab> {
                       setModalState(() => saving = true);
                       await _service.saveCapacities(
                         FacilityCapacities(
-                          holdingPenHeads: (int.tryParse(penCtrl.text.trim()) ?? 120).clamp(1, 5000),
+                          holdingPenHeads: (int.tryParse(penCtrl.text.trim()) ?? 300).clamp(1, 5000),
                           slaughterBays: (int.tryParse(bayCtrl.text.trim()) ?? 10).clamp(1, 200),
                           coldStorageCarcasses: (int.tryParse(coldCtrl.text.trim()) ?? 80).clamp(1, 2000),
                           deliveryVans: (int.tryParse(vanCtrl.text.trim()) ?? 2).clamp(1, 50),

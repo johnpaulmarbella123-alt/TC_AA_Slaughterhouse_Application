@@ -13,7 +13,7 @@ class FacilityCapacities {
   final int deliveryVans;
 
   const FacilityCapacities({
-    this.holdingPenHeads = 120,
+    this.holdingPenHeads = 300,
     this.slaughterBays = 10,
     this.coldStorageCarcasses = 80,
     this.deliveryVans = 2,
@@ -21,7 +21,7 @@ class FacilityCapacities {
 
   factory FacilityCapacities.fromJson(Map<String, dynamic> json) {
     return FacilityCapacities(
-      holdingPenHeads: (json['holding_pen_heads'] as num?)?.toInt() ?? 120,
+      holdingPenHeads: (json['holding_pen_heads'] as num?)?.toInt() ?? 300,
       slaughterBays: (json['slaughter_bays'] as num?)?.toInt() ?? 10,
       coldStorageCarcasses: (json['cold_storage_carcasses'] as num?)?.toInt() ?? 80,
       deliveryVans: (json['delivery_vans'] as num?)?.toInt() ?? 2,
@@ -259,6 +259,10 @@ class ResourceUtilizationService {
   bool _loaded = false;
 
   FacilityCapacities get capacities => _capacities;
+  int get effectiveHoldingPenCap {
+    final dailyLimit = AppSettingsService.instance.scheduleCapacity.maxHeadsPerDay;
+    return dailyLimit > 0 ? dailyLimit : (_capacities.holdingPenHeads > 0 ? _capacities.holdingPenHeads : 300);
+  }
   List<FacilityEquipmentItem> get equipment => List.unmodifiable(_equipment);
   List<ResourceUsageLog> get usageLogs => List.unmodifiable(_usageLogs);
 
@@ -339,7 +343,7 @@ class ResourceUtilizationService {
 
     return LiveResourceMetrics(
       holdingPenUsed: pensUsed,
-      holdingPenCap: _capacities.holdingPenHeads,
+      holdingPenCap: effectiveHoldingPenCap,
       slaughterBaysUsed: baysUsed,
       slaughterBaysCap: _capacities.slaughterBays,
       coldStorageUsed: coldUsed,
@@ -352,6 +356,26 @@ class ResourceUtilizationService {
   Future<void> saveCapacities(FacilityCapacities updated) async {
     _capacities = updated;
     await AppSettingsService.instance.ensureAdminAuthSession();
+    // Keep Settings -> Schedule & Capacity (Daily Handling Limit) in sync
+    final curSched = AppSettingsService.instance.scheduleCapacity;
+    if (curSched.maxHeadsPerDay != updated.holdingPenHeads && updated.holdingPenHeads > 0) {
+      await AppSettingsService.instance.updateScheduleCapacity(
+        SlaughterScheduleCapacity(
+          operatingDays: List<String>.from(curSched.operatingDays),
+          openingTime: curSched.openingTime,
+          closingTime: curSched.closingTime,
+          cutoffTime: curSched.cutoffTime,
+          maxHeadsPerDay: updated.holdingPenHeads,
+          maxHogPerDay: curSched.maxHogPerDay,
+          maxCattlePerDay: curSched.maxCattlePerDay,
+          maxCarabaoPerDay: curSched.maxCarabaoPerDay,
+          maxGoatPerDay: curSched.maxGoatPerDay,
+          maxPoultryPerDay: curSched.maxPoultryPerDay,
+          isOperational: curSched.isOperational,
+          noticeMessage: curSched.noticeMessage,
+        ),
+      );
+    }
     await Supabase.instance.client.from('system_settings').upsert(
       {'key': 'facility_resource_capacities', 'value': updated.toJson()},
       onConflict: 'key',
