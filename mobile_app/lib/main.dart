@@ -67,7 +67,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   void _handleConnectivityChanged() {
     // If the app launched offline and internet just came back, complete bootstrap automatically
-    if (_connectivity.isConnected.value && !_isSupabaseInitialized && !_isBootstrapping) {
+    if (_connectivity.isConnected.value &&
+        !_isSupabaseInitialized &&
+        !_isBootstrapping) {
       _bootstrapApp();
     }
   }
@@ -93,7 +95,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     try {
       if (!_isSupabaseInitialized) {
         if (mounted) {
-          setState(() => _loadingStatus = 'Connecting to Tabaco City Slaughterhouse...');
+          setState(
+            () =>
+                _loadingStatus = 'Connecting to Tabaco City Slaughterhouse...',
+          );
         }
         const fallbackUrl = 'https://dptmguxbexqkmgxkrajj.supabase.co';
         const fallbackAnonKey =
@@ -147,7 +152,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               builder: (context, isChecking, _) {
                 return Stack(
                   children: [
-                    if (child != null) child,
+                    ?child,
                     if (!isConnected)
                       Positioned.fill(
                         child: NoInternetOverlay(
